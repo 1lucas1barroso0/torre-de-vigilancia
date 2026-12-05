@@ -612,9 +612,11 @@ p + p{margin-top:.48rem}
 .manual-master a,.manual-results .manual-rule a{text-decoration:underline;text-underline-offset:.16em}
 .manual-page{color:var(--muted);margin-top:1rem;font-size:.87rem}
 .guide-table{overflow:auto}
-.guide-table table{width:100%;min-width:450px;border-collapse:collapse}
+.guide-table table{width:100%;min-width:450px;border-collapse:collapse;overflow-wrap:normal}
 .guide-table caption{text-align:left;color:var(--muted);padding:.4rem 0}
-.guide-table td,.guide-table th{padding:.35rem .55rem;text-align:left;border-bottom:1px solid var(--line)}
+.guide-table td,.guide-table th{padding:.4rem .65rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.guide-table .guide-cell-title{width:22%;min-width:14ch}
+.guide-table .guide-cell-compact{width:1%;white-space:nowrap;font-variant-numeric:tabular-nums}
 .manual-search{margin:.75rem 0}
 .manual-group{border-top:1px solid var(--line);padding:.55rem 0}
 .manual-group summary,.manual-entry summary{cursor:pointer}

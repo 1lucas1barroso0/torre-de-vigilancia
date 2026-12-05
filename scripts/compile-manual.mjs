@@ -9,6 +9,7 @@ export const masterManualModule = '/app/master-manual.generated.mjs';
 
 const plain = (source) => source.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`]/g, '').trim();
 const slug = (title) => plain(title).toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s/g, '-');
+const compactColumns = new Set(['p.', 'Página', 'Páginas', 'Livro', 'PAX', 'd20', 'Número', 'Tier', 'Tier ou seção']);
 
 export function compileManual(markdown) {
   const markdownParser = new Marked({ gfm: true });
@@ -32,7 +33,9 @@ export function compileManual(markdown) {
     },
     tablecell(token) {
       const html = Renderer.prototype.tablecell.call(this, token);
-      return token.anchor ? html.replace('<td', '<td id="' + esc(token.anchor) + '" tabindex="-1"') : html;
+      const anchor = token.anchor ? ' id="' + esc(token.anchor) + '" tabindex="-1"' : '';
+      const column = token.column ? ' class="guide-cell-' + token.column + '"' : '';
+      return html.replace(/^<(td|th)/, '<$1' + anchor + column);
     },
     html(token) { return esc(token.raw); },
   } });
@@ -58,9 +61,14 @@ export function compileManual(markdown) {
     const add = (title, body) => records.push({ title, id: section.id, body: plain(body) });
     if (token.type === 'table') {
       token.sectionTitle = section.title;
+      const titleIndex = ['d20', 'Tier ou seção'].includes(token.header[0].text) ? 1 : 0;
+      for (const [index, header] of token.header.entries()) {
+        const column = compactColumns.has(header.text) ? 'compact' : index === titleIndex ? 'title' : '';
+        header.column = column;
+        for (const row of token.rows) row[index].column = column;
+      }
       for (const row of token.rows) {
         const isProfile = token.header[0].text === 'Legado' || row[0].text === 'Galeria';
-        const titleIndex = token.header[0].text === 'd20' || token.header[0].text === 'Tier ou seção' ? 1 : 0;
         const title = plain(row[titleIndex].text);
         const remaining = row.flatMap((cell, index) => index === titleIndex ? [] : [token.header[index].text + ' · ' + cell.text]);
         add(title, remaining.join(' | '));
