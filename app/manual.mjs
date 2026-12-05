@@ -99,18 +99,18 @@ const creation = chapter('criar', 'Criar um herói', 'pp. 47–71, 73–199', li
   'Complete a identidade, a história e as Limitações. Resolva as pendências na revisão da ficha.',
 ], true) + '<a class="btn primary" href="/fichas?novo=1">Criar ficha</a>');
 
-const tensionTable = '<div class="guide-table"><table><caption>Tensão por Tier</caption><thead><tr><th>Dificuldade</th><th>D</th><th>C</th><th>B</th><th>A</th><th>S</th></tr></thead><tbody>' +
+const tensionTable = '<div class="guide-table"><table class="guide-tier-matrix"><caption>Tensão por Tier</caption><thead><tr><th>Dificuldade</th><th>D</th><th>C</th><th>B</th><th>A</th><th>S</th></tr></thead><tbody>' +
   [['Rotineiro',12,15,18,21,5],['Desafiador',15,18,21,25,8],['Difícil',18,21,24,29,10],
     ['Heroico',21,24,27,33,15],['Impossível','26+','28+','31+','36+',20]].map(([name, ...values]) =>
     '<tr><th scope="row">' + name + '</th>' + values.map((value, index) =>
       '<td>' + value + (index === 4 ? ' + Atributo Base' : '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
 
-const threatTable = '<div class="guide-table"><table><caption>Valores iniciais das Ameaças</caption><thead><tr><th>Tier</th><th>DET</th><th>Defesa</th><th>Ataque</th><th>Dano</th></tr></thead><tbody>' +
+const threatTable = '<div class="guide-table"><table class="guide-values"><caption>Valores iniciais das Ameaças</caption><thead><tr><th>Tier</th><th>DET</th><th>Defesa</th><th>Ataque</th><th>Dano</th></tr></thead><tbody>' +
   Object.entries({ E: { determ: 5, defense: 12, attack: 0, die: '1d6' }, ...tiers }).map(([tier, info]) =>
     '<tr><th scope="row">' + tier + '</th>' + [info.determ, info.defense, '+' + info.attack, info.die].map((value) => '<td>' + value + '</td>').join('') + '</tr>').join('') +
   '</tbody></table></div>';
 
-const glossary = chapter('consulta', 'Consulta rápida', 'pp. 37–44, 49–50, 209–229 e 299', '<div class="guide-table"><table><caption>Valores iniciais dos Heróis</caption><thead><tr><th>Tier</th><th>PAX</th><th>DET</th><th>Defesa</th><th>Ataque</th><th>Dano</th><th>Grau</th></tr></thead><tbody>' +
+const glossary = chapter('consulta', 'Consulta rápida', 'pp. 37–44, 49–50, 209–229 e 299', '<div class="guide-table"><table class="guide-values"><caption>Valores iniciais dos Heróis</caption><thead><tr><th>Tier</th><th>PAX</th><th>DET</th><th>Defesa</th><th>Ataque</th><th>Dano</th><th>Grau</th></tr></thead><tbody>' +
   Object.entries(tiers).map(([tier, info]) => '<tr><th scope="row">' + tier + '</th>' +
     [info.pax, info.determ, info.defense, '+' + info.attack, info.die, info.grade ?? 'Ver Poder'].map((value) => '<td>' + value + '</td>').join('') + '</tr>').join('') +
   '</tbody></table></div>' + tensionTable + threatTable +

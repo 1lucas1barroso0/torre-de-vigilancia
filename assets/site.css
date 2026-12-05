@@ -614,9 +614,14 @@ p + p{margin-top:.48rem}
 .guide-table{overflow:auto}
 .guide-table table{width:100%;min-width:450px;border-collapse:collapse;overflow-wrap:normal}
 .guide-table caption{text-align:left;color:var(--muted);padding:.4rem 0}
-.guide-table td,.guide-table th{padding:.4rem .65rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.guide-table td,.guide-table th{padding:.45rem .65rem;line-height:1.45;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
 .guide-table .guide-cell-title{width:22%;min-width:14ch}
 .guide-table .guide-cell-compact{width:1%;white-space:nowrap;font-variant-numeric:tabular-nums}
+.guide-table .guide-cell-compact,.guide-tier-matrix tr>:not(:first-child),.guide-values tr>*{
+  text-align:center;vertical-align:middle;font-variant-numeric:tabular-nums;
+}
+.guide-table .guide-tier-matrix,.guide-table .guide-values{table-layout:fixed;min-width:34rem}
+.guide-tier-matrix tr>:first-child{width:26%}
 .manual-search{margin:.75rem 0}
 .manual-group{border-top:1px solid var(--line);padding:.55rem 0}
 .manual-group summary,.manual-entry summary{cursor:pointer}

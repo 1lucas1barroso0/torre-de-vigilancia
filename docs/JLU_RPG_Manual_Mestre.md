@@ -386,7 +386,7 @@ Registre **Tier, Número-Alvo, Valor de Desastre, Impacto, Relógio e protocolo*
 
 ### Montar a ficha
 
-| Valor de referência | Tier E | D | C | B | A | S |
+| Valor de referência | E | D | C | B | A | S |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | DET-base | 5 | 12 | 15 | 20 | 30 | 50 |
 | Defesa-base | 12 | 15 | 18 | 21 | 25 | 30 |

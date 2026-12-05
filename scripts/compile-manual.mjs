@@ -9,7 +9,7 @@ export const masterManualModule = '/app/master-manual.generated.mjs';
 
 const plain = (source) => source.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*`]/g, '').trim();
 const slug = (title) => plain(title).toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s/g, '-');
-const compactColumns = new Set(['p.', 'Página', 'Páginas', 'Livro', 'PAX', 'd20', 'Número', 'Tier', 'Tier ou seção']);
+const compactColumns = new Set(['p.', 'Página', 'Páginas', 'Livro', 'PAX', 'd20', 'Número', 'Tier', 'Tier ou seção', 'Reputação']);
 
 export function compileManual(markdown) {
   const markdownParser = new Marked({ gfm: true });
@@ -28,8 +28,9 @@ export function compileManual(markdown) {
       return '<' + tag + ' id="' + esc(id) + '">' + this.parser.parseInline(token.tokens) + '</' + tag + '>\n';
     },
     table(token) {
+      const markup = Renderer.prototype.table.call(this, token);
       return '<div class="guide-table" role="region" aria-label="' + esc(token.sectionTitle) + '" tabindex="0">' +
-        Renderer.prototype.table.call(this, token) + '</div>\n';
+        (token.tierMatrix ? markup.replace('<table>', '<table class="guide-tier-matrix">') : markup) + '</div>\n';
     },
     tablecell(token) {
       const html = Renderer.prototype.tablecell.call(this, token);
@@ -61,6 +62,7 @@ export function compileManual(markdown) {
     const add = (title, body) => records.push({ title, id: section.id, body: plain(body) });
     if (token.type === 'table') {
       token.sectionTitle = section.title;
+      token.tierMatrix = token.header.length > 3 && token.header.slice(1).every(({ text }) => /^[EDCBAS]$/.test(text));
       const titleIndex = ['d20', 'Tier ou seção'].includes(token.header[0].text) ? 1 : 0;
       for (const [index, header] of token.header.entries()) {
         const column = compactColumns.has(header.text) ? 'compact' : index === titleIndex ? 'title' : '';
