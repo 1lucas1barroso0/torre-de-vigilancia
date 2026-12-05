@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { Marked, Renderer } from 'marked';
 import { esc } from '../app/ui.mjs';
+import { slug as itemSlug } from '../app/entropy-data.mjs';
 
 export const masterManualName = 'JLU_RPG_Manual_Mestre.md';
 export const masterManualSource = new URL('../docs/' + masterManualName, import.meta.url);
@@ -15,6 +16,7 @@ export function compileManual(markdown) {
   const headings = new Map();
   const sections = [];
   const records = [];
+  const profiles = {};
   const ids = new Set();
   let currentEntry = '';
 
@@ -27,6 +29,10 @@ export function compileManual(markdown) {
     table(token) {
       return '<div class="guide-table" role="region" aria-label="' + esc(token.sectionTitle) + '" tabindex="0">' +
         Renderer.prototype.table.call(this, token) + '</div>\n';
+    },
+    tablecell(token) {
+      const html = Renderer.prototype.tablecell.call(this, token);
+      return token.anchor ? html.replace('<td', '<td id="' + esc(token.anchor) + '" tabindex="-1"') : html;
     },
     html(token) { return esc(token.raw); },
   } });
@@ -53,9 +59,18 @@ export function compileManual(markdown) {
     if (token.type === 'table') {
       token.sectionTitle = section.title;
       for (const row of token.rows) {
-        const titleIndex = token.header[0].text === 'd20' ? 1 : 0;
+        const isProfile = token.header[0].text === 'Legado' || row[0].text === 'Galeria';
+        const titleIndex = token.header[0].text === 'd20' || token.header[0].text === 'Tier ou seção' ? 1 : 0;
+        const title = plain(row[titleIndex].text);
         const remaining = row.flatMap((cell, index) => index === titleIndex ? [] : [token.header[index].text + ' · ' + cell.text]);
-        add(plain(row[titleIndex].text), remaining.join(' | '));
+        add(title, remaining.join(' | '));
+        if (isProfile) {
+          const key = itemSlug(title);
+          const id = 'perfil-' + key;
+          row[titleIndex].anchor = id;
+          profiles[key] = { id, pages: plain(row.at(-1).text) };
+          records.at(-1).id = id;
+        }
       }
     } else if (token.type === 'list') {
       const body = token.items.map((item) => item.text).join('\n');
@@ -68,7 +83,7 @@ export function compileManual(markdown) {
   }
   // The page supplies its own h1 above the compiled guide.
   const html = markdownParser.parser(tokens.filter((token) => token.type !== 'heading' || token.depth !== 1));
-  return { html, sections, records };
+  return { html, sections, records, profiles };
 }
 
 export async function masterManualJavaScript() {

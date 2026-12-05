@@ -13,6 +13,7 @@ import { combatPanel, gadgetPanel } from './combat-view.mjs';
 import { art, dcById, links } from './dc-data.mjs';
 import { badge, button, esc, external, icon, input, link, options, section, select, textarea } from './ui.mjs';
 import { inlineSheet, pageHeading } from './views.mjs';
+import { catalogPath, manualLink, rulePath, sourceLabel } from './jlu-reference.mjs';
 
 export const tabs = [
   ['tier', 'Tier', 'layers', 'Combine com o Editor a escala da campanha. O Tier define quantos PAX (pontos de criação) você tem e até onde pode aumentar Atributos e Poderes.'],
@@ -45,7 +46,8 @@ export function archiveView(workspace, undoDelete = false) {
       link('Ir para DC Roletas', '/roletas', 'wheel', 'btn') + '</div>') +
     '</section><aside class="panel archive-side"><div class="row-heading"><h2>Transferir fichas</h2></div><p>As fichas ficam neste navegador. Exporte um backup para abrir em outro dispositivo.</p>' +
     '<div class="button-row">' + button('Importar JSON', 'import-sheet', 'upload', 'btn') +
-    button('Exportar arquivo', 'export-all', 'download', 'btn', rows.length ? '' : 'disabled') + '</div></aside></div>';
+    button('Exportar arquivo', 'export-all', 'download', 'btn', rows.length ? '' : 'disabled') + '</div>' +
+    '<p class="context-rules">' + manualLink('/manual?leitura=completa#legados-ameaças-e-vilões-publicados', 'Consultar fichas oficiais de Legado, Ameaças e Vilões') + '</p></aside></div>';
 }
 
 const numeric = (label, field, value, min = 0, max = 10000, step = 1) => input(label, field, value,
@@ -57,7 +59,8 @@ const byPowers = (keys) => keys.map((key) => powerById[key]).filter(Boolean);
 function originBox(sheet) {
   const origin = originById[sheet.origin];
   if (!origin) return '';
-  let content = '<div class="field-brief"><b>' + esc(origin.name) + '</b><span>Livro básico · p. ' + origin.page + '</span>' +
+  let content = '<div class="field-brief"><b>' + esc(origin.name) + '</b><span>' +
+    manualLink(catalogPath('origins', origin.id), sourceLabel('book', origin.page)) + '</span>' +
     (origin.detail ? '<p>' + esc(origin.detail) + '</p>' : '') +
     (origin.limit ? '<p><b>Limitação da Origem</b> ' + esc(origin.limit) + '</p>' : '') + '</div>';
   if (origin.gift) content += select(origin.gift.label, 'originGift', byPowers(origin.gift.powers), sheet.originGift, 'Escolha um benefício');
@@ -136,7 +139,7 @@ function archetypeView(sheet) {
   const options = archetypes.filter((item) => item.source !== 'Vanguard Bay' || sheet.expansion || item.id === sheet.archetype);
   return section('Arquétipo', '', select('Arquétipo', 'archetype', options, sheet.archetype, 'Selecione') +
     (archetype ? '<div class="field-brief"><b>Escolha ' + archetypeSlots(sheet) + ' Habilidades</b><span>' +
-      esc(archetype.source) + ' · p. ' + archetype.page + '</span><p><b>Limitação do Arquétipo</b> ' + esc(archetype.limit) +
+      manualLink(catalogPath('archetypes', archetype.id), sourceLabel(archetype.source === 'Vanguard Bay' ? 'vanguard' : 'book', archetype.page)) + '</span><p><b>Limitação do Arquétipo</b> ' + esc(archetype.limit) +
       '</p><div class="skill-grid">' + archetype.skills.map((item) => '<label class="checkbox"><input type="checkbox" data-skill="' +
       esc(item) + '" ' + (sheet.skills.includes(item) ? 'checked' : '') + '> ' + esc(item) + '</label>').join('') + '</div></div>' : ''), 'shield');
 }
@@ -219,7 +222,8 @@ function powerFields(item, sheet, stats, prefix, spec) {
     (sheet.homebrew || !spec || key === 'pedra-filosofal' || item.pax != null ? numeric('Custo total em PAX', prefix + '.pax', item.pax ?? '', 0, 10000, 1) : '') +
     (spec && spec.group !== 'Artefato' ? check('Limitação de Poder · p. 197', prefix + '.limited', item.limited) : '') + '</div>';
   if (item.limited && spec && spec.group !== 'Artefato') {
-    content += '<p class="fine muted">Descreva nas notas abaixo a restrição específica combinada com o Editor. A regra reduz o custo base em 1 PAX por Grau, até o mínimo de 2, antes de aplicar o multiplicador de fora do kit.</p>';
+    content += '<p class="fine muted">Descreva nas notas a restrição combinada com o Editor. ' +
+      manualLink(rulePath('Limitação de Poder opcional'), 'Regra de Limitação de Poder') + '</p>';
   }
   if (unique) {
     content += input('Nome do Equipamento Único', prefix + '.name', item.name) + '<div class="form-grid two">' +
@@ -230,7 +234,7 @@ function powerFields(item, sheet, stats, prefix, spec) {
   if (key === 'exoesqueleto') content += check('Exoesqueleto em uso', prefix + '.equipped', item.equipped);
   if (key === 'eletrocinese') content += select('Atributo de Dano da Eletrocinese', prefix + '.damageAttribute',
     ['Potência', 'Espírito'], item.damageAttribute, 'Escolha para rolar Descarga em Arco');
-  if (spec) content += '<p class="fine muted">Livro básico · p. ' + spec.page +
+  if (spec) content += '<p class="fine muted">' + manualLink(catalogPath('powers', spec.id), sourceLabel('book', spec.page)) +
     (sheet.origin && !unique ? ' · ' + (inOriginKit(sheet, spec) ? 'pertence ao kit' : 'fora do kit') : '') +
     (Number.isFinite(max) ? ' · Grau ' + max + ' como teto padrão' : '') + '</p>';
   return content + powerChoices(item, sheet, prefix);
@@ -279,6 +283,7 @@ function rowEditor(type, item, sheet, stats) {
       currency = sign(stats.attack + item.attack) + (item.damage ? ' · ' + item.damage : '');
     } else {
       currency = quoteResource(sheet, type, item, stats.gifts) + ' PAX';
+      if (spec) fields += '<p class="fine muted">' + manualLink(catalogPath(type, spec.id), 'Consultar ' + spec.name) + '</p>';
       if (sheet.homebrew || !spec || item.pax != null) fields += numeric('Custo em PAX', prefix + '.pax', item.pax ?? '', 0, 10000);
       if (type === 'equipment') fields += gearFields(item, prefix, spec);
     }
@@ -381,6 +386,12 @@ function playView(sheet, stats, crisisLocked, undo) {
 }
 
 const stepTitle = (id) => tabs.find(([key]) => key === id)?.[1];
+const stepRules = {
+  tier: ['Compras e limites do Tier'], origin: ['Kit de Poderes e Origem'], archetype: ['Arquétipos e Habilidades'],
+  stats: ['O que cada Atributo faz'], powers: ['Grau, ativação e custo', 'Kit de Poderes e Origem'],
+  resources: ['Conhecimentos e Traços', 'Artefatos, Tecnologia e Equipamento Único'],
+  identity: ['Tipos de Limitação', 'Sete tipos de missão'], play: ['Iniciativa, Turno e Rodada', 'Recuperação de Cena'],
+};
 const reviewLink = (issue, label, style = 'btn compact') => button(label, 'sheet-tab', null, style,
   'data-id="' + issue.step + '"' + (issue.resource ? ' data-resource="' + esc(issue.resource) + '"' : ''));
 
@@ -439,7 +450,8 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
   const stepNav = '<div class="sheet-step-picker">' + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (hint ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
     tabs.filter(([key]) => key !== 'play' || !issues.length).map(([key, name], index) =>
       '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' + (index < 7 ? (index + 1) + '. ' : '') + name + '</option>').join('') +
-    '</select></label>' + (hint ? '<p id="sheet-step-hint">' + esc(hint) + '</p>' : '') + '</div>' +
+    '</select></label>' + (hint ? '<p id="sheet-step-hint">' + esc(hint) + '</p>' : '') +
+    (stepRules[id] ? '<div class="context-rules">' + stepRules[id].map((title) => manualLink(rulePath(title), title)).join('') + '</div>' : '') + '</div>' +
     (step < 7 ? '<div id="sheet-step-guide">' + sheetGuide(issues, id) + '</div>' : '');
   const stepButtons = '<nav class="sheet-step-buttons" aria-label="Etapas da ficha">' +
     (step > 0 ? go(tabs[step - 1][0], 'Voltar para ' + tabs[step - 1][1], 'btn') : '') +
@@ -527,8 +539,9 @@ export function libraryRows(type, query, sheet) {
     const details = [item.group, item.pax == null ? 'Custo a definir' : item.pax + ' PAX' + (type === 'powers' && item.max > 1 ? '/Grau' : ''),
       item.page ? 'p. ' + item.page : '', item.expansion ? 'Vanguard Bay' : '',
       type === 'powers' && sheet.origin ? (blocked ? 'Indisponível para esta Origem' : inOriginKit(sheet, item) ? 'Do kit' : 'Fora do kit') : ''];
-    return '<button type="button" class="catalog-row" data-action="add-row" data-list="' + type + '" data-id="' + item.id + '"' +
+    return '<div class="wheel-option"><button type="button" class="catalog-row" data-action="add-row" data-list="' + type + '" data-id="' + item.id + '"' +
       (duplicate || blocked ? ' disabled' : '') + '><span><strong>' + esc(item.name) + '</strong><small>' + esc(details.filter(Boolean).join(' · ')) +
-      '</small></span>' + icon(duplicate ? 'check' : 'plus') + '</button>';
+      '</small></span>' + icon(duplicate ? 'check' : 'plus') + '</button>' +
+      manualLink(catalogPath(type, item.id), 'Consultar ' + item.name, 'wheel-citation inline-link') + '</div>';
   }).join('') : '<p class="fine muted empty-line">Nenhuma opção encontrada.</p>';
 }

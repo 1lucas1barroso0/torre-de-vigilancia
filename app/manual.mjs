@@ -7,6 +7,7 @@ import { manualRules } from './manual-rules.mjs';
 import { damageTypes, reachOptions, referenceForPower, statuses } from './rule-options.mjs';
 import { button, esc, external } from './ui.mjs';
 import { editorView } from './editor-view.mjs';
+import { catalogAnchor, jluSources, ruleAnchor, sourceLink } from './jlu-reference.mjs';
 
 const chapter = (id, title, page, body) => '<section id="' + id + '" class="panel manual-chapter"><h2>' + title +
   '</h2>' + body + '<p class="manual-page">Livro básico · ' + page + '</p></section>';
@@ -56,6 +57,7 @@ function crisisView(rolls, edition, undo) {
   return chapter('dado-de-crise', 'Dado de Crise', 'pp. 43–44 e 287', [
     '<div data-manual-record="Dado de Crise"><p>No fim de uma Cena em que houve gasto de Pontos de Roteiro, role 1d6. Se sair um valor igual ou menor que o total de Pontos de Roteiro gastos na Edição, role o Dado de Crise.</p>' +
     '<p>Depois que a crise é ativada, novos Pontos de Roteiro só podem ser usados na próxima Edição. Zere a contagem no início dela.</p></div>',
+    '<div class="context-rules">' + sourceLink('book', '43–44 e 287') + '</div>',
     '<h3>Checagem de fim de Cena</h3><p>Edição ' + edition.edition + ' · ' + edition.total + ' pontos elegíveis gastos.</p>' +
     (edition.locked ? '<p><strong>Crise ativa.</strong> O uso de Pontos de Roteiro fica suspenso até a próxima Edição.</p>' : '') +
     (edition.pending ? '<p>' + edition.pending + ' ponto(s) desta Cena vieram das fichas.</p>' : '') +
@@ -127,13 +129,13 @@ function powerReference([rank, page, title], source) {
     (effect ? '<p>' + esc(effect) + '</p>' : '');
 }
 
-function entry(item, group) {
+function entry(item, group, key) {
   const skillIndex = group === 'Poderes';
   const refs = skillIndex ? referenceForPower(item.id) : [];
   const [page, effect] = ({ Conhecimentos: knowledgeRules, Traços: traitRules, Equipamentos: equipmentRules })[group]?.[item.name] ?? [];
   const source = item.source ?? (item.expansion ? 'Vanguard Bay' : 'Livro básico');
-  return '<article class="manual-entry" data-manual-record="' + esc(item.name) + '"><h4>' + esc(item.name) + '</h4><p>' +
-    esc([item.group, item.pax != null ? item.pax + (skillIndex ? ' PAX por Grau' : ' PAX') : '', page || item.page ? 'p. ' + (page ?? item.page) : '', source].filter(Boolean).join(' · ')) +
+  return '<article class="manual-entry" id="' + catalogAnchor(key, item.id) + '" tabindex="-1" data-manual-record="' + esc(item.name) + '"><h4>' + esc(item.name) + '</h4><p>' +
+    esc([item.group, item.pax != null ? item.pax + (skillIndex ? ' PAX por Grau' : ' PAX') : ''].filter(Boolean).join(' · ')) +
     '</p>' + (item.detail ? '<p>' + esc(item.detail) + '</p>' : '') +
     (effect ? '<p>' + esc(effect) + '</p>' : '') +
     (item.group === 'Apetrecho' ? '<p class="fine muted">1 Ação e 1 uso. Recupera os 3 usos no início da Edição.</p>' : '') +
@@ -141,19 +143,19 @@ function entry(item, group) {
     (item.skills ? '<p>' + esc(item.skills.join(' · ')) + '</p>' : '') +
     (refs.length ? '<details><summary>Habilidades por Grau</summary>' +
       list(refs.map((ref) => powerReference(ref, source))) + '</details>' : '') +
-    '</article>';
+    '<p class="fine muted">' + sourceLink(source === 'Vanguard Bay' ? 'vanguard' : 'book', page ?? item.page) + '</p></article>';
 }
 
 function rulesReference() {
   return manualRules.map(([id, title, records]) => '<section id="' + id + '" class="panel manual-chapter"><h2>' +
     esc(title) + '</h2><div class="manual-reference-grid">' + records.map(([name, page, content]) =>
-      '<article class="manual-rule" data-manual-record="' + esc(name) + '"><h3>' + esc(name) + '</h3><p>' +
-      esc(content) + '</p><small>Livro básico · p. ' + esc(page) + '</small></article>').join('') + '</div></section>').join('');
+      '<article class="manual-rule" id="' + ruleAnchor(name) + '" tabindex="-1" data-manual-record="' + esc(name) + '"><h3>' + esc(name) + '</h3><p>' +
+      esc(content) + '</p><small>' + sourceLink('book', page) + '</small></article>').join('') + '</div></section>').join('');
 }
 
 export function manualView(crisisRolls, edition, master = null, scenes = [], undo = {}) {
-  const groups = [['Origens', origins], ['Arquétipos', archetypes], ['Poderes', powers],
-    ['Conhecimentos', knowledge], ['Traços', traits], ['Equipamentos', equipment]];
+  const groups = [['Origens', origins, 'origins'], ['Arquétipos', archetypes, 'archetypes'], ['Poderes', powers, 'powers'],
+    ['Conhecimentos', knowledge, 'knowledge'], ['Traços', traits, 'traits'], ['Equipamentos', equipment, 'equipment']];
   return '<div class="page-heading"><div><h1>' + (master ? 'Manual mestre do JLU RPG' : 'Manual da Torre') +
     '</h1><p>Livro Básico brasileiro · 336 páginas</p></div></div>' +
     '<div class="manual-lookup panel"><label class="field">Buscar no manual' +
@@ -171,10 +173,11 @@ export function manualView(crisisRolls, edition, master = null, scenes = [], und
     '<section id="catalogos" class="panel manual-chapter"><h2>Catálogos</h2><p>Consulte os efeitos de Conhecimentos, Traços e Equipamentos. Em Poderes, abra a lista por Grau para ver as Habilidades, as páginas e os custos disponíveis. As opções de Vanguard Bay vêm da prévia.</p>' +
     '<label class="field manual-search">Buscar em todos os catálogos<input id="manual-query" type="search" placeholder="Nome ou grupo"></label>' +
     '<p id="manual-empty" hidden>Nenhum resultado.</p>' +
-    groups.map(([name, items]) => '<details class="manual-group"><summary>' + name + '</summary><div class="manual-grid">' +
-      items.map((item) => entry(item, name)).join('') + '</div></details>').join('') +
+    groups.map(([name, items, key]) => '<details class="manual-group"><summary>' + name + '</summary><div class="manual-grid">' +
+      items.map((item) => entry(item, name, key)).join('') + '</div></details>').join('') +
     '</section><section class="panel manual-chapter"><h2>Material da editora</h2><div class="button-row">' +
-    external(links.publisher, 'Livro básico em português', 'btn') + external(links.quickplay, 'Quickplay', 'btn') +
+    external(jluSources.book.url, 'Livro Básico brasileiro', 'btn') + external(jluSources.vanguard.url, 'Vanguard Bay · prévia', 'btn') +
+    external(links.quickplay, 'Quickplay em inglês', 'btn') + '<a class="btn" href="/fontes">Fontes e versões</a>' +
     '</div></section></div>') + '</div>';
 }
 

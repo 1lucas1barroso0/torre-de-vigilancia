@@ -697,8 +697,15 @@ A referência de compra é 4 PAX por Conhecimento. A coluna de uso indica os efe
 | B | Renascido de Lázaro, Vampiro | 311 |
 | A | Dragão, Exército de Parademônios | 312 |
 | S | Entidade de Energia | 313 |
-| Galeria | Arraia Negra, Capitão Frio, Coringa, Crocodilo, Darkseid | 314–318 |
-| Galeria | Exterminador (Slade Wilson), Gorila Grodd, Lex Luthor, Mulher-Leopardo | 319–322 |
+| Galeria | Arraia Negra | 314 |
+| Galeria | Capitão Frio | 315 |
+| Galeria | Coringa | 316 |
+| Galeria | Crocodilo | 317 |
+| Galeria | Darkseid | 318 |
+| Galeria | Exterminador (Slade Wilson) | 319 |
+| Galeria | Gorila Grodd | 320 |
+| Galeria | Lex Luthor | 321 |
+| Galeria | Mulher-Leopardo | 322 |
 | Aventura | Amálgama de Químio | 332–333 |
 | Aventura | Grupo de Crias de Químio, Agente de Biolimpeza da LexCorp | 333 |
 

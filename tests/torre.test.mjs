@@ -3,8 +3,8 @@ import test from 'node:test';
 import { hasWorkspaceData, mergeWorkspace } from '../app/address-transfer.mjs';
 import { available, compatibleDraft, conceptToSheet, currentConcept, nextRouletteStage, normalizeDraft, settle, stages } from '../app/concept.mjs';
 import { checkCrisis, crisisTable, nextCrisisEdition, normalizeCrisisEdition, rollCrisis } from '../app/crisis.mjs';
-import { categoryById, dcEntries, illustrationFor } from '../app/dc-data.mjs';
-import { originElements, origins, powers, tiers } from '../app/entropy-data.mjs';
+import { categoryById, dcById, dcEntries, illustrationFor } from '../app/dc-data.mjs';
+import { archetypes, equipment, knowledge, originElements, origins, powers, tiers, traits } from '../app/entropy-data.mjs';
 import { calculate, equipmentCost, newSheet, quotePower, sheetIssues, sheetReview } from '../app/entropy.mjs';
 import { applyInterlude, conditionAt, conditionCount, finishScene, newTurn, recoverChoices, recoverDetermination, setCurrentDetermination } from '../app/play.mjs';
 import { randomIndex, weightedChoice } from '../app/randomness.mjs';
@@ -14,6 +14,8 @@ import { createBackup, normalizeWorkspace, parseBackup } from '../app/storage.mj
 import { randomPool } from '../app/views.mjs';
 import { drawWheel, proportions, rotationFor } from '../app/wheel.mjs';
 import { masterManualJavaScript } from '../scripts/compile-manual.mjs';
+import { catalogPath, dcRule, jluSources, rouletteRule } from '../app/jlu-reference.mjs';
+import { manualView } from '../app/manual.mjs';
 
 test('o manual mestre completo mantém os links internos e as referências de busca', async () => {
   const source = await masterManualJavaScript();
@@ -26,6 +28,45 @@ test('o manual mestre completo mantém os links internos e as referências de bu
   assert.ok(masterManual.records.some(({ title, body }) => title === 'Grande Barda' && body.includes('247')));
   assert.ok(masterManual.records.some(({ body }) => body.includes('Gigantificação')));
   assert.ok(masterManual.records.every(({ id }) => ids.includes(id)));
+});
+
+test('catálogos, roletas e fichas publicadas levam aos verbetes correspondentes', async () => {
+  const source = await masterManualJavaScript();
+  const { masterManual } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  const idSet = (html) => new Set([...html.matchAll(/ id="([^" ]+)"/g)].map((match) => match[1]));
+  const ids = idSet(manualView([], normalizeCrisisEdition(null)));
+  const masterIds = idSet(masterManual.html);
+  const destination = (href) => {
+    const url = new URL(href, 'https://torre-de-vigilancia.vercel.app');
+    const target = decodeURIComponent(url.hash.slice(1));
+    assert.ok((url.searchParams.has('leitura') ? masterIds : ids).has(target), href);
+  };
+  for (const [group, entries] of Object.entries({ origins, archetypes, powers, knowledge, traits, equipment })) {
+    for (const { id } of entries) destination(catalogPath(group, id));
+  }
+  for (const picks of [{}, ...origins.map(({ id }) => ({ origin: id }))]) {
+    const draft = normalizeDraft({ expansion: true, picks });
+    for (const { id } of stages) {
+      for (const option of available(draft, id)) {
+        const rule = rouletteRule(id, option);
+        if (rule) destination(rule.href);
+        else assert.ok(['place', 'team'].includes(id), option.name);
+      }
+    }
+  }
+  const linked = new Set();
+  for (const item of dcEntries) {
+    const rule = dcRule(item, masterManual.profiles);
+    if (!rule) continue;
+    destination(rule.href);
+    linked.add(new URL(rule.href, 'https://torre-de-vigilancia.vercel.app').hash.slice(1));
+    assert.ok(rule.pages && Object.hasOwn(jluSources, rule.source), item.name);
+  }
+  assert.equal(Object.keys(masterManual.profiles).length, 50);
+  for (const { id } of Object.values(masterManual.profiles)) assert.ok(linked.has(id), id);
+  assert.equal(dcRule(dcById['characters:big-barda'], masterManual.profiles).pages, '247');
+  assert.equal(dcRule(dcById['characters:green-arrow-connor-hawke'], masterManual.profiles).pages, '234');
+  assert.equal(dcRule(dcById['places:vanguard-bay']).source, 'vanguard');
 });
 
 test('a Crise acumula pontos elegíveis, bloqueia novas checagens e preserva o histórico', () => {

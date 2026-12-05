@@ -44,7 +44,7 @@ const limits = Object.fromEntries(limitationExamples.map((example, i) => [slug(e
   ...example, page: i < 9 ? 196 : 197,
 }]));
 for (const [origin, id] of Object.entries(coreLimits)) {
-  limits[id] = { name: inherentNames[id], page: originById[origin].page, inherent: true };
+  limits[id] = { name: inherentNames[id], page: originById[origin].page, inherent: true, origin };
 }
 const legacyTeams = Object.fromEntries(Object.entries(teamIds).map(([key, id]) => ['teams:' + id, key]));
 

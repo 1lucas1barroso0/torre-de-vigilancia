@@ -1,6 +1,13 @@
 import { integer, uid } from './entropy.mjs';
+import { tierOrder } from './entropy-data.mjs';
 
 export const clockSizes = [2, 4, 6, 8];
+export const editorTemplates = {
+  apagao: { title: 'Apagão', tier: 'D', size: 6, target: 15, disaster: 8, impact: 1,
+    protocol: 'Mantenha os serviços essenciais funcionando, socorra quem ficou isolado e restaure a energia. Combine as prioridades técnicas e sociais com a mesa.' },
+  'acidente-nuclear': { title: 'Acidente Nuclear', tier: 'B', size: 6, target: 22, disaster: 12, impact: 3,
+    protocol: 'Retire a população da área ameaçada e coordene a contenção com os especialistas do cenário.' },
+};
 const outcomes = {
   sucesso: { disaster: 1, clock: 0 },
   dupla: { disaster: 3, clock: 0 },
@@ -16,6 +23,9 @@ export function normalizeEditorScene(raw) {
     id: typeof raw?.id === 'string' && /^[\w-]{1,95}$/.test(raw.id) ? raw.id : uid(),
     title: typeof raw?.title === 'string' ? raw.title.trim().slice(0, 120) : '',
     consequence: typeof raw?.consequence === 'string' ? raw.consequence.trim().slice(0, 450) : '',
+    protocol: typeof raw?.protocol === 'string' ? raw.protocol.trim().slice(0, 1200) : '',
+    tier: tierOrder.includes(raw?.tier) ? raw.tier : '',
+    template: Object.hasOwn(editorTemplates, raw?.template) ? raw.template : '',
     catastrophe, size,
     clock: integer(raw?.clock ?? 0, 0, size),
     target: catastrophe ? integer(raw?.target ?? 15, 1, 500) : null,

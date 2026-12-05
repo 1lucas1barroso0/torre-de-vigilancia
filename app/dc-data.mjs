@@ -223,6 +223,15 @@ const curated = [
   entry('issues', 'Justice League Unlimited #25', links.issue25, 'Dreamer e as visões após DC K.O. entram no centro da trama.', true, { image: art.latest.image, source: 'DC Comics' }),
   entry('issues', 'Justice League Unlimited Vol. 4: Villain Amnesty', links.volume4, 'Encadernado lançado em 1º de dezembro de 2026.', true, { source: 'DC Comics' }),
   entry('issues', 'The Question: All Along the Watchtower', links.question, 'Renée Montoya investiga uma ameaça dentro da nova sede orbital.', true, { source: 'DC Comics' }),
+  entry('characters', 'Arqueiro Verde (Connor Hawke)', dc + '/blog/2022/05/13/connor-hawke-and-the-green-arrow-legacy',
+    'Filho de Oliver Queen e sucessor do manto do Arqueiro Verde.', true, { key: 'green-arrow-connor-hawke', theme: 'street', source: 'DC Comics',
+      image: 'https://static.dc.com/sites/default/files/imce/2022/05-MAY/Hawke_7_6275d15493f449.42888108.jpg' }),
+  entry('characters', 'Onda Aérea', dc + '/blog/2024/12/02/in-justice-league-unlimited-the-future-has-never-looked-so-bright',
+    'Harold Jordan Levey usa tecnologia para se transformar em um sinal de rádio.', true, { key: 'air-wave', theme: 'science', source: 'DC Comics',
+      image: 'https://static.dc.com/2024-11/20241202_DC_News_JLUnlimited3.jpg' }),
+  entry('characters', 'Poderosa', dc + '/graphic-novels/power-girl-returns',
+    'Karen Starr, a Kara Zor-L da Terra-2, atua sob o nome de Poderosa.', true, { key: 'power-girl', theme: 'cosmic', source: 'DC Comics',
+      image: 'https://static.dc.com/2023-10/PWRGIRL_CE%20%28Cover%29.jpg' }),
 ];
 const periodical = Array.from({ length: 23 }, (_, index) => index + 2).map((number) => {
   const path = 'justice-league-unlimited-' + (number <= 7 ? '' : '2024-') + number;

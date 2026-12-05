@@ -3,6 +3,7 @@ import { available, currentConcept, draftOption, nextRouletteStage, stages } fro
 import { archetypeById, originById, tierOrder, tiers } from './entropy-data.mjs';
 import { calculate, sheetIssues } from './entropy.mjs';
 import { badge, button, esc, external, icon, link, options } from './ui.mjs';
+import { dcRule, jluSources, manualLink, sourceLabel } from './jlu-reference.mjs';
 
 const areas = [
   { name: 'DC Random', icon: 'shuffle', path: '/random', theme: 'blue', image: 'random', action: 'Sortear referências',
@@ -75,11 +76,12 @@ export function randomPool(category, scope) {
   return [...unique.values()];
 }
 
-function resultCard(item, workspace, category, canDraw) {
+function resultCard(item, workspace, category, canDraw, profiles) {
   if (!item) return '<div class="random-empty"><span class="empty-icon">' + icon('shuffle') + '</span><h2>Pronto para sortear</h2><p>O resultado aparece aqui com a fonte para você explorar.</p></div>';
   const ico = categoryById[item.category];
   const saved = workspace.bookmarks.includes(item.id);
   const illustration = illustrationFor(item);
+  const rule = dcRule(item, profiles);
   const visual = illustration ? '<figure class="random-visual"><img src="' + esc(illustration.src) +
     '" alt="" decoding="async" referrerpolicy="no-referrer"><figcaption>' +
     external(illustration.href, illustration.label, 'inline-link') + '</figcaption></figure>' : '';
@@ -88,14 +90,15 @@ function resultCard(item, workspace, category, canDraw) {
     '<div class="badges">' + badge(ico?.label ?? 'DC Comics', 'blue') + (item.current ? badge('Fase atual', 'gold') : '') + '</div><h2 id="random-heading">' + esc(item.name) + '</h2>' +
     (item.text ? '<p>' + esc(item.text) + '</p>' : '') +
     (item.original ? '<p class="muted fine">' + esc(item.original) + '</p>' : '') +
-    '<div class="button-row">' + external(item.url, item.source ?? 'Abrir fonte', 'btn primary') +
+    '<div class="button-row">' + external(item.url, item.source?.startsWith('Livro básico') ? 'Ver na DC' : item.source ?? 'Abrir fonte', 'btn primary') +
+    (rule ? manualLink(rule.href, 'No JLURPG · ' + sourceLabel(rule.source, rule.pages), 'btn') : '') +
     button('Usar nas roletas', 'use-reference', 'wheel', 'btn', 'data-id="' + esc(item.id) + '"') +
     button(saved ? 'Salvo' : 'Salvar', 'bookmark', 'bookmark', 'btn', 'data-id="' + esc(item.id) + '" aria-pressed="' + saved + '"') +
     (canDraw ? button('Sortear novamente', 'draw', 'shuffle', 'btn') : '') + '</div>' +
     (category !== 'all' && category !== item.category ? '<p class="fine muted">Resultado recuperado do histórico.</p>' : '') + '</div></article>';
 }
 
-export function randomView(workspace, state, undoRecent = false, undoSaved = false) {
+export function randomView(workspace, state, undoRecent = false, undoSaved = false, profiles) {
   const category = state.category;
   const scope = workspace.randomScope;
   const pool = randomPool(category, scope);
@@ -115,7 +118,7 @@ export function randomView(workspace, state, undoRecent = false, undoSaved = fal
     '<span>' + pool.length + (pool.length === 1 ? ' entrada' : ' entradas') + '</span></div>' +
     (!pool.length ? '<p class="fine muted">Veja todo o catálogo para ampliar este recorte.</p>' : '') +
     '<div class="wiki-link">' + external(randomWiki(category), 'Sortear na DC Database', 'inline-link') + '<p class="fine muted">Sorteio externo na enciclopédia de fãs.</p></div></section>' +
-    '<div class="random-content"><section class="panel random-output">' + resultCard(dcById[state.result], workspace, category, pool.length > 0) +
+    '<div class="random-content"><section class="panel random-output">' + resultCard(dcById[state.result], workspace, category, pool.length > 0, profiles) +
     (state.result ? '<div class="button-row">' + button('Limpar resultado', 'clear-random-result', 'x', 'btn compact') + '</div>' : '') + '</section>' +
     '<section class="panel random-history"><div class="row-heading"><h2>Arquivo de sorteios</h2></div><div class="segmented" aria-label="Arquivo de sorteios">' +
     button('Recentes', 'random-archive', 'history', state.archive === 'recent' ? 'seg active' : 'seg', 'data-id="recent" aria-pressed="' + (state.archive === 'recent') + '"') +
@@ -174,7 +177,7 @@ export function roletasView(draft, undo = false) {
         (value ? button('Limpar ' + item.name, 'clear-stage', 'x', 'icon-btn icon-only',
           'data-id="' + item.id + '" aria-label="' + esc('Limpar ' + item.name) + '"') : '') + '</div>';
     }).join('') + '</div>' +
-    (idea ? '<p class="fine muted">As escolhas passam para um rascunho editável. A ficha indica o que falta para jogar.</p>' : '') +
+    (idea ? '<p class="concept-handoff fine muted">As escolhas passam para um rascunho editável. A ficha indica o que falta para jogar.</p>' : '') +
     '<div class="button-row">' + button('Levar para ficha', 'concept-sheet', 'sheet', 'btn primary', idea ? '' : 'disabled') +
     (filled ? button('Limpar escolhas', 'reset-concept', 'x', 'btn subtle') : '') +
     (undo ? button('Desfazer alteração das roletas', 'undo', 'history', 'btn subtle', 'data-scope="draft"') : '') + '</div></section></div>';
@@ -185,10 +188,12 @@ const sourceCard = (name, description, url, label = 'Abrir fonte') => '<article 
 export function sourcesView() {
   return pageHeading('Fontes e créditos', 'Referências para o universo, as regras e as artes usadas no projeto.', 'book') +
     '<section class="source-section"><div class="row-heading"><h2>Justice League Unlimited RPG</h2></div><div class="source-grid">' +
-    sourceCard('Livro básico em português', 'D20 Culture. Base da ficha: capítulos 3 e 4 para criação e capítulo 6 para jogo e capítulo 8 para narração. Edição consultada em dezembro de 2026.', links.publisher, 'Campanha brasileira') +
-    sourceCard('Vanguard Bay: A Cidade Dourada', 'Prévia oficial. O editor oferece o Arquétipo Experimento e os Traços de Vanguard Bay quando a expansão está ativa. Para Meta-Animal, vale a versão do livro básico.', links.publisher, 'D20 Culture') +
+    sourceCard('Livro Básico brasileiro', 'Referência principal da Torre. O Manual Mestre reúne o mapa de capítulos, os catálogos e o índice de fichas publicadas com as páginas desta edição.', jluSources.book.url, 'Abrir Livro Básico') +
+    sourceCard('Vanguard Bay: A Cidade Dourada', 'Prévia oficial com cenário, Arquétipo Experimento, Traços e regras de Reputação e Manchetes. Para Meta-Animal, a ficha usa a versão do Livro Básico.', jluSources.vanguard.url, 'Abrir prévia de Vanguard Bay') +
     sourceCard('Materiais de lançamento', 'A campanha internacional reúne atualizações da editora. O Quickplay de agosto, Linhas de Defesa e A Czarnian and a Half servem como referência histórica e de aventura.', links.gamefound, 'Atualizações da campanha') +
     sourceCard('Quickplay e ficha da editora', 'Material introdutório gratuito. Os exemplos de ficha do livro básico orientam os campos e a validação desta ferramenta.', links.quickplay, 'DriveThruRPG') +
+    sourceCard('Índice por capítulo', 'Localize o conteúdo de cada capítulo, inclusive fichas de Legado, Ameaças, Galeria de Vilões e a aventura Desastre em Dose Dupla.', '/manual?leitura=completa#mapa-do-livro', 'Abrir mapa do livro') +
+    sourceCard('Materiais anunciados pela D20 Culture', 'Acompanhe as entregas da editora, incluindo materiais com fichas adicionais. A página do projeto descreve o escopo de cada publicação.', links.gamefound + '/updates', 'Ver comunicados da editora') +
     '</div></section><section class="source-section"><div class="row-heading"><h2>Universo DC</h2></div><div class="source-grid">' +
     sourceCard('Mark Waid e Dan Mora', 'A série iniciada em 2024, depois de Poder Absoluto e DC All In, orienta os sorteios. As edições mais recentes podem inspirar a mesa no ponto da cronologia escolhido pelo Editor.', links.issue1, 'Justice League Unlimited #1') +
     sourceCard('Justice League Unlimited #25', 'Edição de 25 de novembro de 2026. Inclui a história de Dreamer por Nicole Maines, Fico Ossio e Matt Herms.', links.issue25, 'Ver edição') +

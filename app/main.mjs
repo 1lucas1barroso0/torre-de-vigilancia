@@ -13,7 +13,7 @@ import {
 import { beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
 import { combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
-import { normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
+import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
 import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
 import { createBackup, loadCrisisEdition, loadWorkspace, parseBackup, saveWorkspace } from './storage.mjs';
@@ -21,6 +21,7 @@ import { button, esc, external, icon } from './ui.mjs';
 import { footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
 import { crisisResult, manualView } from './manual.mjs';
 import { masterManual } from './master-manual.generated.mjs';
+import { catalogPath, jluSources, manualLink, rouletteRule, rulePath, sourceLabel } from './jlu-reference.mjs';
 import { checkCrisis, nextCrisisEdition, normalizeCrisisEdition, resetCrisisEdition, rollCrisis } from './crisis.mjs';
 import { drawWheel, proportions, rotationFor } from './wheel.mjs';
 
@@ -79,7 +80,7 @@ function render() {
     topbar.dataset.path = path;
   }
   document.querySelector('#footer').innerHTML = footer();
-  if (path === '/random') main.innerHTML = randomView(workspace, random, canUndo('history'), canUndo('bookmarks'));
+  if (path === '/random') main.innerHTML = randomView(workspace, random, canUndo('history'), canUndo('bookmarks'), masterManual.profiles);
   else if (path === '/roletas') {
     main.innerHTML = roletasView(workspace.draft, canUndo('draft'));
     redrawWheel();
@@ -156,7 +157,13 @@ function cancelSpin() {
 
 function scrollToSection() {
   try {
-    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (!target) return;
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    target.scrollIntoView();
+    if (target.tabIndex === -1 && target.hasAttribute('tabindex')) target.focus({ preventScroll: true });
   } catch {
     // Ignore malformed fragments in saved or external links.
   }
@@ -372,11 +379,14 @@ function wheelOptionRows(draft, query) {
   return listed.map((item) => {
     const meta = [item.group, item.detail, ...(item.types ?? [])].filter(Boolean);
     const citation = item.sourceName + (item.page ? ', p. ' + item.page : '');
+    const rule = rouletteRule(draft.active, item);
+    const origin = rule && item.sourceName !== 'DC Comics' ? jluSources[rule.source] : null;
     return '<div class="wheel-option"><button class="catalog-row" type="button" data-action="pick-option" data-id="' + esc(item.key) + '"' +
       (fixed ? ' disabled' : '') + '><span><strong>' + esc(item.name) + '</strong>' +
       (meta.length ? '<small>' + esc(meta.join(' · ')) + '</small>' : '') +
       '</span><span>' + chance(item) + '</span></button>' +
-      external(item.sourceUrl, citation, 'wheel-citation inline-link') + '</div>';
+      '<div class="wheel-sources">' + (rule ? manualLink(rule.href, sourceLabel(rule.source, rule.pages), 'wheel-citation inline-link') : '') +
+      external(origin?.url ?? item.sourceUrl, origin ? 'Abrir publicação' : citation, 'wheel-citation inline-link') + '</div></div>';
   }).join('') || '<p class="fine muted empty-line">Nenhuma opção encontrada.</p>';
 }
 
@@ -397,7 +407,7 @@ function powerReference(id) {
   const records = referenceForPower(id);
   if (!power || !records.length) return;
   const grades = [...new Set(records.map(([grade]) => grade))].toSorted((a, b) => a - b);
-  openDialog(power.name, '<p class="fine muted">Habilidades e escolhas no Livro Básico. Confira os efeitos nas páginas indicadas.</p>' +
+  openDialog(power.name, '<p class="fine muted">' + manualLink(catalogPath('powers', id), 'Abrir verbete de ' + power.name) + '</p>' +
     grades.map((grade) => '<div class="reference-rank"><h3>' + (grade ? 'Grau ' + grade : 'Referências de uso e escolhas') + '</h3><ul>' +
       records.filter(([rank]) => grade === rank).map(([, page, label]) => '<li><span>' + esc(label) + '</span><small>p. ' + page + '</small></li>').join('') +
       '</ul></div>').join(''));
@@ -526,6 +536,7 @@ function openRecovery() {
   const options = choices.map((count) => '<option value="' + count + '">' + count + (count === 1 ? ' Ação' : ' Ações') + ' · ' +
     count + 'd' + damageDieSize(stats) + '</option>').join('');
   openDialog('Recuperar-se', '<p class="fine muted">Gaste de 1 a 3 Ações e use o Dado de Dano do seu Tier. Disponível uma vez por Cena.</p>' +
+    '<p>' + manualLink(rulePath('Recuperar-se'), 'Recuperar-se · p. 221') + '</p>' +
     '<label class="field">Ações a gastar<select id="recovery-cost" autofocus>' + options + '</select></label>' +
     '<label class="field">Total rolado<input type="number" min="1" max="' + damageDieSize(stats) + '" id="recovery-total" inputmode="numeric"></label>' +
     '<p id="recovery-range" class="fine muted">Role 1d' + damageDieSize(stats) + '.</p><div class="button-row">' +
@@ -556,7 +567,8 @@ function refreshRecovery() {
 function openInterlude() {
   const sheet = currentSheet();
   if (!sheet) return;
-  openDialog('Recuperação do interlúdio', '<p class="fine muted">Registre como o interlúdio terminou. A recuperação de Determinação e Condições segue o livro básico, p. 228.</p><div class="dialog-options">' +
+  openDialog('Recuperação do interlúdio', '<p class="fine muted">Registre como o interlúdio terminou. ' +
+    manualLink(rulePath('Recuperação de Cena'), 'Recuperação de Cena') + '</p><div class="dialog-options">' +
     '<div>' + button('Concluído', 'apply-interlude', 'check', 'btn primary', 'data-id="completo"') + '<p>Recupera a Determinação e desmarca uma Condição.</p></div>' +
     '<div>' + button('Interrompido', 'apply-interlude', 'alert', 'btn', 'data-id="interrompido"') + '<p>Recupera metade da Determinação que falta, arredondada para baixo, e mantém a trilha marcada.</p></div>' +
     '<div>' + button('Tratar suas feridas', 'apply-interlude', 'shield', 'btn', 'data-id="cura"') + '<p>Interlúdio completo dedicado à cura. Limpa toda a trilha.</p></div></div>');
@@ -590,6 +602,12 @@ const combatTitles = {
   correct: 'Corrigir valores e usos', reset: 'Limpar estado de mesa',
 };
 const reviravoltas = ['Queridinho do Roteiro', 'Armadura de Roteiro', 'Reescrever o Roteiro', 'Aumento de Poder', 'Introduzir um Fato'];
+const combatReferences = {
+  attack: ['Atacar', 'Múltiplos Ataques', 'Página Dupla em Ataque Total'],
+  damage: ['Dano e RD', 'Escolher uma Condição', 'Lutar sem Determinação'],
+  test: ['Quase! e Corte Editorial', 'Teste Oposto'], action: ['Ativar', 'Ações livres e Reações'],
+  initiative: ['Iniciativa, Turno e Rodada'], plot: ['Pontos de Roteiro', ...reviravoltas], edition: ['Pontos de Roteiro'],
+};
 
 function openCombatDialog({ id }) {
   const sheet = currentSheet();
@@ -604,7 +622,11 @@ function openCombatDialog({ id }) {
     '<label class="checkbox"><input name="eligible" type="checkbox" checked> Conta para a Crise</label>' +
     '<p class="fine muted">Resolva o efeito com o Editor. A checagem fica disponível no Dado de Crise quando a Cena terminar.</p>';
   else fields = combatDialog(id, sheet, calculate(sheet));
+  const references = combatReferences[id]?.map((title) => manualLink(rulePath(title), title)) ?? [];
+  if (id === 'test' && sheet.scene.mode === 'resgate') references.push(manualLink(rulePath('Ações Heroicas'), 'Ações Heroicas de Resgate'));
+  if (id === 'pocket') references.push(manualLink(catalogPath('traits', 'apetrechos-de-bolso'), 'Apetrechos de Bolso'));
   openDialog(combatTitles[id], '<form id="combat-form" data-kind="' + id + '">' + fields +
+    (references.length ? '<div class="context-rules">' + references.join('') + '</div>' : '') +
     '<div class="button-row"><button type="submit" class="btn primary">Confirmar</button></div></form>');
 }
 
@@ -673,7 +695,8 @@ document.addEventListener('submit', (event) => {
     const changes = {
       title: data.get('title'), consequence: data.get('consequence'), size: data.get('size'), integrity: data.get('integrity'),
       catastrophe: data.get('kind') === 'catastrophe', target: data.get('target'), disaster: data.get('disaster'),
-      impact: data.get('impact'), collateral: data.has('collateral'),
+      impact: data.get('impact'), collateral: data.has('collateral'), tier: data.get('tier'), protocol: data.get('protocol'),
+      template: data.has('keepReference') ? data.get('template') : '',
     };
     if (formId === 'editor-scene-edit') {
       const before = workspace.editorScenes.find((item) => item.id === form.dataset.scene);
@@ -718,6 +741,17 @@ const actions = {
     if (!persist()) toast('O navegador não conseguiu salvar a restauração.');
     else toast('Alteração desfeita.');
     render();
+  },
+  'editor-template': ({ id }) => {
+    const form = main.querySelector('#editor-scene-form');
+    if (!form || !Object.hasOwn(editorTemplates, id)) return;
+    for (const [key, value] of Object.entries(editorTemplates[id])) form.elements.namedItem(key).value = value;
+    form.elements.kind.value = 'catastrophe';
+    form.elements.kind.dispatchEvent(new Event('change', { bubbles: true }));
+    form.elements.template.value = id;
+    form.elements.keepReference.checked = true;
+    form.querySelector('[data-template-source]').hidden = false;
+    form.elements.title.focus();
   },
   'editor-scene': ({ id, value }) => {
     const scene = workspace.editorScenes.find((item) => item.id === id);
@@ -982,7 +1016,7 @@ document.addEventListener('click', (event) => {
     return;
   }
   const anchor = event.target.closest('a[href]');
-  if (!anchor || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  if (!anchor || anchor.target === '_blank' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
   const href = anchor.getAttribute('href');
   if (['#dado-de-crise', '#mesa-do-editor'].includes(href) && route() === '/manual') {
     const search = main.querySelector('#manual-find');
@@ -1050,6 +1084,7 @@ function findManual(query) {
     const title = entry.dataset.manualRecord;
     const matched = add(title, entry.textContent, () => {
       const result = entry.cloneNode(true);
+      result.removeAttribute('id');
       const details = result.querySelector('details');
       if (details && words.some((word) => !queryMatches(title, word))) details.open = true;
       return result;
@@ -1178,6 +1213,7 @@ document.addEventListener('reset', (event) => {
   if (form.id !== 'editor-scene-form') return;
   form.querySelector('[data-catastrophe-fields]').hidden = true;
   form.querySelector('[data-rescue-collateral]').hidden = false;
+  form.querySelector('[data-template-source]').hidden = true;
 });
 
 window.addEventListener('popstate', () => {
