@@ -1,4 +1,4 @@
-import { archetypeById, archetypes, originById, powerById, powers, slug, tiers } from './entropy-data.mjs';
+import { archetypeById, archetypes, originById, originElements, powerById, powers, slug, tiers } from './entropy-data.mjs';
 import { dcById, dcEntries, links } from './dc-data.mjs';
 import { blockedByOrigin, inOriginKit, newSheet, originBenefits, uid } from './entropy.mjs';
 import { limitationExamples, missionTypes } from './rule-options.mjs';
@@ -83,28 +83,37 @@ const archetypeTheme = {
 };
 export function normalizeDraft(raw = {}) {
   const oldPicks = raw.picks ?? {};
-  const picks = { ...oldPicks, team: Object.hasOwn(legacyTeams, oldPicks.team) ? legacyTeams[oldPicks.team] : oldPicks.team };
+  const migrated = { ...oldPicks, team: Object.hasOwn(legacyTeams, oldPicks.team) ? legacyTeams[oldPicks.team] : oldPicks.team };
+  const validStages = stageIds.filter((id) => stageKeys[id].includes(migrated[id]));
   return {
     tier: Object.hasOwn(tiers, raw.tier) ? raw.tier : 'D',
     expansion: raw.expansion === true,
     active: raw.active === 'drive' ? 'job' : stageIds.includes(raw.active) ? raw.active : 'origin',
-    picks: Object.fromEntries(stageIds.filter((id) => stageKeys[id].includes(picks[id])).map((id) => [id, picks[id]])),
-    locks: stageIds.filter((id) => Array.isArray(raw.locks) && raw.locks.includes(id) && stageKeys[id].includes(picks[id])),
+    picks: Object.fromEntries(validStages.map((id) => [id, migrated[id]])),
+    locks: validStages.filter((id) => Array.isArray(raw.locks) && raw.locks.includes(id)),
     ref: Object.hasOwn(dcById, raw.ref) ? raw.ref : '',
   };
 }
 
+const editorOnlyPowers = new Set(['treinamento-adicional', 'pedra-filosofal']);
 const stageKeys = {
-  origin: Object.keys(originById), archetype: archetypes.map(({ id }) => id), power: powers.map(({ id }) => id),
+  origin: Object.keys(originById), archetype: archetypes.map(({ id }) => id),
+  power: powers.map(({ id }) => id).filter((id) => !editorOnlyPowers.has(id)),
   place: places, team: Object.keys(teams), job: Object.keys(jobs), limit: Object.keys(limits),
 };
 const originSheets = Object.fromEntries(Object.keys(originById).map((origin) => [origin, newSheet({ origin })]));
+
+function powerOriginSheet(origin, power) {
+  const sheet = originSheets[origin];
+  return origin === 'construto' && originElements.includes(power) ? { ...sheet, constructElement: power } : sheet;
+}
 
 function legal(draft, picks) {
   const { origin, archetype, power, place: base, team, limit } = picks;
   if (!draft.expansion && (archetypeById[archetype]?.source === 'Vanguard Bay' || base === 'vanguard' || team === 'aurora')) return false;
   const spec = powerById[power];
-  if (origin && spec && blockedByOrigin(originSheets[origin], spec)) return false;
+  if (editorOnlyPowers.has(power)) return false;
+  if (origin && spec && blockedByOrigin(powerOriginSheet(origin, power), spec)) return false;
   if (!origin && power && limit) return Object.keys(originById).some((id) => legal(draft, { ...picks, origin: id }));
   if (origin && limit) {
     if (coreLimits[origin]) return limit === coreLimits[origin];
@@ -145,7 +154,7 @@ function chanceWeight(draft, stage, value, fixed) {
   let weight = 1 + matches * 2 + (theme && theme === ref?.theme ? 2 : 0);
   if (stage === 'place' && place(value)?.id === ref?.id) weight += 4;
   if (stage === 'power' && fixed.origin) {
-    if (inOriginKit(originSheets[fixed.origin], powerById[value])) weight += 4;
+    if (inOriginKit(powerOriginSheet(fixed.origin, value), powerById[value])) weight += 4;
     if (originBenefits(originSheets[fixed.origin]).powers[value]) weight += 2;
   }
   if (stage === 'team' && teamBase[value] && teamBase[value] === place(fixed.place)?.id) weight += 4;
@@ -166,8 +175,12 @@ export function available(draft, id, preserve = true) {
   return keys.filter((value) => legal(draft, { ...fixed, [id]: value }))
     .map((value) => {
       const option = stageOptions[id](value);
-      const detail = id === 'power' && fixed.origin ?
-        (inOriginKit(originSheets[fixed.origin], option) ? 'Do kit da Origem' : 'Fora do kit da Origem') : '';
+      let detail = '';
+      if (id === 'power' && fixed.origin) {
+        if (fixed.origin === 'clone') detail = option.group === 'Superpoder' ? 'Superpoder adicional do Clone' : 'Confira o kit da matriz';
+        else if (fixed.origin === 'construto' && originElements.includes(value)) detail = 'Escolha elemental do Construto';
+        else detail = inOriginKit(originSheets[fixed.origin], option) ? 'Do kit da Origem' : 'Fora do kit da Origem';
+      }
       const canon = id === 'place' || id === 'team';
       const sourceName = option.source === 'Vanguard Bay' || value === 'aurora' || value === 'vanguard'
         ? 'Vanguard Bay: A Cidade Dourada' : canon ? 'DC Comics' : 'Livro básico';
@@ -239,6 +252,7 @@ export function conceptToSheet(draft) {
     if (idea.power.group === 'Superpoder') seed.cloneExtra = idea.power.id;
     else seed.cloneKit = [seed.powers[0].key];
   }
+  if (seed.origin === 'construto' && originElements.includes(idea.power.id)) seed.constructElement = idea.power.id;
   if (idea.power.group === 'Artefato' && !inOriginKit(newSheet(seed), idea.power) && idea.power.id !== 'equipamento-unico') {
     seed.traits = [{ id: uid(), key: 'portador' }];
   }

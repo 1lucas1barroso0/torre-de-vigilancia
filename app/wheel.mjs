@@ -11,8 +11,9 @@ export function proportions(items) {
   const sum = items.reduce((total, item) => total + weight(item), 0);
   let start = 0;
   return items.map((item) => {
-    const span = weight(item) / sum * 2 * Math.PI;
-    const segment = { ...item, start, span, mid: start + span / 2 };
+    const share = weight(item) / sum;
+    const span = share * 2 * Math.PI;
+    const segment = { ...item, share, start, span, mid: start + span / 2 };
     start += span;
     return segment;
   });

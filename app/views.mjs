@@ -138,6 +138,7 @@ export function roletasView(draft, undo = false) {
   const ref = dcById[draft.ref];
   const selected = choices.find((item) => item.key === draft.picks[stage.id]);
   const locked = draft.locks.includes(stage.id);
+  const only = choices.length === 1 ? choices[0] : null;
   const started = Object.keys(draft.picks).length > 0;
   const canSpinAll = draft.locks.length < stages.length;
   return pageHeading('DC Roletas', 'Gire na ordem que preferir. As escolhas anteriores e as fixadas mudam as próximas opções.', 'wheel', 'gold') +
@@ -151,9 +152,11 @@ export function roletasView(draft, undo = false) {
     button('Ver opções (' + choices.length + ')', 'wheel-options', 'settings', 'btn compact', choices.length ? '' : 'disabled') + '</div><p class="muted">' + stage.hint + '</p>' +
     '<div class="wheel-wrap"><div class="wheel-pointer" aria-hidden="true"></div><canvas width="790" height="790" id="wheel" aria-hidden="true"></canvas>' +
     '<button type="button" class="wheel-center" data-action="spin-one"' + (locked || !choices.length ? ' disabled' : '') + '>' +
-    icon('wheel') + (locked ? 'Fixada' : 'Girar') + '</button></div><div class="wheel-result"><div aria-live="polite">' +
+    icon('wheel') + (locked ? 'Fixada' : only ? 'Aplicar' : 'Girar') + '</button></div><div class="wheel-result"><div aria-live="polite">' +
     (selected ? '<span>Resultado</span><strong>' + esc(selected.name) + '</strong>' : choices.length ?
-      '<p class="muted">Gire ou escolha uma opção da lista.</p>' : '<p class="muted">Mude uma escolha anterior ou desafixe uma roleta para abrir novas combinações.</p>') +
+      (only ? '<strong>' + esc(only.name) + '</strong>' : '<p class="muted">Gire ou escolha uma opção da lista.</p>') :
+      '<p class="muted">Mude uma escolha anterior ou desafixe uma roleta para abrir novas combinações.</p>') +
+    (only && !locked ? '<p class="fine muted">Única opção · 100%</p>' : '') +
     '</div><p id="wheel-label-note" class="fine muted" hidden>Veja os nomes e as chances em Ver opções.</p>' + (selected && !idea ? button('Próxima roleta', 'next-stage', null, 'btn compact') : '') + '</div></section>' +
     '<section class="panel concept-panel"><div class="row-heading"><h2>Seu personagem</h2></div><div class="stage-list">' +
     stages.map((item) => {

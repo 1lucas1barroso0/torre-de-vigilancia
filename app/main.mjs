@@ -4,7 +4,7 @@ import { categoryById, dcById } from './dc-data.mjs';
 import { available, compatibleDraft, conceptToSheet, normalizeDraft, settle, stages } from './concept.mjs';
 import { conditions, equipmentById, powerById, slug } from './entropy-data.mjs';
 import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, integer, newSheet, normalizeSheet, quotePower, quoteResource, sheetIssues, sign, uid } from './entropy.mjs';
-import { pick, randomIndex, weight, weightedChoice } from './randomness.mjs';
+import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { limitationExamples, referenceForPower, statuses } from './rule-options.mjs';
 import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
@@ -22,7 +22,7 @@ import { footer, header, homeView, randomPool, randomView, roletasView, sourcesV
 import { crisisResult, manualView } from './manual.mjs';
 import { masterManual } from './master-manual.generated.mjs';
 import { checkCrisis, nextCrisisEdition, normalizeCrisisEdition, resetCrisisEdition, rollCrisis } from './crisis.mjs';
-import { drawWheel, rotationFor } from './wheel.mjs';
+import { drawWheel, proportions, rotationFor } from './wheel.mjs';
 
 const main = document.querySelector('#conteudo');
 const topbar = document.querySelector('#topbar');
@@ -319,7 +319,7 @@ function spin(all) {
   const stage = draft.active;
   let choices = available(draft, stage);
   if (!all && (draft.locks.includes(stage) || !choices.length)) return;
-  const chosen = !all ? weightedChoice(choices).key : undefined;
+  const chosen = !all ? (choices.length === 1 ? choices[0] : weightedChoice(choices)).key : undefined;
   const next = settle(draft, all ? undefined : stage, chosen);
   if (!next) {
     toast('Essas escolhas fixadas não têm uma combinação disponível.');
@@ -328,7 +328,7 @@ function spin(all) {
   if (all) choices = available(next, stage);
   const canvas = document.querySelector('#wheel');
   const index = choices.findIndex((item) => item.key === next.picks[stage]);
-  if (!canvas || index < 0 || (all && draft.locks.includes(stage)) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!canvas || index < 0 || choices.length === 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     finishSpin(next, all);
     return;
   }
@@ -359,10 +359,9 @@ function queryMatches(text, query) {
 }
 
 function wheelOptionRows(draft, query) {
-  const choices = available(draft, draft.active);
+  const choices = proportions(available(draft, draft.active));
   const fixed = draft.locks.includes(draft.active);
-  const total = choices.reduce((sum, option) => sum + weight(option), 0);
-  const chance = (option) => (100 * weight(option) / total).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
+  const chance = ({ share }) => share.toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
   const listed = choices.filter((item) => queryMatches([item.name, item.group, item.sourceName, ...(item.types ?? [])].filter(Boolean).join(' '), query));
   return listed.map((item) => {
     const meta = [item.group, item.detail, ...(item.types ?? [])].filter(Boolean);
@@ -381,7 +380,7 @@ function wheelOptions() {
   const choices = available(draft, stage.id);
   const fixed = draft.locks.includes(stage.id);
   openDialog('Opções · ' + stage.name, choices.length ? '<p class="fine muted">' +
-    (fixed ? 'Desafixe esta roleta para mudar a escolha.' : 'As porcentagens são da roleta da Torre. O kit da Origem e as escolhas já feitas podem mudar os pesos.') + '</p>' +
+    (fixed ? 'Desafixe esta roleta para mudar a escolha.' : 'Estas são as chances desta roleta. Girar personagem refaz as escolhas soltas a partir da Origem, mantendo as fixadas.') + '</p>' +
     '<label class="field">Buscar opção<input id="wheel-query" type="search" autofocus placeholder="Nome ou grupo"></label>' +
     '<div id="wheel-results" class="catalog-list">' + wheelOptionRows(draft, '') + '</div>' :
     '<p>Mude uma escolha anterior ou desafixe uma opção para abrir novas combinações.</p>');

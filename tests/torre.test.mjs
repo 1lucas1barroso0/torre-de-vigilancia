@@ -4,14 +4,15 @@ import { hasWorkspaceData, mergeWorkspace } from '../app/address-transfer.mjs';
 import { available, compatibleDraft, conceptToSheet, currentConcept, normalizeDraft, settle, stages } from '../app/concept.mjs';
 import { checkCrisis, crisisTable, nextCrisisEdition, normalizeCrisisEdition, rollCrisis } from '../app/crisis.mjs';
 import { categoryById, dcEntries, illustrationFor } from '../app/dc-data.mjs';
-import { origins, powers, tiers } from '../app/entropy-data.mjs';
+import { originElements, origins, powers, tiers } from '../app/entropy-data.mjs';
 import { calculate, equipmentCost, newSheet, sheetIssues } from '../app/entropy.mjs';
 import { applyInterlude, conditionAt, conditionCount, finishScene, newTurn, recoverChoices, recoverDetermination, setCurrentDetermination } from '../app/play.mjs';
-import { randomIndex } from '../app/randomness.mjs';
+import { randomIndex, weightedChoice } from '../app/randomness.mjs';
 import { choiceCount, choicesForPower, limitationExamples, missionTypes, referenceForPower, statuses, uniqueEquipmentPowers } from '../app/rule-options.mjs';
 import { printableSheet } from '../app/sheet-view.mjs';
 import { createBackup, normalizeWorkspace, parseBackup } from '../app/storage.mjs';
 import { randomPool } from '../app/views.mjs';
+import { drawWheel, proportions, rotationFor } from '../app/wheel.mjs';
 import { masterManualJavaScript } from '../scripts/compile-manual.mjs';
 
 test('o manual mestre completo mantém os links internos e as referências de busca', async () => {
@@ -170,6 +171,68 @@ test('conceitos completos das quinze origens chegam como rascunhos coerentes em 
   }
 });
 
+test('as sete roletas mantêm setores, chances e resultados alinhados com qualquer conjunto de escolhas fixadas', () => {
+  const ids = stages.map(({ id }) => id);
+  const source = { origin: 'marciano', archetype: 'detetive', power: 'telepatia', place: 'gotham', team: 'liga', job: 'resgate', limit: 'fogo' };
+  for (const expansion of [false, true]) {
+    for (let mask = 0; mask < 2 ** ids.length; mask++) {
+      const locks = ids.filter((_, i) => mask & (1 << i));
+      const draft = normalizeDraft({ expansion, picks: source, locks, ref: 'places:gotham-city' });
+      const full = settle(draft);
+      assert.ok(currentConcept(full));
+      for (const id of locks) assert.equal(full.picks[id], source[id]);
+      for (const id of ids) {
+        const options = available(draft, id);
+        const sectors = proportions(options);
+        const total = options.reduce((sum, option) => sum + option.weight, 0);
+        assert.ok(total > 0, id);
+        assert.equal(new Set(options.map(({ key }) => key)).size, options.length, id);
+        let ticket = 0;
+        for (const [index, sector] of sectors.entries()) {
+          assert.ok(Number.isSafeInteger(sector.weight) && sector.weight > 0, sector.name);
+          assert.equal(sector.share, sector.weight / total);
+          assert.ok(Math.abs(sector.start - 2 * Math.PI * ticket / total) < 1e-12);
+          const angle = (rotationFor(options, index) + sector.mid * 180 / Math.PI) % 360;
+          assert.ok(Math.min(angle, 360 - angle) < 1e-9);
+          for (const draw of [ticket, ticket + sector.weight - 1]) {
+            const rng = { getRandomValues(buffer) { buffer[0] = draw; } };
+            assert.equal(weightedChoice(options, rng).key, sector.key);
+          }
+          ticket += sector.weight;
+        }
+        for (const option of [options[0], options.at(-1)]) {
+          const result = settle(draft, id, option.key);
+          assert.equal(result.picks[id], option.key);
+          for (const locked of locks) assert.equal(result.picks[locked], source[locked]);
+          assert.ok(compatibleDraft(result));
+        }
+      }
+    }
+  }
+});
+
+test('as limitações de Origem têm 100% de chance e uma roleta unitária não desenha divisórias', () => {
+  const inherent = { kryptoniano: 'krypt', velocista: 'frio', marciano: 'fogo', 'novo-deus': 'radion', tamaraneano: 'sombra', 'meta-animal': 'estimulo' };
+  for (const [origin, key] of Object.entries(inherent)) {
+    const draft = normalizeDraft({ picks: { origin } });
+    const options = available(draft, 'limit');
+    assert.deepEqual(proportions(options).map(({ key, share }) => [key, share]), [[key, 1]]);
+    assert.equal(settle(draft, 'limit').picks.limit, key);
+    assert.ok(!Object.hasOwn(draft.picks, 'limit'));
+  }
+  const calls = [];
+  const ctx = new Proxy({ measureText: (line) => ({ width: 10 * line.length }) }, {
+    get(target, method) {
+      return target[method] ?? (() => calls.push(method));
+    },
+  });
+  const canvas = { width: 790, clientWidth: 390, getContext: () => ctx };
+  assert.ok(drawWheel(canvas, available(normalizeDraft({ picks: { origin: 'marciano' } }), 'limit')));
+  assert.ok(!calls.includes('moveTo'));
+  drawWheel(canvas, [{ name: 'Um' }, { name: 'Dois' }]);
+  assert.equal(calls.filter((method) => method === 'moveTo').length, 2);
+});
+
 test('importar um backup preserva a ficha sem substituir a original', () => {
   const sheet = newSheet({ name: 'Vigília', attrs: { Mente: 6 }, scene: { points: 2, conditions: ['Cansado'] } });
   const [copy] = parseBackup(createBackup([sheet]));
@@ -180,6 +243,7 @@ test('importar um backup preserva a ficha sem substituir a original', () => {
 });
 
 test('as roletas levam todas as combinações válidas de Origem, Poder e Tier à ficha', () => {
+  const editorOnly = new Set(['treinamento-adicional', 'pedra-filosofal']);
   const reachable = new Set();
   for (const { id: origin } of origins) {
     for (const tier of Object.keys(tiers)) {
@@ -191,10 +255,22 @@ test('as roletas levam todas as combinações válidas de Origem, Poder e Tier �
         reachable.add(power);
         assert.ok(sheet.powers.some((item) => item.key === power), power);
         assert.deepEqual(stats.errors, [], [origin, tier, power].join(' · '));
+        if (origin === 'construto' && originElements.includes(power)) {
+          assert.equal(sheet.constructElement, power);
+          assert.equal(sheet.freePower, power);
+          assert.equal(stats.costs.powers, 0);
+        }
       }
     }
   }
-  assert.deepEqual(reachable, new Set(powers.map((power) => power.id)));
+  assert.deepEqual(new Set(powers.map((power) => power.id)), new Set([...editorOnly, ...reachable]));
+  for (const power of editorOnly) {
+    assert.ok(!reachable.has(power));
+    const draft = normalizeDraft({ picks: { origin: 'humano', power }, locks: ['origin', 'power'] });
+    assert.deepEqual(draft.picks, { origin: 'humano' });
+    assert.deepEqual(draft.locks, ['origin']);
+    assert.ok(currentConcept(settle(draft)));
+  }
 });
 
 test('todo poder tem referência e Equipamento Único calcula o poder incorporado por Grau', () => {
