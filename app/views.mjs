@@ -90,10 +90,9 @@ function resultCard(item, workspace, category, canDraw, profiles) {
     (item.text ? '<p>' + esc(item.text) + '</p>' : '') +
     (item.original ? '<p class="muted fine">' + esc(item.original) + '</p>' : '') +
     (illustration ? '<p class="fine">' + link('Crédito da imagem', dcCreditPath(item.id), null, 'inline-link') + '</p>' : '') +
-    '<div class="button-row">' + button('Usar nas roletas', 'use-reference', 'wheel', 'btn primary', 'data-id="' + esc(item.id) + '"') +
-    (rule ? manualLink(rule.href, 'No JLURPG · ' + sourceLabel(rule.source, rule.pages), 'btn') : '') +
-    button(saved ? 'Salvo' : 'Salvar', 'bookmark', 'bookmark', 'btn', 'data-id="' + esc(item.id) + '" aria-pressed="' + saved + '"') +
-    (canDraw ? button('Sortear novamente', 'draw', 'shuffle', 'btn') : '') + '</div>' +
+    '<div class="button-row">' + (rule ? manualLink(rule.href, 'No JLURPG · ' + sourceLabel(rule.source, rule.pages), 'btn primary') : '') +
+    (canDraw ? button('Sortear novamente', 'draw', 'shuffle', rule ? 'btn' : 'btn primary') : '') +
+    button(saved ? 'Salvo' : 'Salvar', 'bookmark', 'bookmark', 'btn', 'data-id="' + esc(item.id) + '" aria-pressed="' + saved + '"') + '</div>' +
     (category !== 'all' && category !== item.category ? '<p class="fine muted">Resultado recuperado do histórico.</p>' : '') + '</div></article>';
 }
 

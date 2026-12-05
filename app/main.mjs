@@ -839,10 +839,6 @@ const actions = {
     saveChange(key, workspace[key].filter((item) => item !== id));
   },
   'clear-random-archive': () => saveChange(random.archive === 'saved' ? 'bookmarks' : 'history', []),
-  'use-reference': ({ id }) => {
-    saveChange('draft', normalizeDraft({ ...workspace.draft, ref: id }));
-    navigate('/roletas');
-  },
   bookmark: ({ id }) => {
     const saved = workspace.bookmarks.includes(id);
     saveChange('bookmarks', saved ? workspace.bookmarks.filter((key) => key !== id) : [id, ...workspace.bookmarks]);
