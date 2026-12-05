@@ -3,7 +3,7 @@ import {
   knowledge, knowledgeById, limitationTypes, originById, originElements, origins, pereneKnowledge, powers, powerById,
   tierOrder, tiers, traits, traitById,
 } from './entropy-data.mjs';
-import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sign } from './entropy.mjs';
+import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
 import {
   additionalTrainingOptions, choiceCount, choicesForPower, damageTypes, limitationExamples, martialPowers, missionTypes,
   reachOptions, referenceForPower, statuses, uniqueEquipmentKinds, uniqueEquipmentPowers, weaponTypes,
@@ -15,12 +15,12 @@ import { badge, button, esc, external, icon, input, link, options, section, sele
 import { inlineSheet, pageHeading } from './views.mjs';
 
 export const tabs = [
-  ['tier', 'Tier', 'layers', 'Combine o Tier com o Editor. Ele define seus PAX, os valores de combate e os limites de compra.'],
+  ['tier', 'Tier', 'layers', 'Combine com o Editor a escala da campanha. O Tier define quantos PAX (pontos de criação) você tem e até onde pode aumentar Atributos e Poderes.'],
   ['origin', 'Origem', 'orbit', 'Escolha de onde vêm as capacidades do herói e preencha os benefícios da Origem.'],
   ['archetype', 'Arquétipo', 'shield', 'Escolha como ele age e marque as Habilidades que quer usar em jogo.'],
   ['stats', 'Atributos', 'layers', 'Cada aumento de +3 custa 5 PAX dentro do limite do Tier. Confira os valores de combate que mudam com a compra.'],
-  ['powers', 'Poderes', 'zap', 'Comece pelo kit da Origem. Escolha o Grau gratuito e complete as escolhas dos Poderes comprados.'],
-  ['resources', 'Conhecimentos e recursos', 'book', 'Complete o que o herói sabe, o que leva consigo e os ataques que quer ter à mão.'],
+  ['powers', 'Poderes', 'zap', 'Adicione os Poderes que quer usar. Se já tiver um Poder elegível do kit, você pode aplicar a ele o Grau gratuito.'],
+  ['resources', 'Conhecimentos e recursos', 'book', 'Adicione Conhecimentos, Traços, Equipamentos ou Ataques conforme o conceito do herói. Você pode voltar a esta etapa depois.'],
   ['identity', 'Detalhes finais', 'person', 'Dê um nome ao herói. Combine a Limitação com o Editor e registre como ela aparece em jogo.'],
   ['review', 'Revisão', 'check'],
   ['play', 'Em jogo', 'target'],
@@ -218,6 +218,9 @@ function powerFields(item, sheet, stats, prefix, spec) {
   let content = '<div class="form-grid three">' + gradeControl +
     (sheet.homebrew || !spec || key === 'pedra-filosofal' || item.pax != null ? numeric('Custo total em PAX', prefix + '.pax', item.pax ?? '', 0, 10000, 1) : '') +
     (spec && spec.group !== 'Artefato' ? check('Limitação de Poder · p. 197', prefix + '.limited', item.limited) : '') + '</div>';
+  if (item.limited && spec && spec.group !== 'Artefato') {
+    content += '<p class="fine muted">Descreva nas notas abaixo a restrição específica combinada com o Editor. A regra reduz o custo base em 1 PAX por Grau, até o mínimo de 2, antes de aplicar o multiplicador de fora do kit.</p>';
+  }
   if (unique) {
     content += input('Nome do Equipamento Único', prefix + '.name', item.name) + '<div class="form-grid two">' +
       select('Formato', prefix + '.equipmentKind', uniqueEquipmentKinds, item.equipmentKind, 'Selecione') +
@@ -279,9 +282,9 @@ function rowEditor(type, item, sheet, stats) {
       if (sheet.homebrew || !spec || item.pax != null) fields += numeric('Custo em PAX', prefix + '.pax', item.pax ?? '', 0, 10000);
       if (type === 'equipment') fields += gearFields(item, prefix, spec);
     }
-    fields += textarea(type === 'powers' ? 'Ativações, condições e detalhes' : 'Detalhes', prefix + '.note', item.note, 'rows="2"');
+    fields += textarea(type === 'powers' ? (item.limited ? 'Limitação do Poder e outras notas' : 'Ativações, condições e detalhes') : 'Detalhes', prefix + '.note', item.note, 'rows="2"');
   }
-  return '<article class="resource-row" data-resource="' + esc(item.id) + '"><div class="resource-header"><div><h3 data-row-title="' + type + ':' +
+  return '<article class="resource-row" tabindex="-1" data-resource="' + esc(item.id) + '"><div class="resource-header"><div><h3 data-row-title="' + type + ':' +
     esc(item.id) + '">' + esc(title) + '</h3><p class="fine"' + (item.granted ? '' : ' data-row-value="' + type + ':' + esc(item.id) + '"') + '>' +
     esc(item.granted ? 'Origem · Grau ' + item.grade : currency) + '</p></div><div class="button-row">' + reference + remove +
     '</div></div>' + fields + '</article>';
@@ -377,11 +380,33 @@ function playView(sheet, stats, crisisLocked, undo) {
       textarea('Anotações', 'notes', sheet.notes, 'rows="6"'), 'book');
 }
 
+const stepTitle = (id) => tabs.find(([key]) => key === id)?.[1];
+const reviewLink = (issue, label, style = 'btn compact') => button(label, 'sheet-tab', null, style,
+  'data-id="' + issue.step + '"' + (issue.resource ? ' data-resource="' + esc(issue.resource) + '"' : ''));
+
+export function sheetGuide(issues, id) {
+  if (id === 'review' || id === 'play') return '';
+  const current = issues.filter((issue) => issue.step === id);
+  const next = tabs.flatMap(([step]) => issues.filter((issue) => issue.step === step))[0];
+  return current.length ? '<ul class="step-issues">' + current.map((issue) => '<li>' + esc(issue.message) +
+    (issue.resource ? ' ' + reviewLink(issue, 'Abrir item') : '') + '</li>').join('') + '</ul>' :
+    '<div class="step-guidance"><p>' + (next ? 'Você pode seguir pela ordem ou ir direto ao próximo ajuste.' : 'A ficha passou nas verificações.') + '</p>' +
+    reviewLink(next ?? { step: 'review' }, next ? 'Próximo ajuste em ' + stepTitle(next.step) : 'Abrir revisão') + '</div>';
+}
+
+export function suggestedSheetStep(sheet) {
+  const issues = sheetReview(sheet);
+  return tabs.find(([id]) => issues.some(({ step }) => step === id))?.[0] ?? 'review';
+}
+
 function reviewView(sheet, stats, issues) {
   const ready = !issues.length;
   return section(ready ? 'Ficha pronta para a mesa' : 'O que falta na ficha', '',
     (ready ? '<p>As verificações da ficha passaram. Confira com o Editor os efeitos que dependem da cena.</p>' :
-      '<ul class="review-list">' + issues.map((value) => '<li class="warning">' + icon('alert') + esc(value) + '</li>').join('') + '</ul>') +
+      '<ul class="review-list">' + tabs.flatMap(([step]) => issues.filter((issue) => issue.step === step)).map((issue) =>
+        '<li class="warning"><div>' + icon('alert') + '<span>' + esc(issue.message) + '</span></div>' +
+        (issue.step === 'review' ? '<div class="button-row">' + ['stats', 'powers', 'resources'].map((step) =>
+          reviewLink({ step }, stepTitle(step))).join('') + '</div>' : reviewLink(issue, 'Editar em ' + stepTitle(issue.step))) + '</li>').join('') + '</ul>') +
     '<div class="button-row">' + (ready ? button('Em jogo', 'sheet-tab', 'target', 'btn primary', 'data-id="play"') +
       button('Imprimir ou salvar PDF', 'print', 'print', 'btn') :
       button('Corrigir estado de mesa', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
@@ -400,7 +425,7 @@ export function summary(stats) {
 
 export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
   const stats = calculate(sheet);
-  const issues = sheetIssues(sheet, stats);
+  const issues = sheetReview(sheet, stats);
   if (tab === 'play' && issues.length) tab = 'review';
   const step = Math.max(0, tabs.findIndex(([id]) => id === tab));
   const [id, title, , hint] = tabs[step];
@@ -411,10 +436,11 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     review: () => reviewView(sheet, stats, issues), play: () => playView(sheet, stats, crisisLocked, undo),
   }[id]();
   const go = (target, label, style) => button(label, 'sheet-tab', null, style, 'data-id="' + target + '"');
-  const stepNav = '<div class="sheet-step-picker">' + '<label class="field"><span>Etapa da ficha</span><select id="sheet-step">' +
+  const stepNav = '<div class="sheet-step-picker">' + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (hint ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
     tabs.filter(([key]) => key !== 'play' || !issues.length).map(([key, name], index) =>
       '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' + (index < 7 ? (index + 1) + '. ' : '') + name + '</option>').join('') +
-    '</select></label>' + (hint ? '<p>' + esc(hint) + '</p>' : '') + '</div>';
+    '</select></label>' + (hint ? '<p id="sheet-step-hint">' + esc(hint) + '</p>' : '') + '</div>' +
+    (step < 7 ? '<div id="sheet-step-guide">' + sheetGuide(issues, id) + '</div>' : '');
   const stepButtons = '<nav class="sheet-step-buttons" aria-label="Etapas da ficha">' +
     (step > 0 ? go(tabs[step - 1][0], 'Voltar para ' + tabs[step - 1][1], 'btn') : '') +
     (step < 7 ? go(tabs[step + 1][0], step === 6 ? 'Revisar ficha' : 'Continuar para ' + tabs[step + 1][1], 'btn primary') : '') +

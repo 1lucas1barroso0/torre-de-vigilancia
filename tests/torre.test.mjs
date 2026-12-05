@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hasWorkspaceData, mergeWorkspace } from '../app/address-transfer.mjs';
-import { available, compatibleDraft, conceptToSheet, currentConcept, normalizeDraft, settle, stages } from '../app/concept.mjs';
+import { available, compatibleDraft, conceptToSheet, currentConcept, nextRouletteStage, normalizeDraft, settle, stages } from '../app/concept.mjs';
 import { checkCrisis, crisisTable, nextCrisisEdition, normalizeCrisisEdition, rollCrisis } from '../app/crisis.mjs';
 import { categoryById, dcEntries, illustrationFor } from '../app/dc-data.mjs';
 import { originElements, origins, powers, tiers } from '../app/entropy-data.mjs';
-import { calculate, equipmentCost, newSheet, sheetIssues } from '../app/entropy.mjs';
+import { calculate, equipmentCost, newSheet, quotePower, sheetIssues, sheetReview } from '../app/entropy.mjs';
 import { applyInterlude, conditionAt, conditionCount, finishScene, newTurn, recoverChoices, recoverDetermination, setCurrentDetermination } from '../app/play.mjs';
 import { randomIndex, weightedChoice } from '../app/randomness.mjs';
 import { choiceCount, choicesForPower, limitationExamples, missionTypes, referenceForPower, statuses, uniqueEquipmentPowers } from '../app/rule-options.mjs';
-import { printableSheet } from '../app/sheet-view.mjs';
+import { printableSheet, sheetView, suggestedSheetStep } from '../app/sheet-view.mjs';
 import { createBackup, normalizeWorkspace, parseBackup } from '../app/storage.mjs';
 import { randomPool } from '../app/views.mjs';
 import { drawWheel, proportions, rotationFor } from '../app/wheel.mjs';
@@ -151,6 +151,30 @@ test('um giro isolado preenche somente a roleta e respeita escolhas fixadas', ()
     assert.equal(result.picks.origin, 'humano');
     assert.ok(compatibleDraft(result));
   }
+});
+
+test('a roleta sugere a próxima escolha em aberto sem substituir as já preenchidas', () => {
+  const draft = normalizeDraft({ active: 'power', picks: { archetype: 'detetive', power: 'telepatia', place: 'gotham' } });
+  assert.equal(nextRouletteStage(draft).id, 'team');
+  assert.equal(nextRouletteStage({ ...draft, active: 'limit' }).id, 'origin');
+  assert.equal(nextRouletteStage(settle(draft)), undefined);
+});
+
+test('a revisão leva às etapas e aos itens que precisam de ajuste', () => {
+  const draft = newSheet({ origin: 'marciano', archetype: 'detetive', tier: 'C',
+    powers: [{ id: 'absorcao', key: 'absorcao-de-poderes', limited: true }], attacks: [{ id: 'ataque-1', name: 'Investida' }] });
+  assert.equal(suggestedSheetStep(newSheet()), 'origin');
+  assert.equal(suggestedSheetStep(draft), 'archetype');
+  const issues = sheetReview(draft);
+  assert.equal(issues.find(({ resource }) => resource === 'absorcao').step, 'powers');
+  assert.equal(issues.find(({ resource }) => resource === 'ataque-1').step, 'resources');
+  assert.equal(issues.find(({ message }) => message.includes('nome de herói')).step, 'identity');
+  assert.match(sheetView(draft, 'review'), /data-id="powers" data-resource="absorcao"/);
+  assert.match(sheetView(draft, 'review'), /data-id="resources" data-resource="ataque-1"/);
+  const [power] = draft.powers;
+  assert.equal(quotePower(draft, { ...power, limited: false }), 14);
+  assert.equal(quotePower(draft, power), 12);
+  assert.equal(quotePower(newSheet({ origin: 'metahumano' }), power), 6);
 });
 
 test('conceitos completos das quinze origens chegam como rascunhos coerentes em todos os tiers', () => {

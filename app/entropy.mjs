@@ -244,12 +244,17 @@ export function calculate(sheet) {
   const powerRows = resolvedPowers(sheet, gifts.powers);
   const warnings = [];
   const errors = [];
-  const warn = (message) => warnings.push(message);
-  const error = (message) => errors.push(message);
+  const review = [];
+  const report = (list, message, step, resource) => {
+    list.push(message);
+    if (step) review.push({ message, step, resource });
+  };
+  const warn = (message, step, resource) => report(warnings, message, step, resource);
+  const error = (message, step, resource) => report(errors, message, step, resource);
   const attributeCost = attributes.reduce((sum, attr) => {
     const level = sheet.attrs[attr];
     if (level % 3 || (sheet.tier !== 'S' && level > tier.attribute)) {
-      error(attr + ' deve ser comprado em múltiplos de +3 dentro do limite do Tier.');
+      error(attr + ' deve ser comprado em múltiplos de +3 dentro do limite do Tier.', 'stats');
     }
     const regular = Math.min(level, tier.attribute);
     return sum + (regular / 3) * 5 + (Math.max(0, level - regular) / 3) * 10;
@@ -271,24 +276,25 @@ export function calculate(sheet) {
 
   const origin = originById[sheet.origin];
   const archetype = archetypeById[sheet.archetype];
-  if (!sheet.name.trim()) warn('Dê um nome de herói ao personagem.');
-  if (!origin) warn('Escolha uma Origem.');
-  if (!archetype) warn('Escolha um Arquétipo.');
-  if (archetype?.source === 'Vanguard Bay' && !sheet.expansion) error('Ative Vanguard Bay para usar o Arquétipo Experimento.');
+  if (!sheet.name.trim()) warn('Dê um nome de herói ao personagem.', 'identity');
+  if (!origin) warn('Escolha uma Origem.', 'origin');
+  if (!archetype) warn('Escolha um Arquétipo.', 'archetype');
+  if (archetype?.source === 'Vanguard Bay' && !sheet.expansion) error('Ative Vanguard Bay para usar o Arquétipo Experimento.', 'tier');
   if (archetype) {
     const allowed = archetypeSlots(sheet);
     if (sheet.skills.length > allowed || sheet.skills.some((skill) => !archetype.skills.includes(skill))) {
-      error('Revise as Habilidades de Arquétipo para o Arquétipo e Tier escolhidos.');
-    } else if (sheet.skills.length < Math.min(allowed, archetype.skills.length)) warn('Complete as Habilidades de Arquétipo.');
+      error('Revise as Habilidades de Arquétipo para o Arquétipo e Tier escolhidos.', 'archetype');
+    } else if (sheet.skills.length < Math.min(allowed, archetype.skills.length)) warn('Complete as Habilidades de Arquétipo.', 'archetype');
   }
-  if (origin && !origin.limit && !sheet.limitName.trim()) warn('Registre a Limitação pessoal do herói.');
-  if (origin?.gift && !origin.gift.powers.includes(sheet.originGift)) warn('Escolha o benefício de ' + origin.gift.label + '.');
-  if (origin?.id === 'humano' && (!sheet.originKnowledge || !sheet.humanTrait)) warn('Escolha o Conhecimento e o Traço Simples de Versatilidade.');
-  if (origin?.id === 'construto' && (!sheet.constructElement || !sheet.constructUpgrade)) warn('Complete a Melhoria e a escolha elemental do Construto.');
-  if (origin?.id === 'clone' && (!sheet.cloneMatrix.trim() || !sheet.cloneKit.length || !sheet.originKnowledge || !sheet.cloneExtra)) warn('Complete a matriz, o Conhecimento e o Superpoder extra do Clone.');
-  if (origin?.id === 'mitico' && (!sheet.mythicSource.trim() || sheet.limitType !== 'Vulnerabilidade')) warn('Mítico precisa registrar a Fonte de Poder e uma Vulnerabilidade.');
+  if (origin && !origin.limit && !sheet.limitName.trim()) warn('Registre a Limitação pessoal do herói.', 'identity');
+  if (origin?.gift && !origin.gift.powers.includes(sheet.originGift)) warn('Escolha o benefício de ' + origin.gift.label + '.', 'origin');
+  if (origin?.id === 'humano' && (!sheet.originKnowledge || !sheet.humanTrait)) warn('Escolha o Conhecimento e o Traço Simples de Versatilidade.', 'origin');
+  if (origin?.id === 'construto' && (!sheet.constructElement || !sheet.constructUpgrade)) warn('Complete a Melhoria e a escolha elemental do Construto.', 'origin');
+  if (origin?.id === 'clone' && (!sheet.cloneMatrix.trim() || !sheet.cloneKit.length || !sheet.originKnowledge || !sheet.cloneExtra)) warn('Complete a matriz, o Conhecimento e o Superpoder extra do Clone.', 'origin');
+  if (origin?.id === 'mitico' && !sheet.mythicSource.trim()) warn('Registre a Fonte de Poder do Mítico.', 'origin');
+  if (origin?.id === 'mitico' && sheet.limitType !== 'Vulnerabilidade') warn('Escolha Vulnerabilidade como tipo da Limitação do Mítico.', 'identity');
   if (sheet.freePower && (!inOriginKit(sheet, powerById[sheet.freePower]) || !powerRows.some((item) => item.key === sheet.freePower))) {
-    error('O Grau gratuito deve ser aplicado a um Poder do kit que conste na ficha.');
+    error('O Grau gratuito deve ser aplicado a um Poder do kit que conste na ficha.', 'powers');
   } else if (origin && !sheet.freePower) warn('Há um Grau gratuito do kit disponível.');
 
   let metaMax = 0;
@@ -301,52 +307,52 @@ export function calculate(sheet) {
     const title = power?.name || item.name || 'Poder personalizado';
     const inside = inOriginKit(sheet, power);
     const inherent = gifts.powers[item.key] ?? 0;
-    if (!power && !item.name.trim()) warn('Dê um nome ao Poder personalizado.');
+    if (!power && !item.name.trim()) warn('Dê um nome ao Poder personalizado.', 'powers', item.id);
     if (item.key === 'equipamento-unico') {
       if (item.equipped) uniqueItems++;
-      if (!item.embeddedPower || !item.equipmentKind || !item.name?.trim()) warn('Identifique o Equipamento Único e escolha o tipo e o Poder incorporado.');
+      if (!item.embeddedPower || !item.equipmentKind || !item.name?.trim()) warn('Identifique o Equipamento Único e escolha o tipo e o Poder incorporado.', 'powers', item.id);
     }
     if (item.key === 'treinamento-adicional') {
       const extra = additionalTrainingOptions(sheet).find((choice) => choice.id === item.choices?.[0]?.key);
-      if (!extra || (learnedExtra.has(extra.id) && !extra.repeatable)) warn('Escolha uma técnica válida de Treinamento Adicional.');
+      if (!extra || (learnedExtra.has(extra.id) && !extra.repeatable)) warn('Escolha uma técnica válida de Treinamento Adicional.', 'powers', item.id);
       else learnedExtra.add(extra.id);
     }
     if (power && choiceCount(item.key, item.grade)) {
       const options = choicesForPower(item.key, item.grade);
       const selected = (item.choices ?? []).filter((choice) => choice.key);
       const count = choiceCount(item.key, item.grade);
-      if (selected.length < count) warn(title + ' ainda tem escolhas a preencher.');
+      if (selected.length < count) warn(title + ' ainda tem escolhas a preencher.', 'powers', item.id);
       if (selected.length > count || selected.some((choice) => !options.some((entry) => entry.id === choice.key))) {
-        error('Revise as escolhas e o Grau em ' + title + '.');
+        error('Revise as escolhas e o Grau em ' + title + '.', 'powers', item.id);
       }
       const keys = new Set();
       let firstPassives = 0;
       for (const [slot, choice] of (item.choices ?? []).entries()) {
         const exact = options.find((entry) => entry.id === choice.key);
         if (!exact) continue;
-        if (keys.has(choice.key) && !exact.repeatable) error(title + ' tem uma escolha repetida.');
-        if (exact.repeatable && !choice.detail.trim()) warn('Indique o elemento da técnica em ' + title + '.');
+        if (keys.has(choice.key) && !exact.repeatable) error(title + ' tem uma escolha repetida.', 'powers', item.id);
+        if (exact.repeatable && !choice.detail.trim()) warn('Indique o elemento da técnica em ' + title + '.', 'powers', item.id);
         if (martialPowers.includes(item.key) && slot < 2 && exact.passive) firstPassives++;
-        if (martialPowers.includes(item.key) && exact.rank > Math.max(1, slot)) error('Há uma técnica acima do Grau disponível na posição escolhida.');
+        if (martialPowers.includes(item.key) && exact.rank > Math.max(1, slot)) error('Há uma técnica acima do Grau disponível na posição escolhida.', 'powers', item.id);
         keys.add(choice.key);
       }
-      if (firstPassives > 1) error('Escolha até uma técnica passiva entre as duas iniciais de ' + title + '.');
+      if (firstPassives > 1) error('Escolha até uma técnica passiva entre as duas iniciais de ' + title + '.', 'powers', item.id);
     }
     const cost = quotePower(sheet, item, gifts.powers);
-    if (cost == null) warn('Informe o custo de ' + title + ' em PAX.');
+    if (cost == null) warn('Informe o custo de ' + title + ' em PAX.', 'powers', item.id);
     else costs.powers += cost;
     if (power && origin) {
       const isArtifact = power.group === 'Artefato';
       if (isArtifact && item.key !== 'equipamento-unico' && !inside && !inherent) outsideArtifacts++;
       if (blockedByOrigin(sheet, power)) {
-        error(title + ' fica fora do kit permitido para ' + origin.name + '.');
+        error(title + ' fica fora do kit permitido para ' + origin.name + '.', 'powers', item.id);
       }
       if (item.grade > Math.max(inherent, maxPowerGrade(sheet, power))) {
-        error(title + ' excede o Grau disponível para este Tier e Origem.');
+        error(title + ' excede o Grau disponível para este Tier e Origem.', 'powers', item.id);
       }
       if (origin.id === 'metahumano' && item.grade === tier.grade) metaMax++;
-      if (item.limited && isArtifact) error('A Limitação de Poder com desconto não se aplica a Artefatos.');
-      if (item.limited && !item.note?.trim()) warn('Descreva a Limitação de ' + title + ' nas notas do Poder.');
+      if (item.limited && isArtifact) error('A Limitação de Poder com desconto não se aplica a Artefatos.', 'powers', item.id);
+      if (item.limited && !item.note?.trim()) warn('Descreva a Limitação de ' + title + ' nas notas do Poder.', 'powers', item.id);
     }
     if (item.key === 'superforca') activeAttrs.Potência += 2 * item.grade;
     if (item.key === 'forca-de-aceleracao') activeAttrs.Agilidade += 3 * item.grade;
@@ -363,56 +369,56 @@ export function calculate(sheet) {
     if (item.key === 'velocidade-sobre-humana') initiative += 5;
   }
   if (powerRows.some(({ key }) => key === 'forca-de-aceleracao')) {
-    if (powerRows.some(({ key }) => key === 'velocidade-sobre-humana')) error('Força de Aceleração e Velocidade Sobre-Humana são incompatíveis.');
+    if (powerRows.some(({ key }) => key === 'velocidade-sobre-humana')) error('Força de Aceleração e Velocidade Sobre-Humana são incompatíveis.', 'powers');
   }
-  if (uniqueItems > Math.max(1, Math.floor(activeAttrs.Espírito / 3))) error('O limite de Equipamentos Únicos portados depende do Espírito. Confira quais o herói leva.');
-  if (metaMax > 1) error('Na criação de Metahumano, apenas um Poder pode alcançar o teto do Tier.');
-  if (outsideArtifacts > Number(portador)) error('Artefatos fora do kit exigem Portador para cada acesso permitido.');
+  if (uniqueItems > Math.max(1, Math.floor(activeAttrs.Espírito / 3))) error('O limite de Equipamentos Únicos portados depende do Espírito. Confira quais o herói leva.', 'powers');
+  if (metaMax > 1) error('Na criação de Metahumano, apenas um Poder pode alcançar o teto do Tier.', 'powers');
+  if (outsideArtifacts > Number(portador)) error('Artefatos fora do kit exigem Portador para cada acesso permitido.', 'powers');
   for (const key of duplicates(sheet.powers)) {
-    if (key !== 'treinamento-adicional' && key !== 'equipamento-unico') error('Poder repetido: ' + (powerById[key]?.name ?? key) + '.');
+    if (key !== 'treinamento-adicional' && key !== 'equipamento-unico') error('Poder repetido: ' + (powerById[key]?.name ?? key) + '.', 'powers');
   }
   const hasTrait = (id) => gifts.traits.has(id) || sheet.traits.some(({ key }) => key === id);
   const hasKnowledge = (id) => gifts.knowledge.has(id) || sheet.knowledge.some(({ key }) => key === id);
   if (hasTrait('forca-interior')) {
-    if (sheet.origin !== 'humano') error('Força Interior exige a Origem Humano.');
+    if (sheet.origin !== 'humano') error('Força Interior exige a Origem Humano.', 'resources');
     activeAttrs.Mente += 2;
     activeAttrs.Espírito += 2;
   }
   const intellect = hasTrait('intelecto-brilhante');
   if (intellect) {
-    if (activeAttrs.Mente < 9) error('Intelecto Brilhante exige Mente 9 ou maior.');
+    if (activeAttrs.Mente < 9) error('Intelecto Brilhante exige Mente 9 ou maior.', 'resources');
     activeAttrs.Mente += 3;
   }
-  if (hasTrait('atirador-nato') && !powerRows.some(({ key }) => key === 'atirador')) error('Atirador Nato exige Atirador.');
-  if (hasTrait('magia-falada') && !powerRows.some(({ key }) => powerById[key]?.group === 'Magia')) error('Magia Falada exige Magia.');
-  if (hasTrait('motorista-fantastico') && !hasKnowledge('pilotagem')) error('Motorista Fantástico exige Pilotagem.');
-  if (hasTrait('metalutador') && sheet.origin !== 'metahumano') error('Metalutador exige a Origem Metahumano.');
+  if (hasTrait('atirador-nato') && !powerRows.some(({ key }) => key === 'atirador')) error('Atirador Nato exige Atirador.', 'resources');
+  if (hasTrait('magia-falada') && !powerRows.some(({ key }) => powerById[key]?.group === 'Magia')) error('Magia Falada exige Magia.', 'resources');
+  if (hasTrait('motorista-fantastico') && !hasKnowledge('pilotagem')) error('Motorista Fantástico exige Pilotagem.', 'resources');
+  if (hasTrait('metalutador') && sheet.origin !== 'metahumano') error('Metalutador exige a Origem Metahumano.', 'resources');
   for (const item of sheet.knowledge) {
     const option = knowledgeById[item.key];
     costs.knowledge += quoteResource(sheet, 'knowledge', item, gifts);
-    if (!option && !item.name.trim()) warn('Complete o nome de um Conhecimento.');
+    if (!option && !item.name.trim()) warn('Complete o nome de um Conhecimento.', 'resources', item.id);
   }
   for (const item of sheet.traits) {
     const option = traitById[item.key];
-    if (option?.expansion && !sheet.expansion) error('Ative Vanguard Bay para usar ' + option.name + '.');
+    if (option?.expansion && !sheet.expansion) error('Ative Vanguard Bay para usar ' + option.name + '.', 'tier');
     costs.traits += quoteResource(sheet, 'traits', item, gifts);
-    if (item.key === 'fama' && sheet.tier === 'D') error('Fama exige Tier C ou superior.');
-    if (!option && !item.name.trim()) warn('Complete o nome de um Traço.');
+    if (item.key === 'fama' && sheet.tier === 'D') error('Fama exige Tier C ou superior.', 'resources', item.id);
+    if (!option && !item.name.trim()) warn('Complete o nome de um Traço.', 'resources', item.id);
   }
   if (hasTrait('casca-grossa')) rd += 2;
   for (const key of duplicates(sheet.traits)) {
-    if (!['pet', 'veiculo-especial'].includes(key)) error('Traço repetido: ' + (traitById[key]?.name ?? key) + '.');
+    if (!['pet', 'veiculo-especial'].includes(key)) error('Traço repetido: ' + (traitById[key]?.name ?? key) + '.', 'resources');
   }
   for (const key of duplicates(sheet.knowledge)) {
-    if (key !== 'academico') error('Conhecimento repetido: ' + (knowledgeById[key]?.name ?? key) + '.');
+    if (key !== 'academico') error('Conhecimento repetido: ' + (knowledgeById[key]?.name ?? key) + '.', 'resources');
   }
   let armorCount = 0;
   for (const item of sheet.equipment) {
     const gear = equipmentById[item.key];
     costs.equipment += quoteResource(sheet, 'equipment', item, gifts);
-    if (gear?.group === 'Arma' && item.key === 'arma-marcial' && !item.weaponType) warn('Escolha o tipo da arma marcial.');
-    if (gear?.group === 'Arma' && item.key === 'arma-a-distancia' && item.material === 'metal-enesimo') error('Metal Enésimo para armas se aplica às marciais.');
-    if (!gear && !item.name.trim()) warn('Complete o nome de um Equipamento.');
+    if (gear?.group === 'Arma' && item.key === 'arma-marcial' && !item.weaponType) warn('Escolha o tipo da arma marcial.', 'resources', item.id);
+    if (gear?.group === 'Arma' && item.key === 'arma-a-distancia' && item.material === 'metal-enesimo') error('Metal Enésimo para armas se aplica às marciais.', 'resources', item.id);
+    if (!gear && !item.name.trim()) warn('Complete o nome de um Equipamento.', 'resources', item.id);
     if (item.equipped && gear?.group === 'Armadura') {
       armorCount++;
       defense += gear.defense;
@@ -420,40 +426,41 @@ export function calculate(sheet) {
       activeAttrs.Agilidade += gear.agility;
     }
   }
-  if (armorCount > 1) error('Use uma armadura por vez.');
-  if (armorCount && powerRows.some((item) => item.key === 'exoesqueleto' && item.equipped)) error('Armadura e Exoesqueleto não podem ser usados ao mesmo tempo.');
+  if (armorCount > 1) error('Use uma armadura por vez.', 'resources');
+  if (armorCount && powerRows.some((item) => item.key === 'exoesqueleto' && item.equipped)) error('Armadura e Exoesqueleto não podem ser usados ao mesmo tempo.', 'powers');
   const spent = Object.values(costs).reduce((sum, value) => sum + value, 0);
   const budget = tier.pax + sheet.earned;
   const left = budget - spent;
-  if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento.');
+  if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento.', 'review');
   const maxDeterm = Math.max(0, tier.determ + activeAttrs.Resistência + activeAttrs.Espírito + sheet.determinationPax + sheet.bonus.determ);
   const currentDeterm = sheet.scene.current ?? maxDeterm;
   initiative += activeAttrs.Agilidade;
   attackBonus += tier.attack + activeAttrs.Precisão;
   return {
-    budget, spent, left, costs, attrs: activeAttrs, powerRows, gifts, warnings, errors, maxDeterm, currentDeterm,
+    budget, spent, left, costs, attrs: activeAttrs, powerRows, gifts, warnings, errors, review, maxDeterm, currentDeterm,
     defense, rd: Math.max(0, rd), initiative, attack: attackBonus, die: tier.die, naturalWeaponBonus,
   };
 }
 
-export function sheetIssues(sheet, stats = calculate(sheet)) {
-  const issues = [...stats.errors, ...stats.warnings.filter((warning) => warning !== 'Há um Grau gratuito do kit disponível.')];
-  if (sheet.homebrew && !sheet.homebrewNote.trim()) issues.push('Registre as regras combinadas com o Editor na etapa Tier.');
+export function sheetReview(sheet, stats = calculate(sheet)) {
+  const issues = [...stats.review];
+  const add = (message, step, resource) => issues.push({ message, step, resource });
+  if (sheet.homebrew && !sheet.homebrewNote.trim()) add('Registre as regras combinadas com o Editor na etapa Tier.', 'tier');
   if (sheet.limitName.trim() &&
       (!limitationTypes.includes(sheet.limitType) || !sheet.limitNote.trim())) {
-    issues.push('Escolha o tipo da Limitação e explique quando ela se aplica.');
+    add('Escolha o tipo da Limitação e explique quando ela se aplica.', 'identity');
   }
   if (sheet.origin === 'humano' &&
       (!knowledgeById[sheet.originKnowledge] || traitById[sheet.humanTrait]?.pax !== 4 ||
         (traitById[sheet.humanTrait]?.expansion && !sheet.expansion))) {
-    issues.push('Use um Conhecimento do catálogo e um Traço Simples disponível para Versatilidade.');
+    if (sheet.originKnowledge && sheet.humanTrait) add('Use um Conhecimento do catálogo e um Traço Simples disponível para Versatilidade.', 'origin');
   }
   if (sheet.origin === 'clone' &&
       (!knowledgeById[sheet.originKnowledge] || powerById[sheet.cloneExtra]?.group !== 'Superpoder')) {
-    issues.push('Escolha o Conhecimento herdado e o Superpoder de Algo Mais.');
+    if (sheet.originKnowledge && sheet.cloneExtra) add('Escolha o Conhecimento herdado e o Superpoder de Algo Mais.', 'origin');
   }
   if (sheet.origin === 'construto' && (!originElements.includes(sheet.constructElement) || !improvements.includes(sheet.constructUpgrade))) {
-    issues.push('Escolha um elemento e uma Melhoria do catálogo do Construto.');
+    if (sheet.constructElement && sheet.constructUpgrade) add('Escolha um elemento e uma Melhoria do catálogo do Construto.', 'origin');
   }
   for (const [rows, options, label] of [
     [sheet.powers, powerById, 'Poder'], [sheet.knowledge, knowledgeById, 'Conhecimento'],
@@ -463,19 +470,26 @@ export function sheetIssues(sheet, stats = calculate(sheet)) {
       const spec = options[item.key];
       const name = item.name.trim() || spec?.name || label + ' sem nome';
       const variableCost = item.key === 'pedra-filosofal';
+      const step = label === 'Poder' ? 'powers' : 'resources';
       if (!spec && (!item.name.trim() || item.pax == null || !item.note.trim())) {
-        issues.push('Preencha nome, PAX e efeito de ' + name + '.');
+        add('Preencha nome, PAX e efeito de ' + name + '.', step, item.id);
       }
       if ((!spec || (item.pax != null && !variableCost)) && !sheet.homebrew) {
-        issues.push(name + ' usa uma opção personalizada. Remova o ajuste ou habilite Homebrew na etapa Tier.');
+        add(name + ' usa uma opção personalizada. Remova o ajuste ou habilite Homebrew na etapa Tier.', step, item.id);
       }
     }
   }
   if (!sheet.homebrew && Object.values(sheet.bonus).some(Boolean)) {
-    issues.push('Zere os ajustes manuais em Atributos ou registre a regra em Homebrew.');
+    add('Zere os ajustes manuais em Atributos ou registre a regra em Homebrew.', 'stats');
   }
-  if (sheet.attacks.some((attack) => !attack.name.trim() || !attack.damage.trim() || !attack.damageType || !attack.reach.trim())) {
-    issues.push('Preencha nome, dano, tipo e alcance dos ataques cadastrados.');
+  for (const attack of sheet.attacks) {
+    if (!attack.name.trim() || !attack.damage.trim() || !attack.damageType || !attack.reach.trim()) {
+      add('Preencha nome, dano, tipo e alcance dos ataques cadastrados.', 'resources', attack.id);
+    }
   }
-  return [...new Set(issues)];
+  return [...new Map(issues.map((issue) => [issue.message + ':' + (issue.resource ?? ''), issue])).values()];
+}
+
+export function sheetIssues(sheet, stats = calculate(sheet)) {
+  return [...new Set(sheetReview(sheet, stats).map(({ message }) => message))];
 }

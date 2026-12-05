@@ -1,9 +1,9 @@
 import { beginTransfer, hasWorkspaceData, mergeWorkspace, receiveTransfer } from './address-transfer.mjs';
 import { canonicalUrl, legacyOrigin, publicRoutes, siteName } from './site.mjs';
 import { categoryById, dcById } from './dc-data.mjs';
-import { available, compatibleDraft, conceptToSheet, normalizeDraft, settle, stages } from './concept.mjs';
+import { available, compatibleDraft, conceptToSheet, nextRouletteStage, normalizeDraft, settle, stages } from './concept.mjs';
 import { conditions, equipmentById, powerById, slug } from './entropy-data.mjs';
-import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, integer, newSheet, normalizeSheet, quotePower, quoteResource, sheetIssues, sign, uid } from './entropy.mjs';
+import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, integer, newSheet, normalizeSheet, quotePower, quoteResource, sheetIssues, sheetReview, sign, uid } from './entropy.mjs';
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { limitationExamples, referenceForPower, statuses } from './rule-options.mjs';
 import {
@@ -15,7 +15,7 @@ import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAb
 import { combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
-import { archiveView, collections, libraryRows, printableSheet, sheetView, tabs } from './sheet-view.mjs';
+import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
 import { createBackup, loadCrisisEdition, loadWorkspace, parseBackup, saveWorkspace } from './storage.mjs';
 import { button, esc, external, icon } from './ui.mjs';
 import { footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
@@ -177,19 +177,20 @@ function navigate(href, replace = false) {
   if (location.hash) scrollToSection();
 }
 
-function addSheet(sheet, replace = false) {
+function addSheet(sheet, replace = false, step = 'tier') {
   workspace.characters.unshift(sheet);
   workspace.activeId = sheet.id;
-  state.tab = 'tier';
+  state.tab = step;
   const saved = persist();
   navigate('/fichas?heroi=' + encodeURIComponent(sheet.id), replace);
   if (!saved) toast('O navegador não conseguiu salvar. Exporte o JSON para conservar a ficha.');
 }
 
 function openSheet(id) {
-  if (!workspace.characters.some((sheet) => sheet.id === id)) return;
+  const sheet = workspace.characters.find((item) => item.id === id);
+  if (!sheet) return;
   workspace.activeId = id;
-  state.tab = 'tier';
+  state.tab = suggestedSheetStep(sheet);
   persist();
   navigate('/fichas?heroi=' + encodeURIComponent(id));
 }
@@ -220,6 +221,11 @@ function updateSheet(mutator, fullRender = true, undo = false, priorCrisis = wor
 
 function updateInline(sheet) {
   const stats = calculate(sheet);
+  const guide = main.querySelector('#sheet-step-guide');
+  if (guide) {
+    const content = sheetGuide(sheetReview(sheet, stats), state.tab);
+    if (guide.innerHTML !== content) guide.innerHTML = content;
+  }
   const scope = 'sheet:' + sheet.id;
   const undo = main.querySelector('[data-action="undo"][data-scope="' + CSS.escape(scope) + '"]');
   if (undo && !canUndo(scope)) undo.hidden = true;
@@ -556,14 +562,15 @@ function openInterlude() {
     '<div>' + button('Tratar suas feridas', 'apply-interlude', 'shield', 'btn', 'data-id="cura"') + '<p>Interlúdio completo dedicado à cura. Limpa toda a trilha.</p></div></div>');
 }
 
-function showSheetStep(id) {
+function showSheetStep(id, resource) {
   const sheet = currentSheet();
   if (!sheet || !tabs.some(([key]) => key === id)) return;
   state.tab = id === 'play' && sheetIssues(sheet).length ? 'review' : id;
   render();
-  const picker = document.querySelector('#sheet-step');
-  picker?.scrollIntoView({ block: 'nearest' });
-  picker?.focus({ preventScroll: true });
+  const row = resource && main.querySelector('.resource-row[data-resource="' + CSS.escape(resource) + '"]');
+  const destination = row || main.querySelector('#sheet-step');
+  destination?.scrollIntoView({ block: row ? 'center' : 'nearest' });
+  destination?.focus({ preventScroll: true });
 }
 
 function applyPlay(change, correction = false) {
@@ -812,9 +819,7 @@ const actions = {
     main.querySelector('#wheel-heading')?.focus({ preventScroll: true });
   },
   'next-stage': () => {
-    const index = stages.findIndex((item) => item.id === workspace.draft.active);
-    const next = stages.slice(index + 1).find((item) => !workspace.draft.picks[item.id]) ??
-      stages.find((item) => !workspace.draft.picks[item.id]);
+    const next = nextRouletteStage(workspace.draft);
     if (!next) return;
     workspace.draft.active = next.id;
     persist();
@@ -850,11 +855,11 @@ const actions = {
   },
   'concept-sheet': () => {
     const sheet = conceptToSheet(workspace.draft);
-    if (sheet) addSheet(sheet);
+    if (sheet) addSheet(sheet, false, suggestedSheetStep(sheet));
   },
   'open-sheet': ({ id }) => openSheet(id),
   'new-sheet': () => addSheet(newSheet()),
-  'sheet-tab': ({ id }) => showSheetStep(id),
+  'sheet-tab': ({ id, resource }) => showSheetStep(id, resource),
   'close-dialog': () => dialog.close(),
   'open-catalog': ({ list }) => openCatalog(list),
   'power-reference': ({ id }) => powerReference(id),

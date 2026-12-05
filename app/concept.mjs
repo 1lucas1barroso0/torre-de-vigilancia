@@ -14,6 +14,13 @@ export const stages = [
   { id: 'limit', name: 'Limitação', icon: 'flag', hint: 'Em que situação seu poder ou seus princípios são postos à prova?' },
 ];
 const stageIds = stages.map((item) => item.id);
+
+export function nextRouletteStage(draft) {
+  const index = stageIds.indexOf(draft.active);
+  const ordered = [...stages.slice(index + 1), ...stages.slice(0, index + 1)];
+  return ordered.find(({ id }) => !draft.picks[id]);
+}
+
 const teamIds = {
   liga: 'liga-da-justica-sem-limites', titans: 'titas', oa: 'tropa-dos-lanternas-verdes',
   rapina: 'aves-de-rapina', sociedade: 'sociedade-da-justica-da-america',

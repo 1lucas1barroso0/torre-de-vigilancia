@@ -411,6 +411,9 @@ p + p{margin-top:.48rem}
 .review-list li.error{color:#ffd0d5;border-color:#6c384b;background:#301b29}
 .review-list li.success{color:#a9f2de;border-color:#315b53;background:#153138}
 .review-list .icon{margin-top:.11rem}
+.review-list li{flex-wrap:wrap;align-items:center;justify-content:space-between}
+.review-list li>div:first-child{display:flex;gap:.45rem;align-items:flex-start}
+.review-list li>.btn,.review-list li>.button-row{margin:0 0 0 1.35rem}
 
 .source-section + .source-section{margin-top:23px}
 .source-section > .row-heading{margin-bottom:.7rem}
@@ -572,6 +575,13 @@ p + p{margin-top:.48rem}
 }
 .sheet-step-picker p{margin:0;color:var(--muted);font-size:.95rem}
 .sheet-step-picker .field{min-width:0}
+.step-issues,.step-guidance{margin:0 0 1rem;padding:.65rem 1rem;border:1px solid var(--line);border-radius:9px;background:#111e34}
+.step-issues{padding-left:2rem;color:#ffe0a2}
+.step-issues li+li{margin-top:.4rem}
+.step-issues .btn{margin-left:.35rem}
+.step-guidance{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;justify-content:space-between}
+.step-guidance p{margin:0}
+.resource-row:focus{outline:2px solid var(--gold);outline-offset:3px}
 .sheet-step-buttons{display:flex;gap:.55rem;flex-wrap:wrap;justify-content:space-between;margin-top:.8rem}
 .sheet-step-buttons .primary{margin-left:auto}
 .visual-sheet{padding:clamp(7px,2vw,16px)}

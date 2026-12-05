@@ -1,5 +1,5 @@
 import { art, categories, categoryById, dcById, dcEntries, illustrationFor, links, randomWiki } from './dc-data.mjs';
-import { available, currentConcept, draftOption, stages } from './concept.mjs';
+import { available, currentConcept, draftOption, nextRouletteStage, stages } from './concept.mjs';
 import { archetypeById, originById, tierOrder, tiers } from './entropy-data.mjs';
 import { calculate, sheetIssues } from './entropy.mjs';
 import { badge, button, esc, external, icon, link, options } from './ui.mjs';
@@ -139,9 +139,10 @@ export function roletasView(draft, undo = false) {
   const selected = choices.find((item) => item.key === draft.picks[stage.id]);
   const locked = draft.locks.includes(stage.id);
   const only = choices.length === 1 ? choices[0] : null;
-  const started = Object.keys(draft.picks).length > 0;
+  const filled = Object.keys(draft.picks).length;
+  const next = nextRouletteStage(draft);
   const canSpinAll = draft.locks.length < stages.length;
-  return pageHeading('DC Roletas', 'Gire na ordem que preferir. As escolhas anteriores e as fixadas mudam as próximas opções.', 'wheel', 'gold') +
+  return pageHeading('DC Roletas', 'Gire uma roleta, escolha pela lista ou use Girar personagem para preencher as sete etapas de uma vez. O giro completo preserva as escolhas fixadas.', 'wheel', 'gold') +
     '<div class="roleta-toolbar panel"><label class="field tier-select">Tier<select data-draft="tier">' +
     options(tierOrder.map((id) => ({ id, name: id + ' · ' + tiers[id].name })), draft.tier) + '</select></label>' +
     '<label class="checkbox"><input type="checkbox" data-draft="expansion"' + (draft.expansion ? ' checked' : '') + '> Incluir prévia de Vanguard Bay</label>' +
@@ -157,8 +158,10 @@ export function roletasView(draft, undo = false) {
       (only ? '<strong>' + esc(only.name) + '</strong>' : '<p class="muted">Gire ou escolha uma opção da lista.</p>') :
       '<p class="muted">Mude uma escolha anterior ou desafixe uma roleta para abrir novas combinações.</p>') +
     (only && !locked ? '<p class="fine muted">Única opção · 100%</p>' : '') +
-    '</div><p id="wheel-label-note" class="fine muted" hidden>Veja os nomes e as chances em Ver opções.</p>' + (selected && !idea ? button('Próxima roleta', 'next-stage', null, 'btn compact') : '') + '</div></section>' +
-    '<section class="panel concept-panel"><div class="row-heading"><h2>Seu personagem</h2></div><div class="stage-list">' +
+    '</div><p id="wheel-label-note" class="fine muted" hidden>Veja os nomes e as chances em Ver opções.</p>' +
+    (selected && next ? button('Continuar para ' + next.name, 'next-stage', null, 'btn compact') : '') + '</div></section>' +
+    '<section class="panel concept-panel"><div class="row-heading"><h2>Seu personagem</h2><p class="fine muted" aria-live="polite">' +
+    filled + ' de ' + stages.length + ' escolhas</p></div><div class="stage-list">' +
     stages.map((item) => {
       const fixed = draft.locks.includes(item.id);
       const value = draftOption(item.id, draft.picks[item.id])?.name;
@@ -171,8 +174,9 @@ export function roletasView(draft, undo = false) {
         (value ? button('Limpar ' + item.name, 'clear-stage', 'x', 'icon-btn icon-only',
           'data-id="' + item.id + '" aria-label="' + esc('Limpar ' + item.name) + '"') : '') + '</div>';
     }).join('') + '</div>' +
+    (idea ? '<p class="fine muted">As escolhas passam para um rascunho editável. A ficha indica o que falta para jogar.</p>' : '') +
     '<div class="button-row">' + button('Levar para ficha', 'concept-sheet', 'sheet', 'btn primary', idea ? '' : 'disabled') +
-    (started ? button('Limpar escolhas', 'reset-concept', 'x', 'btn subtle') : '') +
+    (filled ? button('Limpar escolhas', 'reset-concept', 'x', 'btn subtle') : '') +
     (undo ? button('Desfazer alteração das roletas', 'undo', 'history', 'btn subtle', 'data-scope="draft"') : '') + '</div></section></div>';
 }
 
