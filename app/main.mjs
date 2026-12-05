@@ -15,13 +15,13 @@ import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAb
 import { combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
-import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
+import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetLimitReference, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
 import { createBackup, loadCrisisEdition, loadWorkspace, parseBackup, saveWorkspace } from './storage.mjs';
-import { button, esc, external, icon } from './ui.mjs';
-import { footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
+import { button, esc, icon } from './ui.mjs';
+import { dcReferenceView, footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
 import { crisisResult, manualView } from './manual.mjs';
 import { masterManual } from './master-manual.generated.mjs';
-import { catalogPath, jluSources, manualLink, rouletteRule, rulePath, sourceLabel } from './jlu-reference.mjs';
+import { catalogPath, dcPath, manualLink, rouletteRule, rulePath, sourceLabel } from './jlu-reference.mjs';
 import { checkCrisis, nextCrisisEdition, normalizeCrisisEdition, resetCrisisEdition, rollCrisis } from './crisis.mjs';
 import { drawWheel, proportions, rotationFor } from './wheel.mjs';
 
@@ -70,6 +70,8 @@ function currentSheet() {
 
 function render() {
   const path = route();
+  const referenceId = new URLSearchParams(location.search).get('referencia');
+  const reference = Object.hasOwn(dcById, referenceId) ? dcById[referenceId] : null;
   wheelObserver?.disconnect();
   const disclosures = new Map([...main.querySelectorAll('details[data-disclosure]')]
     .map((item) => [item.dataset.disclosure, item.open]));
@@ -80,9 +82,10 @@ function render() {
     topbar.dataset.path = path;
   }
   document.querySelector('#footer').innerHTML = footer();
-  if (path === '/random') main.innerHTML = randomView(workspace, random, canUndo('history'), canUndo('bookmarks'), masterManual.profiles);
+  if (path === '/random') main.innerHTML = reference ? dcReferenceView(reference, workspace, masterManual.profiles) :
+    randomView(workspace, random, canUndo('history'), canUndo('bookmarks'), masterManual.profiles);
   else if (path === '/roletas') {
-    main.innerHTML = roletasView(workspace.draft, canUndo('draft'));
+    main.innerHTML = roletasView(workspace.draft, canUndo('draft'), masterManual.profiles);
     redrawWheel();
     wheelObserver?.observe(main.querySelector('.wheel-wrap'));
   } else if (path === '/fichas') {
@@ -96,7 +99,7 @@ function render() {
       crisis: canUndo('crisisEdition'), editor: canUndo('editorScenes'),
     });
   }
-  else if (path === '/fontes') main.innerHTML = sourcesView();
+  else if (path === '/fontes') main.innerHTML = sourcesView(reference);
   else main.innerHTML = homeView(workspace);
   for (const item of main.querySelectorAll('details[data-disclosure]')) {
     if (disclosures.has(item.dataset.disclosure)) item.open = disclosures.get(item.dataset.disclosure);
@@ -378,15 +381,14 @@ function wheelOptionRows(draft, query) {
   const listed = choices.filter((item) => queryMatches([item.name, item.group, item.sourceName, ...(item.types ?? [])].filter(Boolean).join(' '), query));
   return listed.map((item) => {
     const meta = [item.group, item.detail, ...(item.types ?? [])].filter(Boolean);
-    const citation = item.sourceName + (item.page ? ', p. ' + item.page : '');
     const rule = rouletteRule(draft.active, item);
-    const origin = rule && item.sourceName !== 'DC Comics' ? jluSources[rule.source] : null;
+    const toRule = rule ? manualLink(rule.href, sourceLabel(rule.source, rule.pages), 'wheel-citation inline-link') : '';
+    const toCatalog = Object.hasOwn(dcById, item.id) ? manualLink(dcPath(item.id), 'Referência DC', 'wheel-citation inline-link') : '';
     return '<div class="wheel-option"><button class="catalog-row" type="button" data-action="pick-option" data-id="' + esc(item.key) + '"' +
       (fixed ? ' disabled' : '') + '><span><strong>' + esc(item.name) + '</strong>' +
       (meta.length ? '<small>' + esc(meta.join(' · ')) + '</small>' : '') +
       '</span><span>' + chance(item) + '</span></button>' +
-      '<div class="wheel-sources">' + (rule ? manualLink(rule.href, sourceLabel(rule.source, rule.pages), 'wheel-citation inline-link') : '') +
-      external(origin?.url ?? item.sourceUrl, origin ? 'Abrir publicação' : citation, 'wheel-citation inline-link') + '</div></div>';
+      '<div class="wheel-sources">' + toRule + toCatalog + '</div></div>';
   }).join('') || '<p class="fine muted empty-line">Nenhuma opção encontrada.</p>';
 }
 
@@ -1060,7 +1062,11 @@ function updateField(control, fullRender) {
     if (field === 'origin' && !inOriginKit(next, powerById[next.freePower])) next.freePower = '';
   }, fullRender);
   if (fullRender) main.querySelector('[data-field="' + CSS.escape(control.dataset.field) + '"]')?.focus({ preventScroll: true });
-  else if (control.dataset.field === 'limitName') main.querySelector('[data-field="limitType"]').value = currentSheet().limitType;
+  else if (control.dataset.field === 'limitName') {
+    const sheet = currentSheet();
+    main.querySelector('[data-field="limitType"]').value = sheet.limitType;
+    main.querySelector('#sheet-limit-reference').innerHTML = sheetLimitReference(sheet.limitName);
+  }
 }
 
 function findManual(query) {

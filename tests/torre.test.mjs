@@ -11,11 +11,12 @@ import { randomIndex, weightedChoice } from '../app/randomness.mjs';
 import { choiceCount, choicesForPower, limitationExamples, missionTypes, referenceForPower, statuses, uniqueEquipmentPowers } from '../app/rule-options.mjs';
 import { printableSheet, sheetView, suggestedSheetStep } from '../app/sheet-view.mjs';
 import { createBackup, normalizeWorkspace, parseBackup } from '../app/storage.mjs';
-import { randomPool } from '../app/views.mjs';
+import { dcReferenceView, homeView, randomPool, randomView, roletasView, sourcesView } from '../app/views.mjs';
 import { drawWheel, proportions, rotationFor } from '../app/wheel.mjs';
 import { masterManualJavaScript } from '../scripts/compile-manual.mjs';
 import { catalogPath, dcRule, jluSources, rouletteRule } from '../app/jlu-reference.mjs';
 import { manualView } from '../app/manual.mjs';
+import { publicRoutes } from '../app/site.mjs';
 
 test('o manual mestre completo mantém os links internos e as referências de busca', async () => {
   const source = await masterManualJavaScript();
@@ -67,6 +68,32 @@ test('catálogos, roletas e fichas publicadas levam aos verbetes correspondentes
   assert.equal(dcRule(dcById['characters:big-barda'], masterManual.profiles).pages, '247');
   assert.equal(dcRule(dcById['characters:green-arrow-connor-hawke'], masterManual.profiles).pages, '234');
   assert.equal(dcRule(dcById['places:vanguard-bay']).source, 'vanguard');
+  const byStage = normalizeDraft({ picks: { origin: 'marciano' } });
+  assert.equal(rouletteRule('limit', available(byStage, 'limit')[0]).href, '/manual#ficha-origins-marciano-limitacao');
+  assert.equal(dcRule(dcById['places:gotham-city']).href, '/manual#cenario-places-gotham-city');
+  assert.equal(rouletteRule('job', available(byStage, 'job').find(({ key }) => key === 'resgate')).href, '/manual#regra-missao-resgate');
+});
+
+test('os links do site e do manual ficam na Torre e apontam para registros existentes', async () => {
+  const { masterManual } = await import('data:text/javascript;base64,' + Buffer.from(await masterManualJavaScript()).toString('base64'));
+  const workspace = normalizeWorkspace({});
+  const edition = normalizeCrisisEdition(null);
+  const overview = [homeView(workspace), roletasView(normalizeDraft()), sourcesView(), manualView([], edition), manualView([], edition, masterManual)];
+  const sample = dcById['characters:big-barda'];
+  const state = { category: 'all', result: sample.id, archive: 'recent' };
+  const views = [...overview, randomView(workspace, state, false, false, masterManual.profiles),
+    dcReferenceView(sample, workspace, masterManual.profiles), sourcesView(sample),
+    sheetView(newSheet({ inspiration: [sample.id] }), 'identity')];
+  const hrefs = views.flatMap((view) => [...view.matchAll(/<a\b[^>]*\bhref="([^" ]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&')));
+  for (const href of hrefs) {
+    assert.match(href, /^(?:\/(?!\/)|#)/, href);
+    if (href.startsWith('#') || href.startsWith('/assets/')) continue;
+    const url = new URL(href, 'https://torre-de-vigilancia.vercel.app');
+    assert.ok(publicRoutes.includes(url.pathname), href);
+    const id = url.searchParams.get('referencia');
+    if (id) assert.ok(Object.hasOwn(dcById, id), href);
+    if (!id && url.hash && url.pathname === '/fontes') assert.ok(overview[2].includes(' id="' + decodeURIComponent(url.hash.slice(1)) + '"'), href);
+  }
 });
 
 test('a Crise acumula pontos elegíveis, bloqueia novas checagens e preserva o histórico', () => {
@@ -124,7 +151,7 @@ test('a união tem registros únicos e todo recorte recebe as categorias que anu
   assert.equal(new Set(dcEntries.map(({ id }) => id)).size, dcEntries.length);
   for (const entry of dcEntries) {
     assert.ok(Object.hasOwn(categoryById, entry.category));
-    assert.equal(new URL(entry.url).protocol, 'https:');
+    assert.equal(new URL(entry.url, 'https://torre-de-vigilancia.vercel.app').protocol, 'https:');
   }
   const current = randomPool('all', 'current');
   assert.ok(current.length > 130);
@@ -471,7 +498,7 @@ test('opções das roletas têm fonte e rascunhos antigos deixam de sugerir cont
     const options = available(draft, stage.id);
     assert.ok(options.length > 0);
     for (const item of options) {
-      assert.ok(item.sourceName && new URL(item.sourceUrl).protocol === 'https:', item.name);
+      assert.ok(item.sourceName && (rouletteRule(stage.id, item) || Object.hasOwn(dcById, item.id)), item.name);
     }
   }
   assert.deepEqual(new Set(available(draft, 'job').map(({ name }) => name)), new Set(missionTypes.map(({ name }) => name)));

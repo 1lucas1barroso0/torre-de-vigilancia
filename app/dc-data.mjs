@@ -6,11 +6,7 @@ const dc = 'https://www.dc.com';
 const series = dc + '/comics/justice-league-unlimited-2024/';
 const volumes = dc + '/graphic-novels/justice-league-unlimited-2024/';
 export const links = {
-  publisher: 'https://catarse.com.br/JLURPG',
-  gamefound: 'https://gamefound.com/en/projects/d20-culture/dc-justice-league-unlimited-roleplaying-game',
-  quickplay: 'https://www.drivethrurpg.com/en/product/565209/justice-league-unlimited-the-roleplaying-game-quickplay',
-  update: 'https://www.youtube.com/watch?v=Bcctb8LMZgs',
-  directory: dc + '/characters',
+  publisher: '/fontes#livro-basico',
   allin: dc + '/allin',
   issue1: series + 'justice-league-unlimited-1',
   issue25: series + 'justice-league-unlimited-2024-25',
@@ -24,11 +20,10 @@ export const links = {
   issue9: 'https://www-us-east-1.dcuniverseinfinite.com/comics/book/justice-league-unlimited-2024-9/8ec4902d-466a-4e16-8959-453037094373/story-justiceleague-weareyesterday-books',
   question: dc + '/graphic-novels/the-question-all-along-the-watchtower-2024/the-question-all-along-the-watchtower',
   weapons: dc + '/blog/2024/03/28/six-wild-dc-weapons-wielded-by-women',
-  fandom: 'https://dc.fandom.com/wiki/',
 };
 export const art = {
   book: { image: '/assets/capa-rpg.webp', href: links.publisher, credit: 'Capa do livro básico · D20 Culture e DC' },
-  vanguard: { image: '/assets/capa-vanguard.webp', href: links.publisher, credit: 'Capa da prévia de Vanguard Bay · D20 Culture e DC' },
+  vanguard: { image: '/assets/capa-vanguard.webp', href: '/fontes#vanguard-bay', credit: 'Capa da prévia de Vanguard Bay · D20 Culture e DC' },
   lee: { image: '/assets/capa-jim-lee.webp', href: links.preview, credit: 'Capa variante de Jim Lee para Justice League Unlimited #1 · DC' },
   hero: { image: '/assets/liga.webp', href: links.preview, credit: 'Dan Mora e Tamra Bonvillain · DC' },
   random: { image: '/assets/atlas.webp', href: links.atlas, credit: 'Atlas do Universo DC · DC' },
@@ -53,7 +48,7 @@ export const categories = [
 ].map(([id, label, icon, wiki, group]) => ({ id, label, icon, wiki, group }));
 export const categoryById = Object.fromEntries(categories.map((item) => [item.id, item]));
 
-const official = (path) => path.startsWith('https://') ? path : dc + path;
+const official = (path) => path.startsWith('https://') || path.startsWith('/fontes#') ? path : dc + path;
 function entry(category, name, url, text = '', current = false, extra = {}) {
   return { id: category + ':' + (extra.key ?? slug(name)), category, name, url: official(url), text, current, ...extra };
 }
@@ -82,7 +77,7 @@ const lore = [
   ['places', 'Fortaleza da Solidão', '/characters/superman', 'Refúgio de Superman e ponto de encontro com a cultura kryptoniana.', 'science'],
   ['places', 'Rocha da Eternidade', '/characters/shazam', 'Centro de tradições mágicas ligadas ao Mago e a Shazam.', 'magic'],
   ['places', 'Belle Reve', '/characters/suicide-squad', 'Prisão relacionada à Força-Tarefa X.', 'street'],
-  ['places', 'Vanguard Bay', links.publisher, 'Cidade da expansão em prévia da D20 Culture e cenário de Aurora Dourada.', 'sea', false, 'Vanguard Bay'],
+  ['places', 'Vanguard Bay', '/fontes#vanguard-bay', 'Cidade da expansão em prévia da D20 Culture e cenário de Aurora Dourada.', 'sea', false, 'Vanguard Bay'],
   ['places', 'Dakota City', links.atlas, 'Cidade da Milestone, lar de Super Choque, Ícone e Hardware.', 'city', false],
   ['places', 'Krypton', '/characters/superman', 'O planeta de origem de Kal-El e Kara Zor-El.', 'cosmic', false],
   ['places', 'Zona Fantasma', '/characters/general-zod', 'Dimensão usada pelos kryptonianos como prisão.', 'cosmic', false],
@@ -90,6 +85,7 @@ const lore = [
 
   ['teams', 'Liga da Justiça Sem Limites', links.issue1, 'A Liga reabre suas fileiras para enfrentar crises em escala mundial e além.', 'city'],
   ['teams', 'Titãs', '/characters/titans', 'Uma tradição de jovens heróis que cresceram como equipe.', 'city'],
+  ['teams', 'Aurora Dourada', '/fontes#vanguard-bay', 'Equipe de heróis ligada à Cidade Dourada, cenário da prévia de Vanguard Bay.', 'sea', false, 'Vanguard Bay'],
   ['teams', 'Aves de Rapina', '/characters/birds-of-prey', 'Equipe de missões especiais associada a Canário Negro e Oráculo.', 'street'],
   ['teams', 'Sociedade da Justiça da América', '/characters/justice-society-of-america', 'O legado dos heróis da Era de Ouro e de seus sucessores.', 'city'],
   ['teams', 'Tropa dos Lanternas Verdes', '/characters/green-lantern-corps', 'Protetores de setores do universo, sediados em Oa.', 'cosmic'],
@@ -253,9 +249,9 @@ for (const item of [...directory, ...curated, ...periodical, ...collected]) {
 }
 export const dcEntries = [...byUrl.values()];
 export const dcById = Object.fromEntries(dcEntries.map((item) => [item.id, item]));
-export const randomWiki = (category) => links.fandom + (category === 'all' ? 'Special:Random' : 'Special:RandomInCategory/' + categoryById[category].wiki);
 
 const contextArt = {
+  'teams:aurora-dourada': ['vanguard', 'Capa da prévia de Vanguard Bay'],
   'places:belle-reve': ['teams:esquadrao-suicida', 'Esquadrão Suicida, ligado à prisão de Belle Reve'],
   'places:vanguard-bay': ['vanguard', 'Capa da prévia ambientada em Vanguard Bay'],
   'places:oa': ['teams:tropa-dos-lanternas-verdes', 'Tropa dos Lanternas Verdes, sediada em Oa'],

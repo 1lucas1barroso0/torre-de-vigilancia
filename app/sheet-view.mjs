@@ -1,7 +1,7 @@
 import {
   archetypes, archetypeById, attributes, conditions, equipment, equipmentById, improvements,
   knowledge, knowledgeById, limitationTypes, originById, originElements, origins, pereneKnowledge, powers, powerById,
-  tierOrder, tiers, traits, traitById,
+  slug, tierOrder, tiers, traits, traitById,
 } from './entropy-data.mjs';
 import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
 import {
@@ -11,9 +11,9 @@ import {
 import { actionsForTurn, recoverChoices } from './play.mjs';
 import { combatPanel, gadgetPanel } from './combat-view.mjs';
 import { art, dcById, links } from './dc-data.mjs';
-import { badge, button, esc, external, icon, input, link, options, section, select, textarea } from './ui.mjs';
+import { badge, button, esc, icon, input, link, options, section, select, textarea } from './ui.mjs';
 import { inlineSheet, pageHeading } from './views.mjs';
-import { catalogPath, manualLink, rulePath, sourceLabel } from './jlu-reference.mjs';
+import { catalogPath, dcPath, manualLink, rulePath, sourceLabel } from './jlu-reference.mjs';
 
 export const tabs = [
   ['tier', 'Tier', 'layers', 'Combine com o Editor a escala da campanha. O Tier define quantos PAX (pontos de criação) você tem e até onde pode aumentar Atributos e Poderes.'],
@@ -88,12 +88,17 @@ function originBox(sheet) {
   return content;
 }
 
+export function sheetLimitReference(name) {
+  const example = limitationExamples.find((item) => slug(item.name) === slug(name));
+  return example ? manualLink(rulePath('limitação ' + example.name), 'Consultar ' + example.name + ' · p. ' + example.page) : '';
+}
+
 function identityView(sheet) {
   const limitList = '<datalist id="limit-examples">' + limitationExamples.map((item) =>
     '<option value="' + esc(item.name) + '">' + esc(item.types.join(' ou ')) + '</option>').join('') + '</datalist>';
   const referenceLinks = sheet.inspiration.filter((id) => dcById[id]).map((id) => {
     const item = dcById[id];
-    return '<div class="button-row">' + external(item.url, item.name, 'inline-link') +
+    return '<div class="button-row">' + manualLink(dcPath(item.id), item.name) +
       button('Remover referência', 'remove-sheet-reference', 'x', 'btn subtle compact', 'data-id="' + esc(id) + '"') + '</div>';
   }).join('');
   const artField = '<div class="portrait-edit"><div class="portrait ' + (sheet.portrait ? 'has-portrait' : '') + '">' +
@@ -108,11 +113,13 @@ function identityView(sheet) {
     section('Limitações e história', 'Registre o que está em jogo quando o personagem age.',
       '<div class="form-grid two">' + input('Limitação pessoal', 'limitName', sheet.limitName, 'list="limit-examples" placeholder="Escolha um exemplo ou digite a sua"') + limitList +
       select('Tipo da Limitação', 'limitType', limitationTypes, sheet.limitType, 'Definir com o Editor') + '</div>' +
+      '<div id="sheet-limit-reference">' + sheetLimitReference(sheet.limitName) + '</div>' +
       textarea('Como a Limitação se manifesta', 'limitNote', sheet.limitNote, 'rows="2"') +
       (sheet.limitName || sheet.limitType || sheet.limitNote ?
         '<div class="button-row">' + button('Limpar Limitação pessoal', 'clear-personal-limit', 'x', 'btn compact') + '</div>' : '') +
       input('Motivação', 'mission', sheet.mission) +
       select('Tipo de missão', 'missionType', missionTypes, sheet.missionType, 'Opcional') +
+      (sheet.missionType ? '<p>' + manualLink(rulePath('missão ' + sheet.missionType), 'Consultar este tipo de missão') + '</p>' : '') +
       textarea('Conceito', 'concept', sheet.concept, 'rows="3"') +
       textarea('História', 'history', sheet.history, 'rows="4"') +
       textarea('Aparência', 'appearance', sheet.appearance, 'rows="2"') +

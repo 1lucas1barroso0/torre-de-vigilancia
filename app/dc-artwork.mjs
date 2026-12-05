@@ -288,6 +288,6 @@ export const dcArtworkSources = {
   "stories:ponto-de-ignicao": "https://www.dc.com/graphic-novels/flashpoint-2011/flashpoint",
   "weapons:cajado-da-compreensao": "https://www.dc.com/blog/2024/03/28/six-wild-dc-weapons-wielded-by-women",
   "weapons:espada-ceifadora-de-almas": "https://www.dc.com/blog/2024/03/28/six-wild-dc-weapons-wielded-by-women",
-  "characters:captain-atom": "https://catarse.com.br/JLURPG",
-  "characters:red-tornado": "https://catarse.com.br/JLURPG"
+  "characters:captain-atom": "/fontes#livro-basico",
+  "characters:red-tornado": "/fontes#livro-basico"
 };

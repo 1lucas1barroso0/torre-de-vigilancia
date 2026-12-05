@@ -652,6 +652,8 @@ p + p{margin-top:.48rem}
 .concept-panel .concept-handoff{margin:1rem 0 .8rem;line-height:1.5}
 .editor-templates{margin-bottom:.8rem}
 .manual-entry,.manual-rule{scroll-margin-top:1rem}
+.rule-citation{color:var(--muted)}
+#sheet-limit-reference:empty{display:none}
 @media(max-width:900px){
   .top-inner{grid-template-columns:minmax(0,1fr) auto;gap:.55rem .65rem;padding:.55rem 14px;min-height:0}
   .top-inner .brand{min-width:0;gap:.55rem}

@@ -1,13 +1,12 @@
 import { crisisTable } from './crisis.mjs';
-import { links } from './dc-data.mjs';
 import { archetypes, attributes, conditions, equipment, knowledge, limitationTypes, origins, powers, tiers, traits } from './entropy-data.mjs';
 import { equipmentRules, knowledgeRules, powerEffects, traitRules } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
 import { manualRules } from './manual-rules.mjs';
-import { damageTypes, reachOptions, referenceForPower, statuses } from './rule-options.mjs';
-import { button, esc, external } from './ui.mjs';
+import { damageTypes, limitationExamples, missionTypes, reachOptions, referenceForPower, statuses } from './rule-options.mjs';
+import { button, esc, link } from './ui.mjs';
 import { editorView } from './editor-view.mjs';
-import { catalogAnchor, jluSources, ruleAnchor, sourceLink } from './jlu-reference.mjs';
+import { catalogAnchor, dcPath, jluSources, ruleAnchor, rulePath, settingAnchor, settingEntries, settingRule, sourceLink } from './jlu-reference.mjs';
 
 const chapter = (id, title, page, body) => '<section id="' + id + '" class="panel manual-chapter"><h2>' + title +
   '</h2>' + body + '<p class="manual-page">Livro básico · ' + page + '</p></section>';
@@ -139,7 +138,7 @@ function entry(item, group, key) {
     '</p>' + (item.detail ? '<p>' + esc(item.detail) + '</p>' : '') +
     (effect ? '<p>' + esc(effect) + '</p>' : '') +
     (item.group === 'Apetrecho' ? '<p class="fine muted">1 Ação e 1 uso. Recupera os 3 usos no início da Edição.</p>' : '') +
-    (item.limit ? '<p><b>Limitação</b> ' + esc(item.limit) + '</p>' : '') +
+    (item.limit ? '<p id="' + catalogAnchor(key, item.id) + '-limitacao" tabindex="-1"><b>Limitação</b> ' + esc(item.limit) + '</p>' : '') +
     (item.skills ? '<p>' + esc(item.skills.join(' · ')) + '</p>' : '') +
     (refs.length ? '<details><summary>Habilidades por Grau</summary>' +
       list(refs.map((ref) => powerReference(ref, source))) + '</details>' : '') +
@@ -151,6 +150,25 @@ function rulesReference() {
     esc(title) + '</h2><div class="manual-reference-grid">' + records.map(([name, page, content]) =>
       '<article class="manual-rule" id="' + ruleAnchor(name) + '" tabindex="-1" data-manual-record="' + esc(name) + '"><h3>' + esc(name) + '</h3><p>' +
       esc(content) + '</p><small>' + sourceLink('book', page) + '</small></article>').join('') + '</div></section>').join('');
+}
+
+function referenceEntry(id, name, content, source, page, extra = '') {
+  return '<article class="manual-rule" id="' + id + '" tabindex="-1" data-manual-record="' + esc(name) + '">' +
+    '<h3>' + esc(name) + '</h3><p>' + esc(content) + '</p><small>' + sourceLink(source, page) + '</small>' + extra + '</article>';
+}
+
+function specificReferences() {
+  return '<section id="tipos-de-missao" class="panel manual-chapter"><h2>Tipos de missão</h2><div class="manual-reference-grid">' +
+    missionTypes.map(({ id, name, detail, page }) => referenceEntry(ruleAnchor('missão ' + id), name, detail, 'book', page)).join('') +
+    '</div></section><section id="exemplos-de-limitacao" class="panel manual-chapter"><h2>Exemplos de Limitação pessoal</h2><div class="manual-reference-grid">' +
+    limitationExamples.map(({ name, types, detail, page }) => referenceEntry(ruleAnchor('limitação ' + name), name, types.join(' ou ') + '. ' + detail, 'book', page)).join('') +
+    '</div></section><section id="cenario-jlu" class="panel manual-chapter"><h2>Cenário do JLURPG</h2>' +
+    '<details><summary>Locais, equipes, organizações e eventos</summary><div class="manual-reference-grid">' +
+    settingEntries.map((item) => {
+      const { source, pages } = settingRule(item);
+      return referenceEntry(settingAnchor(item.id), item.name, item.text, source, pages,
+        '<p>' + link('Ver referência DC', dcPath(item.id), null, 'inline-link') + '</p>');
+    }).join('') + '</div></details></section>';
 }
 
 export function manualView(crisisRolls, edition, master = null, scenes = [], undo = {}) {
@@ -168,16 +186,17 @@ export function manualView(crisisRolls, edition, master = null, scenes = [], und
     '<p id="manual-match-count" role="status"></p><div id="manual-matches" class="manual-reference-grid"></div></section>' +
     '<div id="manual-reader">' + (master ? masterView(master) : '<nav class="manual-nav" aria-label="Seções do manual">' +
     [['jogar','Como jogar'], ['narrar','Como narrar'], ['dado-de-crise','Dado de Crise'], ['criar','Criar um herói'], ['consulta','Tabelas'],
-      ...manualRules.map(([id, title]) => [id, title]), ['catalogos','Catálogos']].map(([id, label]) => '<a class="btn" href="#' + id + '">' + label + '</a>').join('') + '</nav>' +
-    '<div class="manual-content">' + playing + editing + crisisView(crisisRolls, edition, undo.crisis) + editorView(scenes, undo.editor) + creation + glossary + rulesReference() +
+      ...manualRules.map(([id, title]) => [id, title]), ['tipos-de-missao','Tipos de missão'], ['exemplos-de-limitacao','Exemplos de Limitação'],
+      ['cenario-jlu','Cenário do JLURPG'], ['catalogos','Catálogos']].map(([id, label]) => '<a class="btn" href="#' + id + '">' + label + '</a>').join('') + '</nav>' +
+    '<div class="manual-content">' + playing + editing + crisisView(crisisRolls, edition, undo.crisis) + editorView(scenes, undo.editor) + creation + glossary + rulesReference() + specificReferences() +
     '<section id="catalogos" class="panel manual-chapter"><h2>Catálogos</h2><p>Consulte os efeitos de Conhecimentos, Traços e Equipamentos. Em Poderes, abra a lista por Grau para ver as Habilidades, as páginas e os custos disponíveis. As opções de Vanguard Bay vêm da prévia.</p>' +
     '<label class="field manual-search">Buscar em todos os catálogos<input id="manual-query" type="search" placeholder="Nome ou grupo"></label>' +
     '<p id="manual-empty" hidden>Nenhum resultado.</p>' +
     groups.map(([name, items, key]) => '<details class="manual-group"><summary>' + name + '</summary><div class="manual-grid">' +
       items.map((item) => entry(item, name, key)).join('') + '</div></details>').join('') +
     '</section><section class="panel manual-chapter"><h2>Material da editora</h2><div class="button-row">' +
-    external(jluSources.book.url, 'Livro Básico brasileiro', 'btn') + external(jluSources.vanguard.url, 'Vanguard Bay · prévia', 'btn') +
-    external(links.quickplay, 'Quickplay em inglês', 'btn') + '<a class="btn" href="/fontes">Fontes e versões</a>' +
+    link('Livro Básico brasileiro', jluSources.book.href) + link('Vanguard Bay · prévia', jluSources.vanguard.href) +
+    link('Quickplay e aventuras de apoio', '/fontes#materiais-de-apoio') + link('Tipos de missão', rulePath('Sete tipos de missão')) +
     '</div></section></div>') + '</div>';
 }
 

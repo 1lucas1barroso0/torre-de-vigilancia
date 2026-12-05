@@ -53,9 +53,8 @@ export const options = (values, current, placeholder = '') => (placeholder ? '<o
     const label = typeof item === 'string' ? item : item.name;
     return '<option value="' + esc(value) + '"' + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>';
   }).join('');
-export const external = (href, text, className = '') => '<a class="' + className + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + icon('external') + '</a>';
 export const button = (text, action, name, cls = 'btn', attrs = '') => '<button type="button" class="' + cls + '" data-action="' + action + '" ' + attrs + '>' + (name ? icon(name) : '') + '<span>' + esc(text) + '</span></button>';
-export const link = (text, href, name, cls = 'btn') => '<a class="' + cls + '" href="' + href + '">' + (name ? icon(name) : '') + '<span>' + esc(text) + '</span></a>';
+export const link = (text, href, name, cls = 'btn') => '<a class="' + cls + '" href="' + esc(href) + '">' + (name ? icon(name) : '') + '<span>' + esc(text) + '</span></a>';
 export const badge = (text, cls = '') => '<span class="badge ' + cls + '">' + esc(text) + '</span>';
 
 export function section(title, detail, body, glyph = 'sheet', tool = '') {

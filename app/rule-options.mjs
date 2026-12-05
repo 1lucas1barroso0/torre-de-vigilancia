@@ -15,19 +15,37 @@ export const uniqueEquipmentPowers = powers.filter((power) => !['Artefato', 'Mag
 export const embeddedPowerById = Object.fromEntries(uniqueEquipmentPowers.map((item) => [item.id, item]));
 
 export const missionTypes = [
-  ['Resgate', 295], ['Escolta', 295], ['Controle de Danos', 295], ['Proteção de Local', 296],
-  ['Neutralização', 296], ['Infiltração', 296], ['Diplomacia', 296],
-].map(([name, page]) => ({ id: slug(name), name, page }));
+  ['Resgate', 295, 'Retire do perigo a pessoa, criatura ou bem que a missão pede para salvar.'],
+  ['Escolta', 295, 'Leve o alvo até o destino respeitando as condições de segurança da missão.'],
+  ['Controle de Danos', 295, 'Contenha o desastre e reduza a perda de vidas, serviços ou estruturas.'],
+  ['Proteção de Local', 296, 'Defenda uma área até o fim do período ou até o evento combinado.'],
+  ['Neutralização', 296, 'Tire a Ameaça de condições de cumprir seu plano.'],
+  ['Infiltração', 296, 'Entre, cumpra o objetivo e saia dentro do nível de exposição aceito.'],
+  ['Diplomacia', 296, 'Resolva ou estabilize o conflito por negociação, mediação ou acordo.'],
+].map(([name, page, detail]) => ({ id: slug(name), name, page, detail }));
 
 export const limitationExamples = [
-  ['Elemento', 'Vulnerabilidade', 'Anulação'], ['Som', 'Vulnerabilidade', 'Fraqueza'],
-  ['Cor', 'Vulnerabilidade'], ['Código de Conduta', 'Fraqueza'], ['Conectividade', 'Anulação'],
-  ['Magia', 'Vulnerabilidade'], ['Dia/Noite', 'Debilitação'], ['Anacronismo', 'Impossibilidade'],
-  ['Plantas', 'Vulnerabilidade'], ['Palavra-Chave', 'Anulação'], ['Ilusões', 'Fraqueza'], ['Símbolo', 'Fraqueza'],
-  ['Fonte de Energia', 'Anulação'], ['Pessoa Importante', 'Fraqueza'], ['Bateria', 'Anulação'],
-  ['Excesso de Confiança', 'Fraqueza'], ['Poder Incontrolável', 'Anulação'], ['Fisiologia Exótica', 'Debilitação'],
-  ['Paranoia', 'Fraqueza'], ['Fobia', 'Fraqueza'],
-].map(([name, ...types]) => ({ name, types }));
+  ['Elemento', ['Vulnerabilidade', 'Anulação'], 'Escolha a fonte elemental e defina se ela torna o herói Vulnerável ou anula seus Poderes.'],
+  ['Som', ['Vulnerabilidade', 'Fraqueza'], 'Certas frequências provocam dano dobrado ou impõem Enfraquecido, conforme a Limitação.'],
+  ['Cor', ['Vulnerabilidade'], 'A cor combinada deixa o herói Vulnerável quando é usada contra ele.'],
+  ['Código de Conduta', ['Fraqueza'], 'Quebrar a diretriz de conduta deixa o herói Abalado até a próxima Edição.'],
+  ['Conectividade', ['Anulação'], 'O uso dos Poderes exige a conexão definida com o Editor.'],
+  ['Magia', ['Vulnerabilidade'], 'O herói fica Vulnerável quando é alvo de efeitos mágicos.'],
+  ['Dia/Noite', ['Debilitação'], 'O herói fica Cansado e não se recupera dessa Condição enquanto estiver exposto à luz ou escuridão escolhida.'],
+  ['Anacronismo', ['Impossibilidade'], 'O herói não adquire Conhecimentos ou Traços tecnológicos, falha ao lidar com tecnologia e sofre um Dado de Dano adicional de ataques dessa fonte.'],
+  ['Plantas', ['Vulnerabilidade'], 'Ataques ou efeitos que usem plantas diretamente deixam o herói Vulnerável.'],
+  ['Palavra-Chave', ['Anulação'], 'Ativar ou desativar os Poderes depende de dizer a palavra combinada, o que consome 2 Ações.'],
+  ['Ilusões', ['Fraqueza'], 'Quando exposto a ilusões, o herói fica Abalado.'],
+  ['Símbolo', ['Fraqueza'], 'O símbolo combinado deixa o herói Abalado quando é exposto a ele.'],
+  ['Fonte de Energia', ['Anulação'], 'Perder contato com a fonte de energia deixa o herói sem seus Poderes pelo restante da Cena.'],
+  ['Pessoa Importante', ['Fraqueza'], 'Quando uma Ameaça põe a pessoa escolhida em risco, o herói fica Abalado.'],
+  ['Bateria', ['Anulação'], 'Quando a Determinação chega a zero, recarregar a bateria exige um Interlúdio.'],
+  ['Excesso de Confiança', ['Fraqueza'], 'Uma vez por Edição, o Editor pode impor Desvantagem a uma rolagem de ataque ou defesa por excesso de confiança.'],
+  ['Poder Incontrolável', ['Anulação'], 'Sob estresse intenso, o Editor pode pedir um Teste de Espírito. Se falhar, o herói perde o acesso aos Poderes por uma Rodada.'],
+  ['Fisiologia Exótica', ['Debilitação'], 'Se o herói ficar privado de sua necessidade biológica por mais de uma Edição, fica Exausto.'],
+  ['Paranoia', ['Fraqueza'], 'Quando precisar confiar cegamente, faça um Teste Desafiador de Mente. Uma falha deixa o herói Abalado.'],
+  ['Fobia', ['Fraqueza'], 'Diante da fonte do medo, faça um Teste Desafiador de Mente com Desvantagem. Em caso de falha, fique Assustado até o fim da Cena.'],
+].map(([name, types, detail], index) => ({ name, types, detail, page: index < 9 ? 196 : 197 }));
 
 export const martialPowers = ['artes-marciais', 'armas-brancas', 'atirador'];
 const senses = ['visao-especial', 'audicao-especial', 'olfato-especial'];

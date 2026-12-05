@@ -29,7 +29,7 @@ Na Vercel, importe o repositório torre-de-vigilancia como **Other**, com a raiz
 
 ## Fontes centrais
 
-- [D20 Culture · Justice League Unlimited RPG no Catarse](https://catarse.com.br/JLURPG)
+- [Referências do JLURPG na Torre](https://torre-de-vigilancia.vercel.app/fontes)
 - [D20 Culture · campanha internacional](https://gamefound.com/en/projects/d20-culture/dc-justice-league-unlimited-roleplaying-game)
 - [DC Comics · prévia de Justice League Unlimited #1](https://www.dc.com/blog/2024/10/31/dc-preview-justice-league-unlimited-1-the-worlds-greatest-super-heroes-reunite-to-confront-the-threats-no-single-hero-can-face)
 - [DC Comics · Justice League Unlimited #25](https://www.dc.com/comics/justice-league-unlimited-2024/justice-league-unlimited-2024-25)

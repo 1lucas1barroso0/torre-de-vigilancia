@@ -462,7 +462,7 @@ Teste uma Cena típica, uma com poucos recursos e outra com combinação forte. 
 
 ### Preparar para o editor de fichas da Torre de Vigilância
 
-A Torre de Vigilância já usa categorias de criação de Heróis e exporta fichas em JSON. Para transferir material, confira primeiro se o fluxo exigido é **Herói**, **Legado**, **Ameaça** ou **Catástrofe**. Uma ficha de Ameaça construída pelo Capítulo 10 não deve ser reprovada pelo orçamento de Herói. Se um formulário só aceitar Heróis, use o bloco de Ameaça deste guia na mesa ou como referência de implementação. Para importar um JSON, preserve o esquema real exportado pela versão do editor em uso. Consulte o [repositório da Torre de Vigilância](https://github.com/1lucas1barroso0/torre-de-vigilancia).
+A Torre de Vigilância já usa categorias de criação de Heróis e exporta fichas em JSON. Para transferir material, confira primeiro se o fluxo exigido é **Herói**, **Legado**, **Ameaça** ou **Catástrofe**. Uma ficha de Ameaça construída pelo Capítulo 10 não deve ser reprovada pelo orçamento de Herói. Se um formulário só aceitar Heróis, use o bloco de Ameaça deste guia na mesa ou como referência de implementação. Para importar um JSON, preserve o esquema real exportado pela versão do editor em uso. Consulte o [repositório da Torre de Vigilância](/fichas).
 
 - **Compra:** Tier, Origem, concessões gratuitas, autorização fora do kit, grau permitido, custo, requisitos e saldo.
 - **Valores derivados:** Atributos comprados e finais, DET passiva/temporária, DEF passiva e ativa, RD por fonte, bônus de ataque e fonte do Dano. Um poder de transformação precisa poder ser ligado e desligado sem alterar a compra registrada.
@@ -472,7 +472,7 @@ A Torre de Vigilância já usa categorias de criação de Heróis e exporta fich
 
 ### Circulação de material
 
-Para uma criação de mesa, use referência de edição e página, texto original, identificação de homebrew e créditos das fontes. Para publicar, verifique as permissões específicas do **Sistema Entropia** e o uso de marcas, imagens e personagens da DC no destino desejado. O expediente do livro distingue a licença oficial da DC para a editora e as marcas do Sistema Entropia. Este guia usa o livro e os materiais de campanha como fontes e suas referências bibliográficas como remissão. (expediente do Livro Básico). [Campanha oficial brasileira](https://catarse.com.br/JLURPG)
+Para uma criação de mesa, use referência de edição e página, texto original, identificação de homebrew e créditos das fontes. Para publicar, verifique as permissões específicas do **Sistema Entropia** e o uso de marcas, imagens e personagens da DC no destino desejado. O expediente do livro distingue a licença oficial da DC para a editora e as marcas do Sistema Entropia. Este guia usa o livro e os materiais de campanha como fontes e suas referências bibliográficas como remissão. (expediente do Livro Básico). [Dados da edição brasileira](/fontes#livro-basico)
 
 ## Vanguard Bay
 
@@ -1416,17 +1416,17 @@ As entradas indicam PAX, Grau e página. Quando o catálogo identifica a ativaç
 
 O atlas do capítulo 1 apresenta Metropolis, Gotham, Nova York, Blue Valley, Coast City, Fawcett, Ivy Town, Keystone/Central, Opal e Star City. Para escala mítica e cósmica, use Themyscira, Atlântida, Oa, Apokolips e Nova Gênese, a Rocha da Eternidade e a Fortaleza da Solidão. O capítulo também localiza Gorila City e Belle Reve. (p. 21–23)
 
-As páginas 24–26 passam por A Noite Mais Densa, Ponto de Ignição, Novos 52, Mal Eterno, Metal, Crise Sombria, Planeta de Lázaro, Casa de Brainiac e a transição para a Liga ampliada. Consulte as páginas 27–31 para Liga da Justiça Sem Limites, Aves de Rapina, Demônios do Mar, Desafiadores, Titãs, SJA, Lanternas, Corte das Corujas, Inferno, Kobra, Liga dos Assassinos, A.R.G.U.S. e outros grupos. Na preparação, registre quais eventos já aconteceram na continuidade da mesa e a Terra em que se passa. (p. 24–31). [Diretório de personagens da DC](https://www.dc.com/characters)
+As páginas 24–26 passam por A Noite Mais Densa, Ponto de Ignição, Novos 52, Mal Eterno, Metal, Crise Sombria, Planeta de Lázaro, Casa de Brainiac e a transição para a Liga ampliada. Consulte as páginas 27–31 para Liga da Justiça Sem Limites, Aves de Rapina, Demônios do Mar, Desafiadores, Titãs, SJA, Lanternas, Corte das Corujas, Inferno, Kobra, Liga dos Assassinos, A.R.G.U.S. e outros grupos. Na preparação, registre quais eventos já aconteceram na continuidade da mesa e a Terra em que se passa. (p. 24–31). [Catálogo de referências da Torre](/random)
 
 ## Fontes e questões de leitura
 
 ### Fontes consultadas
 
-- **Regra principal:** [Justice League Unlimited RPG · Livro Básico brasileiro](https://drive.google.com/file/d/18iqXVcRuQdAhY3w3IVRXOYcL6fPg2fqG/view), D20 Culture, PDF de 336 páginas com metadados de 30/11/2026. Consulte páginas pelo número do PDF.
-- **Suplemento em prévia:** [Vanguard Bay · A Cidade Dourada](https://drive.google.com/file/d/19_HoE27m3MmnjstcZk8Gc1mBcG76_yFJ/view), PDF de 48 páginas.
-- **Material de apoio:** [Pasta do JLU RPG](https://drive.google.com/drive/folders/1oEtg0vUWo6Cavjj1FcYEd8j_ZDO8jPrq), que reúne Linhas de Defesa e o Quickplay de agosto como prévias com regras superadas, A Czarnian and a Half como aventura a adaptar e Terra-24 como continuidade de mesa.
-- **Referência de trabalho:** [Torre de Vigilância · repositório](https://github.com/1lucas1barroso0/torre-de-vigilancia) e [manual web](https://torre-de-vigilancia.vercel.app/manual). Os catálogos partiram dos índices do projeto e foram confrontados com o livro para as regras e casos tratados no texto.
-- **Publicação e escopo:** [D20 Culture · Catarse](https://catarse.com.br/JLURPG) e [D20 Culture · Gamefound](https://gamefound.com/en/projects/d20-culture/dc-justice-league-unlimited-roleplaying-game). Use fontes editoriais para conferir novas versões, suplementos ou esclarecimentos.
+- **Regra principal:** [Justice League Unlimited RPG · Livro Básico brasileiro](/fontes#livro-basico), D20 Culture, PDF de 336 páginas com metadados de 30/11/2026. Consulte páginas pelo número do PDF.
+- **Suplemento em prévia:** [Vanguard Bay · A Cidade Dourada](/fontes#vanguard-bay), PDF de 48 páginas.
+- **Material de apoio:** [Materiais de apoio](/fontes#materiais-de-apoio), que reúne Linhas de Defesa e o Quickplay de agosto como prévias com regras superadas, A Czarnian and a Half como aventura a adaptar e Terra-24 como continuidade de mesa.
+- **Referência de trabalho:** [Torre de Vigilância · fichas](/fichas) e [manual web](/manual). Os catálogos partiram dos índices do projeto e foram confrontados com o livro para as regras e casos tratados no texto.
+- **Publicação e escopo:** [Dados da edição brasileira](/fontes#livro-basico) e [materiais adicionais](/fontes#materiais-adicionais).
 
 ### Questões de leitura e decisões de mesa
 

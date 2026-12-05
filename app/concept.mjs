@@ -1,5 +1,5 @@
 import { archetypeById, archetypes, originById, originElements, powerById, powers, slug, tiers } from './entropy-data.mjs';
-import { dcById, dcEntries, links } from './dc-data.mjs';
+import { dcById, dcEntries } from './dc-data.mjs';
 import { blockedByOrigin, inOriginKit, newSheet, originBenefits, uid } from './entropy.mjs';
 import { limitationExamples, missionTypes } from './rule-options.mjs';
 import { weightedChoice } from './randomness.mjs';
@@ -29,7 +29,7 @@ const teamIds = {
   'teams:comando-das-criaturas': 'comando-das-criaturas', 'teams:esquadrao-suicida': 'esquadrao-suicida',
 };
 const teams = Object.fromEntries(Object.entries(teamIds).map(([key, id]) => [key, dcById['teams:' + id]]));
-teams.aurora = { name: 'Aurora Dourada', url: links.publisher, source: 'Vanguard Bay: A Cidade Dourada', theme: 'sea' };
+teams.aurora = dcById['teams:aurora-dourada'];
 const jobs = Object.fromEntries(missionTypes.map((item) => [item.id, item]));
 const coreLimits = {
   kryptoniano: 'krypt', velocista: 'frio', marciano: 'fogo', 'novo-deus': 'radion',
@@ -40,9 +40,7 @@ const inherentNames = {
   fogo: 'Pirofobia', radion: 'Vulnerabilidade a Rádion', sombra: 'Privação de ultravioleta',
   estimulo: 'Estímulos físicos súbitos e intensos',
 };
-const limits = Object.fromEntries(limitationExamples.map((example, i) => [slug(example.name), {
-  ...example, page: i < 9 ? 196 : 197,
-}]));
+const limits = Object.fromEntries(limitationExamples.map((example) => [slug(example.name), example]));
 for (const [origin, id] of Object.entries(coreLimits)) {
   limits[id] = { name: inherentNames[id], page: originById[origin].page, inherent: true, origin };
 }
@@ -191,8 +189,7 @@ export function available(draft, id, preserve = true) {
       const canon = id === 'place' || id === 'team';
       const sourceName = option.source === 'Vanguard Bay' || value === 'aurora' || value === 'vanguard'
         ? 'Vanguard Bay: A Cidade Dourada' : canon ? 'DC Comics' : 'Livro básico';
-      const sourceUrl = option.url || links.publisher;
-      return { ...option, key: value, detail, sourceName, sourceUrl, weight: chanceWeight(draft, id, value, fixed) };
+      return { ...option, key: value, detail, sourceName, weight: chanceWeight(draft, id, value, fixed) };
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }

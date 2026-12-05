@@ -1,9 +1,10 @@
 import { originById, powerById, slug } from './entropy-data.mjs';
-import { external } from './ui.mjs';
+import { dcEntries } from './dc-data.mjs';
+import { esc } from './ui.mjs';
 
 export const jluSources = {
-  book: { name: 'Livro Básico brasileiro', url: 'https://drive.google.com/file/d/18iqXVcRuQdAhY3w3IVRXOYcL6fPg2fqG/view' },
-  vanguard: { name: 'Vanguard Bay · prévia', url: 'https://drive.google.com/file/d/19_HoE27m3MmnjstcZk8Gc1mBcG76_yFJ/view' },
+  book: { name: 'Livro Básico brasileiro', href: '/fontes#livro-basico' },
+  vanguard: { name: 'Vanguard Bay · prévia', href: '/fontes#vanguard-bay' },
 };
 
 export const catalogAnchor = (group, id) => 'ficha-' + group + '-' + id;
@@ -11,10 +12,13 @@ export const ruleAnchor = (title) => 'regra-' + slug(title);
 const master = (anchor) => '/manual?leitura=completa#' + encodeURIComponent(anchor);
 export const catalogPath = (group, id) => '/manual#' + catalogAnchor(group, id);
 export const rulePath = (title) => '/manual#' + ruleAnchor(title);
+export const dcPath = (id) => '/random?referencia=' + encodeURIComponent(id) + '#referencia';
+export const dcCreditPath = (id) => '/fontes?referencia=' + encodeURIComponent(id) + '#arte-da-referencia';
+export const settingAnchor = (id) => 'cenario-' + slug(id);
 const reference = (href, pages, source = 'book') => ({ href, pages, source });
 
 export function manualLink(href, title = 'Consultar regra', className = 'inline-link') {
-  return external(href, title, className);
+  return '<a class="' + esc(className) + '" href="' + esc(href) + '" target="_blank" rel="noopener"><span>' + esc(title) + '</span></a>';
 }
 
 export function sourceLabel(source, pages) {
@@ -22,7 +26,7 @@ export function sourceLabel(source, pages) {
 }
 
 export function sourceLink(source, pages) {
-  return external(jluSources[source].url, sourceLabel(source, pages), 'inline-link');
+  return '<span class="rule-citation">' + sourceLabel(source, pages) + '</span>';
 }
 
 const atlas = {
@@ -63,18 +67,25 @@ const names = {
   'red-tornado': 'tornado-vermelho', 'renee-montoya': 'questao', 'the-question': 'questao',
   'shazam': 'capitao-marvel', 'static': 'super-choque', 'supergirl': 'supergirl-kara-zor-el',
   'swamp-thing': 'monstro-do-pantano', 'the-flash': 'flash', 'wonder-woman': 'mulher-maravilha',
-  'zatanna': 'zatanna-zatara', 'air-wave': 'onda-aerea', 'power-girl': 'poderosa',
+  'zatanna': 'zatanna-zatara', 'air-wave': 'onda-aerea',
 };
+
+export function settingRule(item) {
+  const id = item.id?.split(':').at(-1);
+  const href = '/manual#' + settingAnchor(item.id ?? '');
+  if (item.id === 'places:vanguard-bay') return reference(href, '5–33', 'vanguard');
+  if (item.id === 'teams:aurora-dourada') return reference(href, '5–7', 'vanguard');
+  const pages = Object.hasOwn(settingPages, item.category) && settingPages[item.category].get(id);
+  return pages ? reference(href, pages) : null;
+}
+
+const settingPages = { places: placePages, teams: teamPages, organizations: organizationPages, stories: storyPages };
+export const settingEntries = dcEntries.filter(settingRule);
 
 export function dcRule(item, profiles = {}) {
   const id = item.id?.split(':').at(-1);
-  if (item.id === 'places:vanguard-bay' || item.id === 'teams:aurora-dourada') {
-    return reference(master('vanguard-bay'), item.id.startsWith('places:') ? '5–33' : '5–7', 'vanguard');
-  }
-  if (item.category === 'places' && placePages.has(id)) return reference(master('cenário-e-continuidade'), placePages.get(id));
-  if (item.category === 'teams' && teamPages.has(id)) return reference(master('cenário-e-continuidade'), teamPages.get(id));
-  if (item.category === 'organizations' && organizationPages.has(id)) return reference(master('cenário-e-continuidade'), organizationPages.get(id));
-  if (item.category === 'stories' && storyPages.has(id)) return reference(master('cenário-e-continuidade'), storyPages.get(id));
+  const setting = settingRule(item);
+  if (setting) return setting;
   if (item.category === 'items' || item.category === 'weapons') {
     const power = powerById[slug(item.name)];
     if (power?.group === 'Artefato') return reference(catalogPath('powers', power.id), power.page);
@@ -94,8 +105,7 @@ export function dcRule(item, profiles = {}) {
 export function rouletteRule(stage, item) {
   const key = { origin: 'origins', archetype: 'archetypes', power: 'powers' }[stage];
   if (key) return reference(catalogPath(key, item.key), item.page, item.sourceName.startsWith('Vanguard Bay') ? 'vanguard' : 'book');
-  if (stage === 'job') return reference(rulePath('Sete tipos de missão'), item.page);
-  if (stage === 'limit') return reference(item.origin ? catalogPath('origins', item.origin) : master('7-fechamento-e-evolução'), item.page);
-  if (stage === 'team' && item.key === 'aurora') return reference(master('vanguard-bay'), '5–7', 'vanguard');
+  if (stage === 'job') return reference(rulePath('missão ' + item.key), item.page);
+  if (stage === 'limit') return reference(item.origin ? catalogPath('origins', item.origin) + '-limitacao' : rulePath('limitação ' + item.key), item.page);
   return dcRule(item);
 }
