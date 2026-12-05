@@ -76,7 +76,7 @@ export function randomPool(category, scope) {
   return [...unique.values()];
 }
 
-function resultCard(item, workspace, category, canDraw, profiles, reading = false) {
+function resultCard(item, workspace, category, canDraw, profiles) {
   if (!item) return '<div class="random-empty"><span class="empty-icon">' + icon('shuffle') + '</span><h2>Pronto para sortear</h2><p>O resultado aparece aqui com a fonte para você explorar.</p></div>';
   const ico = categoryById[item.category];
   const saved = workspace.bookmarks.includes(item.id);
@@ -90,9 +90,8 @@ function resultCard(item, workspace, category, canDraw, profiles, reading = fals
     (item.text ? '<p>' + esc(item.text) + '</p>' : '') +
     (item.original ? '<p class="muted fine">' + esc(item.original) + '</p>' : '') +
     (illustration ? '<p class="fine">' + link('Crédito da imagem', dcCreditPath(item.id), null, 'inline-link') + '</p>' : '') +
-    '<div class="button-row">' + (reading ? '' : link('Ver referência', dcPath(item.id), 'book', 'btn primary')) +
+    '<div class="button-row">' + button('Usar nas roletas', 'use-reference', 'wheel', 'btn primary', 'data-id="' + esc(item.id) + '"') +
     (rule ? manualLink(rule.href, 'No JLURPG · ' + sourceLabel(rule.source, rule.pages), 'btn') : '') +
-    button('Usar nas roletas', 'use-reference', 'wheel', 'btn', 'data-id="' + esc(item.id) + '"') +
     button(saved ? 'Salvo' : 'Salvar', 'bookmark', 'bookmark', 'btn', 'data-id="' + esc(item.id) + '" aria-pressed="' + saved + '"') +
     (canDraw ? button('Sortear novamente', 'draw', 'shuffle', 'btn') : '') + '</div>' +
     (category !== 'all' && category !== item.category ? '<p class="fine muted">Resultado recuperado do histórico.</p>' : '') + '</div></article>';
@@ -191,7 +190,7 @@ export function roletasView(draft, undo = false, profiles) {
 
 export function dcReferenceView(item, workspace, profiles) {
   return pageHeading('Referência DC', 'Consulte a entrada e use-a como inspiração para a sua mesa.', 'book') +
-    '<section class="panel random-output">' + resultCard(item, workspace, 'all', false, profiles, true) +
+    '<section class="panel random-output">' + resultCard(item, workspace, 'all', false, profiles) +
     '<div class="context-rules">' + link('Voltar para DC Random', '/random') + '</div></section>';
 }
 
