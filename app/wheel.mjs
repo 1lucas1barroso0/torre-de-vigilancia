@@ -79,14 +79,20 @@ export function drawWheel(canvas, items, rotation = 0) {
     const from = item.start - Math.PI / 2 + rotation * Math.PI / 180;
     const [bg, fg] = colors[index];
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, radius, from, from + item.span);
+    if (segments.length === 1) {
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, radius, from, from + item.span);
+    }
     ctx.closePath();
     ctx.fillStyle = bg;
     ctx.fill();
-    ctx.strokeStyle = '#0e1930';
-    ctx.lineWidth = items.length > 35 ? 1 : 3;
-    ctx.stroke();
+    if (segments.length > 1) {
+      ctx.strokeStyle = '#0e1930';
+      ctx.lineWidth = items.length > 35 ? 1 : 3;
+      ctx.stroke();
+    }
     if (!showLabels) return;
 
     const { lines, font, lineHeight, distance } = labels[index];
