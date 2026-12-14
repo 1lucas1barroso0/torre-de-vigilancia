@@ -705,3 +705,11 @@ p + p{margin-top:.48rem}
 .sheet-section details .button-row,.control-list{margin-top:.65rem}
 .control-list{border:1px solid var(--line);border-radius:7px;padding:.7rem}
 @media(max-width:640px){.manual-reference-grid{grid-template-columns:minmax(0,1fr)}}
+
+.beyond-portal{margin:24px 0}
+.beyond-entry{isolation:isolate;position:relative;overflow:hidden;display:grid;grid-template-columns:70px minmax(0,1fr) 36px;gap:18px;align-items:center;padding:22px;border:1px solid #4b7145;border-radius:18px;text-decoration:none;color:#effce8;background:radial-gradient(ellipse at 0% 50%,#315b2a 0%,transparent 65%),linear-gradient(120deg,#182b20,#0d1b19);transition:border-color .18s,filter .18s}
+.beyond-entry:hover,.beyond-entry:focus-visible{border-color:#a7ef64;filter:brightness(1.1)}
+.beyond-symbol{display:grid;place-items:center;width:64px;aspect-ratio:1;border:5px solid #7ab353;border-radius:50%;background:#101d15;box-shadow:0 0 24px #8cfb3940,inset 0 0 0 4px #29422b}
+.beyond-symbol i{width:38px;height:31px;background:#a8f968;clip-path:polygon(0 0,100% 0,65% 50%,100% 100%,0 100%,35% 50%)}
+.beyond-copy{display:grid;gap:4px;min-width:0}.beyond-copy small{color:#adf27a;font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800}.beyond-copy strong{font-family:Barlow Condensed,Arial,sans-serif;font-size:clamp(1.6rem,4vw,2.5rem);line-height:1;color:#f1f9ee}.beyond-copy>span{color:#b6c9b6;font-size:.9rem}.beyond-arrow{display:grid;place-items:center;color:#a7f271;width:36px;height:36px;border-radius:50%;border:1px solid #487444}.beyond-footer{color:#a7df81!important;display:inline-flex;align-items:center;gap:6px}
+@media(max-width:500px){.beyond-entry{grid-template-columns:52px minmax(0,1fr) 26px;gap:10px;padding:16px 12px}.beyond-symbol{width:48px;border-width:4px}.beyond-symbol i{width:27px;height:24px}.beyond-arrow{width:26px;height:26px}.beyond-arrow svg{width:17px}}

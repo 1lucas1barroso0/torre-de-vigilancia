@@ -19,11 +19,11 @@ export function header(route) {
   return '<div class="top-inner"><a class="brand" href="/"><img src="/assets/jlu.png" width="79" height="29" alt=""><span><strong>Torre de Vigilância</strong><small>JUSTICE LEAGUE UNLIMITED RPG</small></span></a>' +
     '<nav class="top-nav" aria-label="Navegação principal">' +
     [home, ...areas].map((item) => '<a href="' + item.path + '"' + (route === item.path ? ' aria-current="page"' : '') + '>' + icon(item.icon) + '<span>' + item.name + '</span></a>').join('') +
-    '<a href="/ben10.html"><span>Ben 10</span></a></nav><a class="top-source" href="/manual" ' + (route === '/manual' ? 'aria-current="page"' : '') + '>' + icon('book') + '<span>Manual</span></a></div>';
+    '</nav><a class="top-source" href="/manual" ' + (route === '/manual' ? 'aria-current="page"' : '') + '>' + icon('book') + '<span>Manual</span></a></div>';
 }
 
 export function footer() {
-  return '<div class="footer-inner"><span>Projeto de fãs para Justice League Unlimited RPG.</span><a href="/fontes">Fontes e créditos das artes</a><span>DC Comics · D20 Culture</span></div>';
+  return '<div class="footer-inner"><span>Projeto de fãs para Justice League Unlimited RPG.</span><a href="/fontes">Fontes e créditos das artes</a><a class="beyond-footer" href="/ben10.html">Ben 10 Beyond ' + icon('arrow') + '</a><span>DC Comics · D20 Culture</span></div>';
 }
 
 const cardArt = (key) => '<img src="' + art[key].image + '" alt="" loading="lazy" decoding="async">';
@@ -53,8 +53,9 @@ export function homeView(workspace) {
   return '<section class="hero"><img class="hero-image" src="' + art.hero.image + '" alt="" fetchpriority="high"><div class="hero-content">' +
     '<p class="eyebrow gold"><span></span> JUSTICE LEAGUE UNLIMITED RPG</p><h1>Torre de<br>Vigilância</h1>' +
     '<p class="hero-description">Explore o universo DC, crie seu herói e leve a ficha para a mesa.</p><div class="hero-actions">' +
-    link('Criar ficha', '/fichas?novo=1', 'plus', 'btn primary') + link('Girar roletas', '/roletas', 'wheel', 'btn hero-secondary') + ' <a class="btn hero-secondary" href="/ben10.html">Ben 10 Beyond</a>' +
+    link('Criar ficha', '/fichas?novo=1', 'plus', 'btn primary') + link('Girar roletas', '/roletas', 'wheel', 'btn hero-secondary') +
     '</div></div>' + link(art.hero.credit, '/fontes#arte-hero', null, 'hero-credit') + '</section>' +
+    '<section class="beyond-portal" aria-label="Outro universo"><a href="/ben10.html" class="beyond-entry"><span class="beyond-symbol" aria-hidden="true"><i></i></span><span class="beyond-copy"><small>Outro universo</small><strong>Ben 10 Beyond</strong><span>Entre na base dos Encanadores.</span></span><span class="beyond-arrow">' + icon('arrow') + '</span></a></section>' +
     '<section class="home-toolkit" aria-labelledby="tools-heading"><div class="row-heading"><h2 id="tools-heading">Ferramentas da Liga</h2></div>' +
     '<div class="tool-grid">' + areas.map(toolkitCard).join('') + '</div></section>' +
     '<div class="home-columns"><section class="panel home-block"><div class="row-heading"><h2>Suas fichas</h2><a href="/fichas">Ver arquivo ' + icon('arrow') + '</a></div>' +
