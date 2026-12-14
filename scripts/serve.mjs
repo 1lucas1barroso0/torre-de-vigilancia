@@ -18,7 +18,7 @@ const configuredPort = process.env.DC_PREVIEW_PORT ?? process.env.PORT ?? '4173'
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url ?? '/', 'http://localhost').pathname.replace(/\/$/, '') || '/';
   const path = routes.has(pathname) ? '/index.html' : pathname;
-  if (path !== '/index.html' && !/^\/(app|assets)\/[\w./-]+$/.test(path)) {
+  if (path !== '/index.html' && path !== '/ben10.html' && !/^\/(app|assets)\/[\w./-]+$/.test(path)) {
     res.writeHead(404).end('Página não encontrada.');
     return;
   }

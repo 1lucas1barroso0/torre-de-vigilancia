@@ -36,3 +36,7 @@ Na Vercel, importe o repositório torre-de-vigilancia como **Other**, com a raiz
 - [DC Comics · diretório](https://www.dc.com/characters)
 
 A ficha segue os sete passos de criação do livro e mantém acesso ao rascunho em JSON. A revisão sinaliza as pendências antes de liberar o painel de mesa e a impressão. Custos manuais e recursos personalizados devem ser registrados no modo Homebrew. O [manual](/manual) reúne guias de jogo e narração e um catálogo pesquisável com referências de páginas.
+
+## Ben 10 Beyond
+
+A página /ben10.html contém um hub independente do Quickstart v1, calculador de compras, resolução manual de testes e estado de cena local. As fichas de JLU não são alteradas e a página não implementa conversão automática ou catálogo completo de poderes.
