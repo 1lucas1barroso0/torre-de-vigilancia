@@ -22,7 +22,7 @@ const textFields = [
   'homebrewNote', 'name', 'civil', 'place', 'team', 'mission', 'concept', 'history', 'appearance', 'notes',
   'limitName', 'limitType', 'limitNote', 'cloneMatrix', 'mythicSource', 'constructUpgrade', 'constructElement',
   'originGift', 'cloneExtra', 'exclusivePower', 'originKnowledge', 'humanTrait', 'freePower',
-  'magicTradition', 'pereneKnowledge',
+  'magicTradition', 'pereneKnowledge', 'detectiveCase', 'caseImpact', 'conductCode', 'manifesto', 'skillPower', 'labKnowledge', 'legacySkill', 'royalForm', 'royalPower', 'experimentAlly',
 ];
 const bonusFields = ['determ', 'defense', 'rd', 'initiative', 'attack'];
 const listFields = ['powers', 'knowledge', 'traits', 'equipment', 'attacks'];
@@ -144,6 +144,14 @@ export function blockedByOrigin(sheet, power) {
   return originById[sheet.origin]?.strict === true || (sheet.origin === 'velocista' && power.group === 'Superpoder');
 }
 
+export function grantedOptions(sheet) {
+  if (sheet.skills.includes('Artista Marcial')) return martialPowers;
+  if (sheet.skills.includes('Fluidez Marcial')) return ['artes-marciais','armas-brancas'];
+  if (sheet.skills.includes('Conhecimento Tecnológico')) return Object.keys(powerById).filter(id => powerById[id].group === 'Tecnologia');
+  return [];
+}
+export const labOptions = ['ciencias-biologicas','medicina','tecnologia'];
+export const royalOptions = ['aerocinese','criocinese','eletrocinese','hidrocinese','pirocinese','voo','manipulacao-de-sombras','teletransporte'];
 export function originBenefits(sheet) {
   const origin = originById[sheet.origin];
   const spec = origin?.grants ?? {};
@@ -156,6 +164,12 @@ export function originBenefits(sheet) {
   }
   if (sheet.origin === 'humano' && traitById[sheet.humanTrait]?.pax === 4) traits.add(sheet.humanTrait);
   if (sheet.origin === 'construto' && sheet.constructUpgrade === 'Computador Embutido') skills.add('tecnologia');
+  if (sheet.skills.includes('Olhar do Forasteiro')) skills.add('investigacao');
+  if (sheet.skills.includes('Criado em Laboratório') && labOptions.includes(sheet.labKnowledge)) skills.add(sheet.labKnowledge);
+  if (sheet.skills.some(name => ['Sangue Azul','Auxílio da Tropa'].includes(name))) traits.add('afiliacao');
+  if (grantedOptions(sheet).includes(sheet.skillPower)) powers[sheet.skillPower] = (powers[sheet.skillPower] ?? 0) + 1;
+  if (sheet.skills.includes('Herança Real') && royalOptions.includes(sheet.royalPower))
+    powers[sheet.royalPower] = Math.max(powers[sheet.royalPower] ?? 0, Math.min(3,tierNumber(sheet.tier)));
   const hasTrait = (id) => traits.has(id) || sheet.traits.some(({ key }) => key === id);
   if (hasTrait('bilionario')) traits.add('recursos-financeiros');
   if (hasTrait('perene') && pereneKnowledge.includes(sheet.pereneKnowledge)) skills.add(sheet.pereneKnowledge);
@@ -166,6 +180,7 @@ export function maxPowerGrade(sheet, power) {
   let ceiling = tiers[sheet.tier].grade ?? Infinity;
   if (!inOriginKit(sheet, power)) ceiling -= 1;
   if (sheet.origin === 'clone' && sheet.cloneKit.includes(power?.id) && sheet.cloneExtra !== power.id) ceiling = Math.min(ceiling, 4);
+  if (sheet.archetype === 'cavaleiro-das-trevas' && !['Tecnologia','Treinamento Marcial'].includes(power?.group)) ceiling = Math.min(1, ceiling);
   return Math.min(ceiling, power?.max ?? ceiling);
 }
 
@@ -368,6 +383,15 @@ export function calculate(sheet) {
     }
     if (item.key === 'velocidade-sobre-humana') initiative += 5;
   }
+  const martial = powerRows.find(item => item.key === 'artes-marciais')?.grade ?? 0;
+  const trained = name => martial && powerRows.some(item =>
+    ['artes-marciais', 'treinamento-adicional'].includes(item.key) &&
+    item.choices?.some(choice => choice.key === 'artes-marciais:' + name)) ? martial : 0;
+  const pugilist = trained('pugilista');
+  const martialArtist = trained('artista-marcial');
+  activeAttrs.Potência += pugilist;
+  activeAttrs.Espírito += martialArtist;
+  defense += trained('lutador-acrobata');
   if (powerRows.some(({ key }) => key === 'forca-de-aceleracao')) {
     if (powerRows.some(({ key }) => key === 'velocidade-sobre-humana')) error('Força de Aceleração e Velocidade Sobre-Humana são incompatíveis.', 'powers');
   }
@@ -434,10 +458,10 @@ export function calculate(sheet) {
   if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento.', 'review');
   const maxDeterm = Math.max(0, tier.determ + activeAttrs.Resistência + activeAttrs.Espírito + sheet.determinationPax + sheet.bonus.determ);
   const currentDeterm = sheet.scene.current ?? maxDeterm;
-  initiative += activeAttrs.Agilidade;
+  initiative += activeAttrs.Agilidade - (sheet.archetype === 'genio' ? activeAttrs.Mente : 0);
   attackBonus += tier.attack + activeAttrs.Precisão;
   return {
-    budget, spent, left, costs, attrs: activeAttrs, powerRows, gifts, warnings, errors, review, maxDeterm, currentDeterm,
+    precise: !!trained('golpe-preciso'), jab: !!trained('jab-direto'), pugilist, martialArtist, budget, spent, left, costs, attrs: activeAttrs, powerRows, gifts, warnings, errors, review, maxDeterm, currentDeterm,
     defense, rd: Math.max(0, rd), initiative, attack: attackBonus, die: tier.die, naturalWeaponBonus,
   };
 }
@@ -445,6 +469,22 @@ export function calculate(sheet) {
 export function sheetReview(sheet, stats = calculate(sheet)) {
   const issues = [...stats.review];
   const add = (message, step, resource) => issues.push({ message, step, resource });
+  const grants = grantedOptions(sheet);
+  if (grants.length && !grants.includes(sheet.skillPower)) add('Escolha o Poder concedido pela Habilidade.', 'archetype');
+  if (sheet.skills.includes('Criado em Laboratório') && !labOptions.includes(sheet.labKnowledge)) add('Escolha o Conhecimento de laboratório.', 'archetype');
+  if (sheet.skills.includes('Herança Real') && (!sheet.royalForm.trim() || !royalOptions.includes(sheet.royalPower))) add('Defina a forma e o Poder da Herança Real.', 'archetype');
+  if (sheet.skills.includes('Passos Ancestrais') && !Object.values(archetypeById).some(a => a.id !== sheet.archetype && (a.source !== 'Vanguard Bay' || sheet.expansion) && a.skills.includes(sheet.legacySkill))) add('Escolha uma Habilidade herdada.', 'archetype');
+  if (sheet.skills.includes('Cobaia Número 10') && !sheet.experimentAlly.trim()) add('Combine o aliado com o Editor.', 'archetype');
+  if (sheet.archetype === 'revolucionario' && !sheet.manifesto.trim()) add('Escreva as diretrizes do Manifesto.', 'archetype');
+  if (sheet.archetype === 'detetive' && (!sheet.detectiveCase?.trim() || !sheet.caseImpact?.trim()))
+    add('Caso Arquivado — combine com o Editor o caso em aberto e como ele afeta o herói.', 'archetype');
+  if (sheet.archetype === 'campeao-do-amanha' && !['Dar o Exemplo','A César o que é de César','Proteção'].includes(sheet.conductCode))
+    add('Escolha o Código de Conduta que o herói segue.', 'archetype');
+  for (const item of sheet.equipment) {
+    if (equipmentById[item.key]?.group !== 'Arma') continue;
+    if (!item.name.trim()) add('Dê um nome ao equipamento para reconhecê-lo na mesa.', 'resources', item.id);
+
+  }
   if (sheet.homebrew && !sheet.homebrewNote.trim()) add('Registre as regras combinadas com o Editor na etapa Tier.', 'tier');
   if (sheet.limitName.trim() &&
       (!limitationTypes.includes(sheet.limitType) || !sheet.limitNote.trim())) {

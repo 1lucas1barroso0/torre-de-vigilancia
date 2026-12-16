@@ -2,6 +2,20 @@ import { equipmentById } from './entropy-data.mjs';
 import { canReact, detCost, payAction, recordPlay } from './combat.mjs';
 
 const abilities = [
+  { id: 'notes', name: 'Caderno de Anotações', skill: 'Caderno de Anotações', use: 'editionUses', note: 'Revele um detalhe ou conexão. Recebeu 1 Ponto de Roteiro.' },
+  { id: 'documents', name: 'Documentos Falsos', knowledge: 'espionagem', use: 'editionUses', note: 'Crie documentos para uma pessoa.' },
+  { id: 'contact', name: 'Eu Conheço um Cara', knowledge: 'mundo-do-crime', use: 'editionUses', note: 'Combine o favor com o Editor.' },
+  { id: 'escape', name: 'Rota de Fuga', knowledge: 'mundo-do-crime', use: 'editionUses', det: 2, note: 'Encontre uma saída secreta urbana.' },
+  { id: 'free', name: 'Escapista', knowledge: 'subterfugio', use: 'editionUses', note: 'Escape da prisão ou das algemas.' },
+  { id: 'surprise', name: 'Golpe Desprevenido', knowledge: 'subterfugio', use: 'sceneUses', note: 'Após acertar um alvo que desconhecia sua presença, role um Dado de Dano extra.' },
+  { id: 'truth-question', name: 'Você Não Aguenta a Verdade!', knowledge: 'investigacao', use: 'sceneUses', note: 'Use uma frase de efeito no interrogatório e role um Dado de Dano contra a DET do alvo.' },
+  { id: 'hint', name: 'Tenho um Palpite', knowledge: 'investigacao', use: 'editionUses', note: 'Pergunte ao Editor sobre o caso para obter uma pista útil.' },
+  { id: 'deduce', name: 'Elementar!', skill: 'Elementar!', det: 3, note: 'Na cena do crime, faça uma das quatro perguntas ao Editor.' },
+  { id: 'detect-lie', name: 'Só Mais Uma Coisa…', skill: 'Só Mais Uma Coisa…', use: 'editionUses', note: 'Detecte mentiras até o fim da Cena.' },
+  { id: 'interrogate', name: 'Inquisidor', skill: 'Inquisidor', det: 2, note: 'Um capanga conta o que sabe.' },
+  { id: 'scent', name: 'Olfato Especial', power: 'olfato-especial', det: 1, note: 'Aplique a opção escolhida e +2 por Grau nos testes de Mente pelo olfato.' },
+  { id: 'bleed', name: 'Tudo Pode Ser Cortado', power: 'presas-garras', actions: 1, det: 1, note: 'Após acertar com armas naturais, dispute Potência contra Resistência. Se vencer, Sangramento por uma Rodada.' },
+  { id: 'feral', name: 'Fúria Feral', power: 'presas-garras', grade: 2, actions: 1, det: 2, use: 'sceneUses', note: 'Penalidade por ataque anterior ajustada para 4 até o fim da Cena.' },
   { id: 'block', name: 'Bloquear', reaction: true, actions: 1, note: 'Contra um ataque físico.' },
   { id: 'dodge', name: 'Esquivar', reaction: true, actions: 1 },
   { id: 'giant', name: 'Ativar Gigantificação', power: 'forma-gigante', actions: 1, det: 2, note: '+2 Potência, +2 Resistência e +1 RD por Grau. Manutenção de 1 DET ao avançar o turno.' },
@@ -15,7 +29,7 @@ const abilities = [
   { id: 'here', name: 'Tô Aqui!', power: 'forca-de-aceleracao', grade: 3, reaction: true, actions: 1, det: 4, use: 'roundUses', note: 'Reaja ao ser alvo de um ataque. Anule o Dano e reapareça Próximo à fonte.' },
   { id: 'speed-item', name: 'É pra Já! · item comum', power: 'forca-de-aceleracao', grade: 2, use: 'editionUses', note: 'Obtenha um item comum que esteja no mesmo Local.' },
   { id: 'speed-move', name: 'É pra Já! · movimento antes ou depois de atacar', power: 'forca-de-aceleracao', grade: 2, move: true, actions: 0, use: 'turnUses', note: 'Uma Ação de Movimento gratuita por Turno, antes ou depois de um Ataque.' },
-  { id: 'truth', name: 'Verdade e Justiça', skill: 'Verdade e Justiça', det: 4, use: 'sceneUses',
+  { id: 'truth', name: 'Verdade e Justiça', skill: 'Verdade e Justiça', det: 4, use: 'sceneUses', use: 'sceneUses',
     note: 'Passe no Teste para revelar a verdade, mostrar o invisível ou expor corrupção.' },
 ];
 
@@ -23,6 +37,7 @@ export function combatAbilities(sheet, stats) {
   const { scene } = sheet;
   const movementBlocked = scene.statuses.some((status) => ['Imobilizado', 'Congelado'].includes(status));
   return abilities.filter((item) => (!item.power || stats.powerGrade(item.power) >= (item.grade ?? 1)) &&
+    (!item.knowledge || stats.gifts.knowledge.has(item.knowledge) || sheet.knowledge.some(k=>k.key===item.knowledge)) &&
     (!item.skill || sheet.skills.some((skill) => skill.toLowerCase() === item.skill.toLowerCase())) &&
     (item.id !== 'giant' || !stats.giant)
   ).map((item) => {
@@ -45,6 +60,7 @@ export function useCombatAbility(sheet, stats, id) {
   const ability = combatAbilities(sheet, stats).find((item) => item.id === id);
   if (!ability || ability.disabled || !payAction(sheet, stats, ability.actions, ability.det, ability.reaction)) return false;
   if (ability.use) sheet.scene[ability.use].push(id);
+  if (id === 'notes') sheet.scene.points++;
   if (id === 'giant') sheet.scene.giant = true;
   if (id === 'brace') sheet.scene.brace = true;
   const defense = id === 'block' ? stats.defense + stats.attrs.Resistência : stats.defense + stats.attrs.Agilidade;

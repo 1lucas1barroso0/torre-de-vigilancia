@@ -18,7 +18,7 @@ const hit = (overrides = {}) => ({
 
 test('Velocista C combina concessões e calcula o orçamento, a Agilidade e os ataques', () => {
   const sheet = newSheet({
-    name: 'Velocista de Teste', tier: 'C', origin: 'velocista', archetype: 'campeao-do-amanha',
+    name: 'Velocista de Teste', conductCode: 'Proteção', tier: 'C', origin: 'velocista', archetype: 'campeao-do-amanha',
     skills: ['Heroísmo Clássico', 'Verdade e Justiça'], freePower: 'eletrocinese', determinationPax: 1,
     attrs: { Agilidade: 9, Potência: 3, Precisão: 3, Resistência: 3 },
     powers: [{ key: 'forca-de-aceleracao', grade: 3 }, { key: 'eletrocinese', grade: 1, damageAttribute: 'Potência' }],

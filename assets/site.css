@@ -713,3 +713,19 @@ p + p{margin-top:.48rem}
 .beyond-symbol i{width:38px;height:31px;background:#a8f968;clip-path:polygon(0 0,100% 0,65% 50%,100% 100%,0 100%,35% 50%)}
 .beyond-copy{display:grid;gap:4px;min-width:0}.beyond-copy small{color:#adf27a;font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800}.beyond-copy strong{font-family:Barlow Condensed,Arial,sans-serif;font-size:clamp(1.6rem,4vw,2.5rem);line-height:1;color:#f1f9ee}.beyond-copy>span{color:#b6c9b6;font-size:.9rem}.beyond-arrow{display:grid;place-items:center;color:#a7f271;width:36px;height:36px;border-radius:50%;border:1px solid #487444}.beyond-footer{color:#a7df81!important;display:inline-flex;align-items:center;gap:6px}
 @media(max-width:500px){.beyond-entry{grid-template-columns:52px minmax(0,1fr) 26px;gap:10px;padding:16px 12px}.beyond-symbol{width:48px;border-width:4px}.beyond-symbol i{width:27px;height:24px}.beyond-arrow{width:26px;height:26px}.beyond-arrow svg{width:17px}}
+
+/* Regras ao lado das escolhas e na ficha de consulta. */
+.rule-hint{display:block;white-space:pre-line;overflow-wrap:anywhere;font-size:.92rem;line-height:1.5;font-weight:400;color:var(--muted);margin:.4rem 0}
+.skill-grid .checkbox:has(.rule-hint){align-items:flex-start;padding:.8rem;border:1px solid #365275;border-radius:.65rem}
+.skill-grid .checkbox:has(.rule-hint):has(:checked){border-color:var(--blue)}
+.hero-help summary{cursor:pointer;font-weight:700}
+.hero-help .visual-sheet{margin-top:1rem}
+.power-summary>.printed-detail:first-child{color:#174480;break-after:avoid}
+.visual-sheet .power-summary>.printed-detail:first-child{color:var(--blue)}
+.printed-detail p{line-height:1.4}
+.print-block .print-fact{overflow-wrap:anywhere}
+.catalog-row small{white-space:normal;overflow-wrap:anywhere}
+@media screen and (max-width:600px){
+ .skill-grid,.visual-sheet .print-facts,.visual-sheet .print-attributes{grid-template-columns:1fr}
+ .visual-sheet .print-sheet{padding:.7rem}
+}

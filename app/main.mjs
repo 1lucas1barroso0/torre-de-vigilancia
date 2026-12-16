@@ -636,7 +636,7 @@ const combatOperations = {
   attack: (sheet, stats, data) => rollAttack(sheet, stats, {
     id: data.get('id'), actions: Number(data.get('actions')), target: Number(data.get('target')),
     edge: Number(data.get('edge')), modifier: Number(data.get('modifier')), reroll: data.has('reroll'),
-    powerful: data.has('powerful'), penaltyStep: Number(data.get('penalty')),
+    precise: data.has('precise'), powerful: data.has('powerful'), penaltyStep: Number(data.get('penalty')),
   }),
   test: (sheet, stats, data) => rollAttribute(sheet, stats, {
     attribute: data.get('attribute'), target: Number(data.get('target')), edge: Number(data.get('edge')),
@@ -1179,7 +1179,8 @@ document.addEventListener('change', (event) => {
     }
     updateSheet((next) => {
       next.skills = control.checked ? [...next.skills, skill] : next.skills.filter((item) => item !== skill);
-    }, false);
+    }, true);
+    main.querySelector('[data-skill="' + CSS.escape(skill) + '"]')?.focus({ preventScroll: true });
   } else if (control.dataset.condition) {
     const condition = control.dataset.condition;
     if (!conditions.includes(condition)) return;

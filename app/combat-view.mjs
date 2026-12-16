@@ -22,9 +22,10 @@ export function combatDialog(kind, sheet, base) {
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
       numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) +
-      numeric('Penalidade por ataque anterior', 'penalty', 5, 0, 5) + '</div>' +
+      numeric('Penalidade por ataque anterior', 'penalty', sheet.scene.sceneUses.includes('feral') ? 4 : 5, 0, 5) + '</div>' +
       '<p class="fine muted">A penalidade acumulada de −' + actionPenalty(sheet) + ' e os Status aplicáveis entram no cálculo.</p>' +
       '<p class="fine muted">Use 1 Ação para ataques de Poder com custo próprio. Conte alcance, cobertura e efeitos situacionais entre as Vantagens e Desvantagens. Para Tornado Escarlate, resolva o movimento alternativo e outros alvos com a mesma jogada na mesa.</p>' +
+      (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Gasta mais 1 Ação e 1 DET para somar ' + stats.die + ' ao ataque.') : '') +
       (stats.naturalWeaponBonus ? check('reroll', 'Rerrolar resultados 1 no Dano de Presas / Garras', true) : '') +
       (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET no ataque corpo a corpo desarmado') : '');
   }
@@ -93,8 +94,8 @@ export function combatPanel(sheet, base) {
     button('Receber Dano', 'combat-dialog', 'shield', 'btn', 'data-id="damage"') +
     button('Registrar Ação', 'combat-dialog', 'plus', 'btn', 'data-id="action"' + (available ? '' : ' disabled')) +
     button('Nova Rodada', 'combat-round', 'history', 'btn') + '</div>';
-  const details = '<div class="button-row">' + choices.map(({ id, name, det, disabled }) =>
-    button(name + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
+  const details = '<div class="button-row">' + choices.map(({ id, name, det, actions, disabled, use }) =>
+    button(name + (use && sheet.scene[use].includes(id) ? ' · usado' : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
       (disabled || !available ? ' disabled' : ''))).join('') +
     (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div>';
   const initiative = stats.initiative + sheet.scene.initiativeBoost;

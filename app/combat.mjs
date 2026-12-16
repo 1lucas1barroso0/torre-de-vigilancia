@@ -37,7 +37,7 @@ export function combatValues(sheet, stats = calculate(sheet)) {
 }
 
 export function actionPenalty(sheet) {
-  return 5 * (sheet.scene.attackCount + sheet.scene.recoveryActions);
+  return (sheet.scene.sceneUses.includes('feral') ? 4 : 5) * (sheet.scene.attackCount + sheet.scene.recoveryActions);
 }
 
 export const canReact = (sheet) => !sheet.scene.reacted && sheet.scene.actions > 0 && actionsForTurn(sheet) > 0;
@@ -114,8 +114,17 @@ function checkText(roll) {
 export function attackOptions(sheet, stats) {
   const sides = Number(stats.die.slice(2));
   const melee = { count: 1, sides, bonus: stats.attrs.Potência, type: 'Físico' };
-  const attacks = [{ id: 'unarmed', label: 'Desarmado', attack: stats.attack, ...melee }];
-  if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack: stats.attack + stats.naturalWeaponBonus, ...melee, natural: true });
+  const attack = stats.attack + stats.martialArtist + stats.naturalWeaponBonus;
+  const bonus = melee.bonus + stats.pugilist;
+  const attacks = [{ id: 'unarmed', label: 'Desarmado', attack, ...melee, bonus }];
+  if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack, ...melee, bonus: bonus + Number(sheet.origin === 'meta-animal'), natural: true, ignore: stats.naturalWeaponBonus >= 3 ? stats.naturalWeaponBonus : 0 });
+  for (const item of sheet.equipment) {
+    const ranged = item.key === 'arma-a-distancia';
+    if (!ranged && item.key !== 'arma-marcial') continue;
+    const reach = ranged ? (item.expandedReach ? 'Afastado' : 'Próximo') : 'Adjacente';
+    attacks.push({ id: 'gear-' + item.id, label: (item.name || (ranged ? 'Arma à distância' : 'Arma marcial')) + ' · ' + reach,
+      ...melee, attack: stats.attack + Number(ranged), bonus: ranged ? 0 : melee.bonus + 1 });
+  }
   if (stats.powerGrade('forca-de-aceleracao') >= 2) {
     attacks.push({ id: 'instant', label: 'Soco Instantâneo · Afastado · 2 DET', attack: stats.attack, ...melee, det: 2 });
     attacks.push({ id: 'tornado', label: 'Tornado Escarlate · Próximo · 2 DET', attack: stats.attack,
@@ -145,21 +154,25 @@ function parseDamage(value) {
   return { count: Number(match[1] || 1), sides: Number(match[2]), bonus: Number(match[3] || 0) };
 }
 
-export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, reroll, powerful, penaltyStep = 5 }, crypto) {
+export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, reroll, powerful, precise = false, penaltyStep = 5 }, crypto) {
   const attack = attackOptions(sheet, stats).find((item) => item.id === id);
   if (!attack || ![1, 2, 3].includes(actions) || !Number.isInteger(target) || !Number.isInteger(modifier) ||
       !Number.isInteger(edge) || (attack.det && actions !== 1)) return false;
   const canPower = id === 'unarmed' || id === 'natural' || id === 'instant';
   const extra = Boolean(powerful && canPower && stats.powerGrade('superforca'));
   if (!Number.isInteger(penaltyStep) || penaltyStep < 0 || penaltyStep > 5) return false;
-  const costActions = actions + Number(extra);
-  const costDet = detCost(sheet, (attack.det ?? 0) + Number(extra), costActions, Boolean(attack.det || extra));
+  const unarmed = id === 'unarmed' || id === 'natural';
+  if (precise && (!unarmed || !stats.precise)) return false;
+  const costActions = actions + Number(extra) + Number(precise);
+  const costDet = detCost(sheet, (attack.det ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
   if (!canPayAction(sheet, stats, costActions, costDet, false)) return false;
+  const precisionDie = precise ? rollDie(attack.sides,crypto) : 0;
+  if (sheet.scene.sceneUses.includes('feral') || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
   const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
-  const roll = rollCheck({ modifier: attack.attack + modifier - penalty, target,
+  const roll = rollCheck({ modifier: attack.attack + modifier + precisionDie - penalty, target,
     edge: edge + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2),
     fixed: actions === 3, attack: true }, crypto);
-  let message = attack.label + ' · ' + checkText(roll) + ' · Defesa ' + target;
+  let message = attack.label + (precise ? ' · Golpe Preciso +' + precisionDie : '') + ' · ' + checkText(roll) + ' · Defesa ' + target;
   const critical = roll.outcome === 'Página Dupla';
   if (roll.total >= target) {
     if (attack.manualDamage) message += ' · Dano a resolver na mesa: ' + attack.manualDamage;
@@ -174,6 +187,7 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
       message += ' · Dano ' + damage + ' ' + attack.type + ' antes de RD [' + dice.map((die) => die.text).join(', ') +
         ']' + (attack.bonus ? ' ' + (attack.bonus > 0 ? '+' : '−') + ' ' + Math.abs(attack.bonus) : '');
     }
+    if (attack.ignore) message += ' · Ignora ' + attack.ignore + ' de RD';
     if (attack.arc && critical) message += ' · Alvo Atordoado por 1 Rodada';
   }
   payAction(sheet, stats, costActions, costDet);
