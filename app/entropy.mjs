@@ -1,3 +1,5 @@
+import { decisions } from './decisions.mjs';
+import { selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
 import {
   archetypeById, attributes, conditions, equipmentById, improvements, knowledgeById, limitationTypes, originElements,
   originById, pereneKnowledge, powerById, tierNumber, tiers, traitById,
@@ -47,7 +49,8 @@ function normalizeRow(raw) {
     equipped: value.equipped === true,
     attack: integer(value.attack, -100, 100),
     damage: clean(value.damage, 85),
-    damageAttribute: ['Potência', 'Espírito'].includes(value.damageAttribute) ? value.damageAttribute : '',
+    answers: Object.fromEntries(Object.entries(record(value.answers)).filter(([k])=>/^[a-z][a-zA-Z0-9]{0,32}$/.test(k)).slice(0,60).map(([k,v])=>[k,clean(v,350)])),
+    damageAttribute: ['Potência', 'Espírito','Mente','Precisão'].includes(value.damageAttribute) ? value.damageAttribute : '',
     reach: clean(value.reach, 50),
     damageType: damageTypes.includes(value.damageType) ? value.damageType : '',
     weaponType: weaponTypes.includes(value.weaponType) ? value.weaponType : '',
@@ -171,6 +174,9 @@ export function originBenefits(sheet) {
   if (sheet.skills.includes('Herança Real') && royalOptions.includes(sheet.royalPower))
     powers[sheet.royalPower] = Math.max(powers[sheet.royalPower] ?? 0, Math.min(3,tierNumber(sheet.tier)));
   const hasTrait = (id) => traits.has(id) || sheet.traits.some(({ key }) => key === id);
+  const training=sheet.traits.find(t=>t.key==='metalutador')?.answers?.training;
+  const martial=martialPowers.find(id=>powerById[id].name===training);
+  if(martial) powers[martial]=(powers[martial]||0)+1;
   if (hasTrait('bilionario')) traits.add('recursos-financeiros');
   if (hasTrait('perene') && pereneKnowledge.includes(sheet.pereneKnowledge)) skills.add(sheet.pereneKnowledge);
   return { powers, knowledge: skills, traits };
@@ -214,7 +220,7 @@ export function quotePower(sheet, item, gifts = originBenefits(sheet).powers) {
   if (!paid) return 0;
   if (!option || option.pax == null) return null;
   const elevated = sheet.origin === 'novo-deus' && tierNumber(sheet.tier) >= 4 && sheet.exclusivePower === option.id;
-  const carrier = option.group === 'Artefato' && sheet.traits.some(({ key }) => key === 'portador');
+  const carrier = option.group === 'Artefato' && sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===option.name);
   const authorized = inherent > 0 || elevated || carrier;
   const magicDiscount = Number(sheet.origin === 'homo-magi' && option.group === 'Magia' && option.id === sheet.magicTradition);
   const cost = item.limited && option.group !== 'Artefato' ? Math.max(2, option.pax - magicDiscount - 1) : option.pax - magicDiscount;
@@ -240,7 +246,7 @@ export function equipmentCost(item) {
 
 export function quoteResource(sheet, type, item, gifts = originBenefits(sheet)) {
   if (type === 'equipment') return item.pax ?? equipmentCost(item);
-  if (gifts[type].has(item.key)) return 0;
+  if (gifts[type].has(item.key) && (item.key!=='academico'||sheet.knowledge.find(t=>t.key==='academico')?.id===item.id)) return 0;
   if (item.pax != null) return item.pax;
   const hasTrait = (id) => gifts.traits.has(id) || sheet.traits.some(({ key }) => key === id);
   if (type === 'knowledge') {
@@ -321,8 +327,10 @@ export function calculate(sheet) {
     const power = powerById[item.key];
     const title = power?.name || item.name || 'Poder personalizado';
     const inside = inOriginKit(sheet, power);
-    if (needsAttribute(item) && !item.damageAttribute) warn('Escolha Potência ou Espírito em ' + title + ' para definir o ' + (item.key==='criocinese'?'Ataque.':'Dano.'), 'powers',item.id);
-
+    const configured=selectionPower(item);
+    const attrsForPower=attributeOptions(item);
+    if(attrsForPower.length && !attrsForPower.includes(item.damageAttribute)) warn('Escolha '+attrsForPower.join(' ou ')+' em '+title+' para definir '+attributeLabel(item)+'.', 'powers',item.id);
+    if(power?.group==='Artefato' && !inside && !gifts.powers[item.key] && item.key!=='equipamento-unico' && portador && !sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===power.name)) warn('Selecione '+title+' no Traço Portador.', 'resources');
     const inherent = gifts.powers[item.key] ?? 0;
     if (!power && !item.name.trim()) warn('Dê um nome ao Poder personalizado.', 'powers', item.id);
     if (item.key === 'equipamento-unico') {
@@ -334,10 +342,10 @@ export function calculate(sheet) {
       if (!extra || (learnedExtra.has(extra.id) && !extra.repeatable)) warn('Escolha uma técnica válida de Treinamento Adicional.', 'powers', item.id);
       else learnedExtra.add(extra.id);
     }
-    if (power && choiceCount(item.key, item.grade)) {
-      const options = choicesForPower(item.key, item.grade);
+    if (power && (choiceCount(configured.key, item.grade)||configured.key==="treinamento-adicional")) {
+      const options = configured.key==="treinamento-adicional"?additionalTrainingOptions(sheet):choicesForPower(configured.key, item.grade);
       const selected = (item.choices ?? []).filter((choice) => choice.key);
-      const count = choiceCount(item.key, item.grade);
+      const count = configured.key==="treinamento-adicional"?1:choiceCount(configured.key, item.grade);
       if (selected.length < count) warn(title + ' ainda tem escolhas a preencher.', 'powers', item.id);
       if (selected.length > count || selected.some((choice) => !options.some((entry) => entry.id === choice.key))) {
         error('Revise as escolhas e o Grau em ' + title + '.', 'powers', item.id);
@@ -348,9 +356,10 @@ export function calculate(sheet) {
         const exact = options.find((entry) => entry.id === choice.key);
         if (!exact) continue;
         if (keys.has(choice.key) && !exact.repeatable) error(title + ' tem uma escolha repetida.', 'powers', item.id);
-        if ((exact.repeatable && item.key==='atirador' || exact.name.startsWith('Núcleo de Energia Natural')) && !choice.detail.trim()) warn('Indique o elemento da técnica em ' + title + '.', 'powers', item.id);
-        if (martialPowers.includes(item.key) && slot < 2 && exact.passive) firstPassives++;
-        if (exact.rank > maxChoiceRank(item.key,slot,item.grade)) error('Há uma escolha acima do Grau disponível nesta posição.', 'powers', item.id);
+        const detail=techniqueField(exact.name);
+        if(detail && (!choice.detail.trim() || detail[1]&&!detail[1].includes(choice.detail))) warn(title+' · '+exact.name+' — '+detail[0]+'.','powers',item.id);
+        if (martialPowers.includes(configured.key) && slot < 2 && exact.passive) firstPassives++;
+        if (configured.key!=="treinamento-adicional" && exact.rank > maxChoiceRank(configured.key,slot,item.grade)) error('Há uma escolha acima do Grau disponível nesta posição.', 'powers', item.id);
         keys.add(choice.key);
       }
       if (firstPassives > 1) error('Escolha até uma técnica passiva entre as duas iniciais de ' + title + '.', 'powers', item.id);
@@ -471,6 +480,18 @@ export function calculate(sheet) {
 export function sheetReview(sheet, stats = calculate(sheet)) {
   const issues = [...stats.review];
   const add = (message, step, resource) => issues.push({ message, step, resource });
+  for(const [type,index] of [['traits',traitById],['knowledge',knowledgeById],['powers',powerById]]) {
+    const rows=type==='powers'?stats.powerRows:sheet[type];
+    const step=type==='powers'?'powers':'resources';
+    for(const row of rows) for(const f of decisions(row,sheet)){
+      if(!f.value.trim() || f.options&&!f.options.includes(f.value)) add((index[row.key]?.name||row.name)+' — '+f.label,step,row.id);
+    }
+    if(type!=='powers') for(const key of stats.gifts[type]){
+      if(!rows.some(t=>t.key===key)&&decisions({key},sheet).length) add('Configure '+index[key].name+' na seção de recursos.',step);
+    }
+  }
+  if((stats.gifts.traits.has('perene')||sheet.traits.some(t=>t.key==='perene'))&&!pereneKnowledge.includes(sheet.pereneKnowledge)) add('Perene — escolha o Conhecimento gratuito.','resources');
+  if(sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.group!=='Magia') add('Escolha a tradição mágica com desconto.','origin');
   const grants = grantedOptions(sheet);
   if (grants.length && !grants.includes(sheet.skillPower)) add('Escolha o Poder concedido pela Habilidade.', 'archetype');
   if (sheet.skills.includes('Criado em Laboratório') && !labOptions.includes(sheet.labKnowledge)) add('Escolha o Conhecimento de laboratório.', 'archetype');

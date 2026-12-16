@@ -1,7 +1,7 @@
 import { powerById } from './entropy-data.mjs';
 import { knowledgeRules, traitRules, equipmentRules, powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
-import { choicePowers, energyGrant, energyRank, splitChoices, isSelection, referenceForPower, choicesForPower, additionalTrainingOptions } from './rule-options.mjs';
+import { linkedPowers, senseList, effectivePower, choicePowers, energyGrant, energyRank, splitChoices, isSelection, referenceForPower, choicesForPower, additionalTrainingOptions } from './rule-options.mjs';
 import { manualRules } from './manual-rules.mjs';
 
 // Ordem das habilidades em entropy-data. Cada linha começa pela limitação.
@@ -125,6 +125,7 @@ const introductions = {
   'esferas-tecnologicas':'Mantenha até uma função por Grau, sem acumular iguais. Ao zerar DET, todas se desligam.',
 };
 export function learned(sheet, item, stats) {
+  if(item.key==='equipamento-unico' && item.embeddedPower) return [...learned(sheet,{...item,embeddedPower:''},stats),...learned(sheet,effectivePower(item),stats)];
   const slots = item.choices ?? [];
   const selected = item.key === 'treinamento-adicional' ? additionalTrainingOptions(sheet) : choicesForPower(item.key, item.grade);
   const refs = choicePowers.includes(item.key) || item.key === 'treinamento-adicional'
@@ -142,10 +143,6 @@ export function learned(sheet, item, stats) {
   if (item.key!=='disparo-energetico' && energyGrant(item)) {
     refs.push(...referenceForPower('disparo-energetico').filter(([rank])=>rank<=energyRank(item)));
   }
-  if (item.key==='equipamento-unico' && item.embeddedPower && item.embeddedPower!=='disparo-energetico') {
-    lines.push(['Poder incorporado',powerById[item.embeddedPower]?.name]);
-    refs.push(...referenceForPower(item.embeddedPower).filter(([rank])=>rank<=item.grade));
-  }
   if (['visao-especial','audicao-especial'].includes(item.key)) lines.push(['Teste do sentido','Mente +'+(stats.attrs.Mente+2*item.grade)+' ao usar o sentido escolhido.']);
 
   if (item.key === 'olfato-especial') lines.push(['Ativar o olfato · 1 DET', 'Mente pelo olfato +'+(stats.attrs.Mente+2*item.grade)+' (já inclui +2 por Grau).']);
@@ -158,6 +155,21 @@ export function learned(sheet, item, stats) {
       title === 'Golpe Preciso' ? 'Bônus no teste +' + stats.die + '.' : '';
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
       [...facts,effect,hint,note].filter(Boolean).join(' · ')]);
+  }
+  for(const child of linkedPowers(item)){
+    lines.push([powerById[child.key].name+' · Grau '+child.grade,'Concedido por '+powerById[item.key].name+'. Use nas condições descritas acima.']);
+    lines.push(...learned(sheet,child,stats));
+  }
+  if(item.key==='livro-do-destino') for(const [rank,page,name] of referenceForPower('manipulacao-cronal')){
+    if(rank<=item.grade && ['Percepção Acelerada','Revisão de Evento','Ficou No Passado'].includes(name))
+      lines.push([name+' · p. '+page,[...(powerFacts[page]?.[name]||[]),powerEffects[page][name]].filter(Boolean).join(' · ')]);
+  }
+  if(['aliado-robotico','exoesqueleto'].includes(item.key)) for(const slot of slots){
+    if(!['exoesqueleto:pacote-de-sensores','aliado-robotico:sensores-avancados'].includes(slot.key)) continue;
+    const [sense,name]=slot.detail?.split(' · ')||[];
+    const id=senseList.find(p=>p.name===sense)?.id;
+    const c=id && choicesForPower(id,1).find(c=>c.name===name);
+    if(c) lines.push(...learned(sheet,{key:id,grade:item.key==='aliado-robotico'?1:item.grade,choices:[{key:c.id}]},stats));
   }
   if (!lines.length && choicePowers.includes(item.key)) lines.push(['Escolha pendente','Selecione as opções deste Poder para ver seus efeitos.']);
   return lines;

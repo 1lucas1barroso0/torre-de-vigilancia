@@ -7,7 +7,7 @@ import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, integer, newSh
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
-import { limitationExamples, referenceForPower, statuses } from './rule-options.mjs';
+import { selectionPower, choiceCount, limitationExamples, referenceForPower, statuses } from './rule-options.mjs';
 import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
@@ -1042,6 +1042,11 @@ function updateField(control, fullRender) {
       target = next[path[0]].find((item) => item.id === path[1]);
       field = path[2];
     }
+    if(target && path.length===4 && field==='answers' && /^[a-z][a-zA-Z0-9]{0,32}$/.test(path[3])){
+      if(['magic','sense'].includes(path[3]) && target.answers[path[3]]!==raw) target.choices=[];
+      target.answers[path[3]]=raw;
+      return;
+    }
     if (target && path.length === 5 && field === 'choices') {
       const slot = integer(path[3], 0, 14);
       target.choices[slot] ??= { key: '', detail: '' };
@@ -1051,6 +1056,13 @@ function updateField(control, fullRender) {
     if (!target || !Object.hasOwn(target, field)) return;
     if (field === 'archetype' && raw !== next.archetype) next.skills = [];
     if (field === 'key' && path.length === 5 && raw !== target.key) target.detail = '';
+    if(field==='embeddedPower' && target.embeddedPower!==raw){
+      target.choices=[]; target.answers={}; target.damageAttribute='';
+    }
+    if(field==='grade' && path[0]==='powers' && Number(raw)<target.grade){
+      const count=choiceCount(selectionPower(target).key,Number(raw));
+      if(count) target.choices=target.choices.slice(0,count);
+    }
     target[field] = raw;
     if (field === 'equipped' && raw) makeEquipped(next, path[0], target);
     if (field === 'limitName') {

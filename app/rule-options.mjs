@@ -88,3 +88,64 @@ export const energyGrant = item => ['arma-de-energia','disparo-energetico','caja
   item.key==='equipamento-unico' && item.embeddedPower==='disparo-energetico';
 export const energyRank = item => item.key==='o-escaravelho' ? Math.max(1,item.grade-1) : item.grade;
 export const needsAttribute = item => energyGrant(item) || ['aerocinese','ataque-supersonico','criocinese','eletrocinese','hidrocinese','pirocinese'].includes(item.key);
+
+export const effectivePower = item => item.key==='equipamento-unico' && item.embeddedPower ?
+  {...item,key:item.embeddedPower,embeddedPower:''} : item;
+export function attributeOptions(item) {
+  const p=effectivePower(item);
+  if(p.key==='fotocinese') return ['Precisão','Mente','Espírito'];
+  if(p.key==='telepatia') return ['Espírito','Mente'];
+  return needsAttribute(p) ? ['Potência','Espírito'] : [];
+}
+export const attributeLabel = item => effectivePower(item).key==='criocinese' ? 'Ataque' :
+  effectivePower(item).key==='fotocinese' ? 'Ataque e Dano' : 'Dano';
+export function techniqueField(name='') {
+  if (/^(Tiro Elemental|Núcleo de Energia Natural)/.test(name)) return ['Elemento'];
+  if (/^Arma Emblemática/.test(name)) return ['Tipo de arma'];
+  if (/^Fama de Duelista/.test(name)) return ['Arma escolhida'];
+  if (name==='Arma Embutida') return ['Tipo de Dano',damageTypes];
+  if (name==='Pacote de Sensores'||name==='Sensores Avançados') return ['Sentido e função',
+    (name==='Pacote de Sensores'?senses:['visao-especial']).flatMap(id=>choicesForPower(id,1).map(c=>powerById[id].name+' · '+c.name))];
+}
+
+// Poderes do objeto durante o uso. Não são novas compras do personagem.
+const grants=new Map(Object.entries({
+  'ampulheta-do-homem-hora':['superforca','resistencia-aprimorada','velocidade-sobre-humana'],
+  'anel-do-lanterna-verde':['voo'],'anel-da-lanterna-violeta':['voo'],
+  'armadura-egide':['resistencia-aprimorada','campo-de-forca','invulnerabilidade'],
+  'cajado-cosmico':['campo-de-forca','manipulacao-de-gravidade','resistencia-aprimorada','voo'],
+  'espada-ceifadora-de-almas':['armas-brancas','projecao-espiritual'],
+  'elmo-do-destino':['voo'],
+  'garra-de-horus':['invulnerabilidade','magnetismo','superforca'],
+  'lanca-do-destino':['feiticaria','armas-brancas'],
+  'livro-do-destino':['precognicao'],
+  'tridente-de-poseidon':['aquamancia','armas-brancas','empatia-animal'],
+  'orbe-de-ra':['metamorfose-corporal','toxinas','regeneracao'],
+  'pedra-filosofal':['criacao-tecnologica','geocinese'],
+  'totem-tantu':['empatia-animal','mimetismo-animal','resistencia-aprimorada'],
+  'o-escaravelho':['resistencia-aprimorada','superforca','velocidade-sobre-humana','voo'],
+  'mochila-a-jato':['voo']
+}));
+export const traditions=powers.filter(p=>p.group==='Magia');
+export const senseList=senses.map(id=>powerById[id]);
+export function linkedPowers(row){
+  const {key,grade,choices=[],answers={}}=effectivePower(row);
+  const rows=(grants.get(key)||[]).map(id=>({key:id,grade:energyRank({key,grade}),choices,answers}));
+  const add=(id,rank=grade)=>{if(id&&rank)rows.push({key:id,grade:rank,choices,answers})};
+  const count=id=>choices.filter(c=>c.key===key+':'+id).length;
+  if(key==='totem-tantu') add(senseList.find(p=>p.name===answers.sense)?.id);
+  if(key==='elmo-do-destino') add(traditions.find(p=>p.name===answers.magic)?.id);
+  if(key==='esferas-tecnologicas'||key==='garra-de-horus') add('voo',1);
+  if(key==='mecha-gigante'){
+    add('voo',count('sistema-de-voo'));
+    add('forma-gigante',1+count('mecha-gigante-mesmo'));
+  }
+  if(key==='exoesqueleto'){
+    if(count('propulsores-de-voo')) add('voo');
+    if(count('gerador-de-campo-de-forca')) add('campo-de-forca');
+    if(count('sistema-de-camuflagem')) add('invisibilidade',2);
+  }
+  if(key==='aliado-robotico' && count('projetor-de-campo-de-forca')) add('campo-de-forca');
+  return rows;
+}
+export const selectionPower=row=>linkedPowers(row).find(p=>choicePowers.includes(p.key))||effectivePower(row);
