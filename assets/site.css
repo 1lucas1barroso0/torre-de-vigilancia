@@ -729,3 +729,9 @@ p + p{margin-top:.48rem}
  .skill-grid,.visual-sheet .print-facts,.visual-sheet .print-attributes{grid-template-columns:1fr}
  .visual-sheet .print-sheet{padding:.7rem}
 }
+@media print{
+  .power-summary{break-inside:avoid}
+  .printed-detail{orphans:2;widows:2}
+  .print-block h3{break-after:avoid-page}
+  .print-block .print-fact{min-width:0}
+}

@@ -7,7 +7,7 @@ import { guides, skillText, resourceText, identityText, learned, quick } from '.
 import { attackOptions, combatValues, canReact } from './combat.mjs';
 import { grantedOptions, royalOptions, labOptions, archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
 import {
-  additionalTrainingOptions, choiceCount, choicesForPower, damageTypes, limitationExamples, martialPowers, missionTypes,
+  additionalTrainingOptions, maxChoiceRank, needsAttribute, choiceCount, choicesForPower, damageTypes, limitationExamples, martialPowers, missionTypes,
   reachOptions, referenceForPower, statuses, uniqueEquipmentKinds, uniqueEquipmentPowers, weaponTypes,
 } from './rule-options.mjs';
 import { actionsForTurn, recoverChoices } from './play.mjs';
@@ -205,7 +205,7 @@ function availableChoice(item, slot, sheet) {
   const martial = martialPowers.includes(item.key);
   const basePas = martial && slot < 2 && item.choices[1 - slot]?.key &&
     choicesForPower(item.key, 1).some((choice) => choice.id === item.choices[1 - slot].key && choice.passive);
-  const grade = martial ? Math.min(item.grade, Math.max(1, slot)) : item.grade;
+  const grade = maxChoiceRank(item.key, slot, item.grade);
   return choicesForPower(item.key, grade).filter((entry) => entry.id === chosen ||
     (entry.repeatable || !acquired.has(entry.id)) && !(basePas && entry.passive));
 }
@@ -214,9 +214,10 @@ function powerChoices(item, sheet, prefix) {
   const extra = item.key === 'treinamento-adicional';
   const slots = extra ? 1 : choiceCount(item.key, item.grade);
   if (!slots) return '';
-  const count = Math.min(slots, 8);
-  const label = extra || martialPowers.includes(item.key) ? 'Técnica' : item.key.endsWith('-especial') ? 'Sentido escolhido' : 'Melhoria';
-  const guide = extra ? 'Escolha uma técnica de um Treinamento Marcial que o herói possua.' :
+  const count = Math.min(slots, 15);
+  const label = item.key==='artes-ocultas' ? 'Ritual' : extra || martialPowers.includes(item.key) ? 'Técnica' : item.key.endsWith('-especial') ? 'Sentido escolhido' : 'Melhoria';
+  const guide = item.key==='artes-ocultas' ? 'Escolha dois rituais por Grau. Os efeitos instantâneos já vêm incluídos.' :
+    item.key==='mecha-gigante' ? 'Escolha duas melhorias iniciais e mais uma por Grau seguinte.' : extra ? 'Escolha uma técnica de um Treinamento Marcial que o herói possua.' :
     martialPowers.includes(item.key) ? 'As duas primeiras técnicas são de Grau 1 e incluem até uma passiva.' : '';
   return '<fieldset class="row-choices"><legend>Escolhas do Poder</legend>' + (guide ? '<p class="fine muted">' + guide + '</p>' : '') +
     '<div class="form-grid two">' + Array.from({ length: count }, (_, slot) => {
@@ -226,7 +227,7 @@ function powerChoices(item, sheet, prefix) {
       const incomplete = choice?.key && !setting ? [{ id: choice.key, name: 'Escolha anterior · revisar' }] : [];
       const title = count === 1 ? label : label + ' ' + (slot + 1);
       return select(title, prefix + '.choices.' + slot + '.key', [...values, ...incomplete], choice?.key ?? '', 'Selecione') +
-        (setting?.repeatable ? input('Elemento da técnica', prefix + '.choices.' + slot + '.detail', choice.detail, 'placeholder="Ex. gelo"') : '');
+        ((setting?.repeatable && item.key==='atirador' || setting?.name.startsWith('Núcleo de Energia Natural')) ? input('Elemento da técnica', prefix + '.choices.' + slot + '.detail', choice.detail, 'placeholder="Ex. gelo"') : '');
     }).join('') + '</div></fieldset>';
 }
 
@@ -254,8 +255,8 @@ function powerFields(item, sheet, stats, prefix, spec) {
       check('Equipamento portado', prefix + '.equipped', item.equipped);
   }
   if (key === 'exoesqueleto') content += check('Exoesqueleto em uso', prefix + '.equipped', item.equipped);
-  if (key === 'eletrocinese') content += select('Atributo de Dano da Eletrocinese', prefix + '.damageAttribute',
-    ['Potência', 'Espírito'], item.damageAttribute, 'Escolha para rolar Descarga em Arco');
+  if (needsAttribute(item)) content += select(key==='criocinese' ? 'Atributo de Ataque' : 'Atributo de Dano', prefix + '.damageAttribute',
+    ['Potência', 'Espírito'], item.damageAttribute, 'Escolha para este Poder');
   if (spec) content += '<p class="fine muted">' + manualLink(catalogPath('powers', spec.id), sourceLabel('book', spec.page)) +
     (sheet.origin && !unique ? ' · ' + (inOriginKit(sheet, spec) ? 'pertence ao kit' : 'fora do kit') : '') +
     (Number.isFinite(max) ? ' · Grau ' + max + ' como teto padrão' : '') + '</p>';
@@ -436,10 +437,9 @@ export function suggestedSheetStep(sheet) {
 
 function reviewView(sheet, stats, issues) {
   const ready = !issues.length;
-  const checks = stats.powerRows.filter(item=>learned(sheet,item,stats).some(([,text])=>text.includes('Confira o efeito') || text.includes('Confira a p.')));
+
   const unused = !sheet.freePower || stats.powerRows.some(p=>p.key===sheet.freePower && p.grade <= (stats.gifts.powers[p.key] || 0));
-  const reminders = (unused ? '<p>Você ainda pode aplicar um Grau gratuito a um Poder do kit. Um Grau já concedido não consome esse benefício.</p>' : '') +
-    checks.map(item=>'<p>'+esc(powerById[item.key]?.name || item.name)+' tem efeito sem resumo. Confira a página indicada e anote o efeito em Detalhes.</p>'+reviewLink({step:'powers',resource:item.id},'Ver Poder')).join('');
+  const reminders = (unused ? '<p>Você ainda pode aplicar um Grau gratuito a um Poder do kit. Um Grau já concedido não consome esse benefício.</p>' : '');
 
   return section(ready ? (reminders ? 'Confira antes da partida' : 'Ficha pronta para a mesa') : 'O que falta na ficha', '',
     reminders + (ready ? '<p>As verificações da ficha passaram. Confira com o Editor os efeitos que dependem da cena.</p>' :
@@ -549,9 +549,10 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
     block('Ataques e defesas',detail('Esquiva '+(stats.defense+stats.attrs.Agilidade)+' · Bloqueio físico '+(stats.defense+stats.attrs.Resistência),'Use uma Reação. Os totais já incluem a Defesa.') +
       attacks + sheet.attacks.map(item=>detail(item.name || 'Ataque', ['1d20 '+sign(stats.attack+item.attack),item.damage,item.damageType,item.reach,item.note].filter(Boolean).join(' · '))).join('')) +
     block('Origem', (origin ? detail(origin.name+' · p. '+origin.page,origin.detail) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
+    (stats.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
     block('Poderes', stats.powerRows.map((item) => {
       const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade;
-      return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,item.damageAttribute,item.note].filter(Boolean).join(' · '))+
+      return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,item.damageAttribute && (item.key==='criocinese'?'Ataque por ':'Dano por ')+item.damageAttribute,item.note].filter(Boolean).join(' · '))+
         learned(sheet,item,stats).map(([name,text])=>detail(name,text)).join('')+'</div>';
     }).join('')) +
     block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name+' · '+(archetype?.source || '')+' p. '+(archetype?.page || ''),skillText(archetype,name))).join('') + extra) +
@@ -569,7 +570,7 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
     block('Consulta rápida',detail('Testes','Role 1d20 + Atributo. Iguale ou supere a Tensão. Com Vantagem, use o maior de 2d20. Com Desvantagem, o menor. Cada fonte extra soma +2 ou −2. DET é Determinação e RD é Redução de Dano.') +
       quick.map(([title,page,text])=>detail(title+' · p. '+page,text)).join('')) +
-    '<footer>Ficha independente para o sistema Entropia · Torre de Vigilância</footer></article>';
+    '<footer>Torre de Vigilância · Justice League Unlimited RPG · Ficha de jogo</footer></article>';
 }
 
 export function libraryRows(type, query, sheet) {

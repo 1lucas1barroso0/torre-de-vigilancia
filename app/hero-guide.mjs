@@ -1,7 +1,7 @@
 import { powerById } from './entropy-data.mjs';
 import { knowledgeRules, traitRules, equipmentRules, powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
-import { choicePowers, referenceForPower, choicesForPower, additionalTrainingOptions } from './rule-options.mjs';
+import { choicePowers, energyGrant, energyRank, splitChoices, isSelection, referenceForPower, choicesForPower, additionalTrainingOptions } from './rule-options.mjs';
 import { manualRules } from './manual-rules.mjs';
 
 // Ordem das habilidades em entropy-data. Cada linha começa pela limitação.
@@ -115,17 +115,14 @@ guides.experimento = [
   'Uma vez por Edição, marque duas Condições para elevar um Poder em 1 Grau pela Cena.',
   'Vantagem em Mente para ciência. Escolha Ciências Biológicas, Medicina ou Tecnologia.'];
 
-const extra = {
-  'Pugilista': 'Some o Grau a Potência e novamente ao Dano desarmado. Valores já incluídos.',
-  'Artista Marcial': 'Some o Grau ao Espírito e ao Ataque desarmado. Valores já incluídos.',
-  'Lutador Acrobata': 'Some o Grau à Defesa. Valor já incluído.',
-  'Golpe Preciso': '1 DET. Role o Dado de Dano e some o resultado ao próximo Teste de Ataque desarmado, antes de comparar com a Defesa.',
-  'Guarda Alta': '1 DET. Some Grau + 1 ao próximo Bloqueio.',
-  'Jab-Direto': 'Nos ataques desarmados, a penalidade por ataque anterior passa a −4.',
-  'Faro Rastreador': 'Com o cheiro do alvo, siga rastros de dias por longas distâncias. Vantagem em Investigação ou Sobrevivência para seguir ou localizar esse alvo.',
-  'Análise Química': 'Identifique componentes pelo cheiro.',
-  'Memória Olfativa': 'Memorize um cheiro e reconheça depois o lugar e o contexto do primeiro encontro.',
-  'Percepção Empática': 'Sinta emoções intensas e ganhe Vantagem para acalmar, intimidar ou perceber intenções.',
+const introductions = {
+  'absorcao-de-energia':'Guarde até 5 Cargas por Grau. Elas se dissipam no fim da Cena.',
+  'ataque-supersonico':'Some +2 por Grau em testes para interagir com objetos por meio do som.',
+  'mimetismo-animal':'Ative até uma adaptação por Grau, por 1 DET cada. Elas duram a Cena.',
+  'artes-ocultas':'Rituais exigem conhecimento prévio, preparação e componentes consumidos mesmo em falha. Fique fora de combate e conclua no final da Cena, salvo indicação específica.',
+  'pacto-das-trevas':'No começo da Edição, receba uma Exigência do patrono. Descumpri-la bloqueia a tradição durante toda a Edição seguinte.',
+  'aliado-robotico':'Defesa 12, RD 1 e uma caixa. Usa sua Iniciativa e bônus de Ataque. Gaste uma Ação para comandá-lo em combate.',
+  'esferas-tecnologicas':'Mantenha até uma função por Grau, sem acumular iguais. Ao zerar DET, todas se desligam.',
 };
 export function learned(sheet, item, stats) {
   const slots = item.choices ?? [];
@@ -135,20 +132,34 @@ export function learned(sheet, item, stats) {
       const c = selected.find(entry => entry.id === slot.key);
       return c ? [[c.rank,c.page,c.name,slot.detail]] : [];
     }) : referenceForPower(item.key).filter(([rank]) => rank <= item.grade);
+  if (splitChoices.includes(item.key)) {
+    refs.push(...referenceForPower(item.key).filter(([grade,,name])=>grade<=item.grade && !isSelection(item.key,name)));
+    refs.sort((a,b)=>a[0]-b[0]);
+  }
   const lines = [];
+  if(item.key==='treinamento-adicional') refs.unshift(...referenceForPower(item.key));
+  if (Object.hasOwn(introductions,item.key)) lines.push(['Como usar',introductions[item.key]]);
+  if (item.key!=='disparo-energetico' && energyGrant(item)) {
+    refs.push(...referenceForPower('disparo-energetico').filter(([rank])=>rank<=energyRank(item)));
+  }
+  if (item.key==='equipamento-unico' && item.embeddedPower && item.embeddedPower!=='disparo-energetico') {
+    lines.push(['Poder incorporado',powerById[item.embeddedPower]?.name]);
+    refs.push(...referenceForPower(item.embeddedPower).filter(([rank])=>rank<=item.grade));
+  }
+  if (['visao-especial','audicao-especial'].includes(item.key)) lines.push(['Teste do sentido','Mente +'+(stats.attrs.Mente+2*item.grade)+' ao usar o sentido escolhido.']);
+
   if (item.key === 'olfato-especial') lines.push(['Ativar o olfato · 1 DET', 'Mente pelo olfato +'+(stats.attrs.Mente+2*item.grade)+' (já inclui +2 por Grau).']);
   for (const [rank,page,name,note] of refs) {
     const title = name.replace(/\s*\(.*\)$/,'');
-    const basic = !powerById[item.key]?.expansion;
-    const facts = basic ? powerFacts[page]?.[name] ?? [] : [];
-    const effect = (basic && powerEffects[page]?.[name]) ||
-      ([74,137].includes(page) && extra[title]);
+
+    const facts = powerFacts[page]?.[name] ?? [];
+    const effect = powerEffects[page][name];
     const hint = name === 'Tudo Pode Ser Cortado' ? 'Envolto causa 2 de Dano por Rodada.' :
       title === 'Golpe Preciso' ? 'Bônus no teste +' + stats.die + '.' : '';
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
-      [...facts,effect || (!item.note && !note ? 'Confira o efeito no livro e registre em Detalhes.' : ''),hint,note].filter(Boolean).join(' · ')]);
+      [...facts,effect,hint,note].filter(Boolean).join(' · ')]);
   }
-  if (!lines.length && !item.note && powerById[item.key]) lines.push(['Consulte o poder','Confira a p. '+powerById[item.key].page+' e registre o efeito em Detalhes.']);
+  if (!lines.length && choicePowers.includes(item.key)) lines.push(['Escolha pendente','Selecione as opções deste Poder para ver seus efeitos.']);
   return lines;
 }
 export const quick = manualRules.flatMap(group=>group[2]).filter(([name]) =>

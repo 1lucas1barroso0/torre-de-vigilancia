@@ -1,4 +1,5 @@
 import { attributes, tierNumber, slug } from './entropy-data.mjs';
+import { energyGrant, energyRank } from './rule-options.mjs';
 import { calculate } from './entropy.mjs';
 import { conditionCount, actionsForTurn, markConditions, newTurn, setCurrentDetermination } from './play.mjs';
 import { randomIndex } from './randomness.mjs';
@@ -129,6 +130,16 @@ export function attackOptions(sheet, stats) {
     attacks.push({ id: 'instant', label: 'Soco Instantâneo · Afastado · 2 DET', attack: stats.attack, ...melee, det: 2 });
     attacks.push({ id: 'tornado', label: 'Tornado Escarlate · Próximo · 2 DET', attack: stats.attack,
       fixedDamage: Math.floor(stats.attrs.Agilidade / 2), type: 'Físico', det: 2 });
+  }
+  for (const item of stats.powerRows.filter(energyGrant)) {
+    if (!item.damageAttribute || (['exoesqueleto','equipamento-unico'].includes(item.key) && !item.equipped)) continue;
+    const boost = 1 + energyRank(item);
+    const origin = item.key === 'arma-de-energia' ? 'Arma de Energia' : item.name || item.key.replaceAll('-',' ');
+    const label = origin + ' · Adjacente ou Próximo';
+    attacks.push({ id:'beam-'+item.id, label:label+' · Disparo Básico · 1 DET', attack:stats.attack+boost,
+      count:1,sides,bonus:stats.attrs[item.damageAttribute]+boost,type:'Energético',det:1 });
+    attacks.push({ id:'simple-'+item.id, label:label+' · Disparo simples · sem DET', attack:stats.attack,
+      count:1,sides,bonus:0,type:'Energético' });
   }
   const arc = stats.powerRows.find((row) => row.key === 'eletrocinese' && row.damageAttribute);
   if (arc) {

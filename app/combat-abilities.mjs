@@ -2,6 +2,7 @@ import { equipmentById } from './entropy-data.mjs';
 import { canReact, detCost, payAction, recordPlay } from './combat.mjs';
 
 const abilities = [
+  { id: 'biochem', name:'Análise Bioquímica', power:'hiperosmia', actions:1, det:1, note:'Analise algo Próximo ou perceba mentira pelo suor. Vantagem na próxima interação social com o alvo.' },
   { id: 'notes', name: 'Caderno de Anotações', skill: 'Caderno de Anotações', use: 'editionUses', note: 'Revele um detalhe ou conexão. Recebeu 1 Ponto de Roteiro.' },
   { id: 'documents', name: 'Documentos Falsos', knowledge: 'espionagem', use: 'editionUses', note: 'Crie documentos para uma pessoa.' },
   { id: 'contact', name: 'Eu Conheço um Cara', knowledge: 'mundo-do-crime', use: 'editionUses', note: 'Combine o favor com o Editor.' },

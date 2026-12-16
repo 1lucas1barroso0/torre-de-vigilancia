@@ -138,3 +138,9 @@ export const powerEffects = {
     'Quase Imortal': 'Uma vez por Edição, quando fosse marcar K.O., no começo do próximo Turno limpe todas as Condições até Ferido e restaure metade da DET máxima. Desintegração completa impede o efeito. Sua regeneração também expulsa doenças mágicas.',
   },
 };
+
+// Os verbetes específicos já revisados têm precedência.
+import { cards } from './power-cards.mjs';
+for (const [page, entries] of Object.entries(cards)) {
+  powerEffects[page] = { ...entries, ...powerEffects[page] };
+}

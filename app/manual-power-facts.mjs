@@ -89,3 +89,23 @@ export const powerFacts = {
   170: {"Defensor da Terra": ["3 Ações", "8 de Determinação"], "Protocolo de Ancoragem": ["3 Ações", "8 de Determinação"], "Revoada de Mísseis": ["2 Ações", "6 de Determinação"]},
   180: {"Construções de Luz Sólida": ["1 Ação", "2 de Determinação"], "Disparo Esmeralda": ["1 Ação", "1 de Determinação"], "Escudo Supremo": ["Reação", "2 de Determinação"], "Faseamento": ["1 Ação", "4 de Determinação"], "Portal da Realidade": ["3 Ações", "8 de Determinação"], "Projeções Massivas": ["2 Ações", "6 de Determinação"]},
 };
+
+import { powerIndex } from './power-index.mjs';
+const byRank = [0,1,2,4,6,8];
+for (const [id, rows] of Object.entries(powerIndex)) {
+  for (const [rank,page,name] of rows) {
+    const table = powerFacts[page] ??= {};
+    const fields = table[name] ??= [];
+    if (page >= 74 && page <= 78 && rank && !name.includes('Passiva')) fields[1] = byRank[rank] + ' DET';
+    if (['feiticaria','pacto-das-trevas'].includes(id)) fields[1] = byRank[rank] + ' DET';
+    if (id==='mimetismo-animal' && name.includes('Adaptação')) table[name]=['Pela Cena','1 DET'];
+    if (['visao-especial','audicao-especial','olfato-especial'].includes(id)) table[name]=['Ativar sentido','1 DET'];
+  }
+}
+Object.assign(powerFacts[83],{'Impacto Sônico':['2 Ações','1 DET']});
+Object.assign(powerFacts[96],{'Sobrevivência da Consciência':['Reação','4 DET']});
+Object.assign(powerFacts[112],{'Fase Vibracional':['1 Ação','1 DET']});
+Object.assign(powerFacts[117],{'Âncora de Deslocamento':['Reação','4 DET']});
+powerFacts[83]['Horizonte dos Ventos']=['2 Ações','8 DET'];
+powerFacts[115]['Corpo Fechado']=['Reação reservando 2 Ações','6 DET'];
+powerFacts[148]['Memória Muscular']=['Passiva durante Usurpar'];

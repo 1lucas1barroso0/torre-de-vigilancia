@@ -57,3 +57,42 @@ test('a ficha respeita os usos por Cena e Edição e cobra Golpe Preciso uma vez
  startSheetEdition(s);
  assert.ok(use('hint'));
 });
+
+import { powerIndex } from '../app/power-index.mjs';
+import { powerEffects } from '../app/manual-catalog.mjs';
+import { choicesForPower, choiceCount } from '../app/rule-options.mjs';
+
+test('Duke atualizado com 60 PAX, Disparo herdado e Hiperosmia',()=>{
+ const s=newSheet({...duke,attrs:{...duke.attrs,Potência:0},equipment:[],
+  knowledge:duke.knowledge.filter(k=>k.key!=='subterfugio'),
+  powers:[...duke.powers,{key:'arma-de-energia'},{key:'hiperosmia'}],
+  limitName:'Impulsos Caninos',limitType:'Impossibilidade',limitNote:'Corre atrás de objetos arremessados.'});
+ assert.match(sheetIssues(s).join(' '),/Potência ou Espírito em Arma de Energia/);
+ s.powers[3].damageAttribute='Espírito';
+ assert.deepEqual(sheetIssues(s),[]);
+ const stats=calculate(s);
+ assert.equal(stats.spent,60);
+ assert.equal(stats.attrs.Potência,1);
+ const pdf=printableSheet(s);
+ for(const name of ['Análise Bioquímica','Faro Rastreador','Rastreador Supremo','Disparo Amplificado','Disparo Básico','Disparo simples','Impulsos Caninos','Rasgar Armadura','Tenho um Palpite','Caso em aberto'])assert.ok(pdf.includes(name),name);
+ assert.doesNotMatch(pdf,/Disparo Brutamonte|Golpe Desprevenido|Visão Olfativa|undefined|NaN/);
+ assert.deepEqual(attackOptions(s,combatValues(s)).map(a=>[a.attack,a.bonus]),[[8,2],[8,3],[7,5],[5,0]]);
+});
+test('todos os poderes têm efeitos por Grau e o seletor respeita as opções',()=>{
+ let total=0;
+ for(const {id} of powers){
+  for(const [rank,page,name] of powerIndex[id]){
+    const effect=powerEffects[page]?.[name];
+    assert.ok(effect?.length>10 && !/Confira o efeito|Consulte o poder|undefined/.test(effect),id+' '+name);
+    total++;
+  }
+  for(let grade=1;grade<=5;grade++){
+    const rows=choicesForPower(id,grade);
+    assert.ok(rows.length>=choiceCount(id,grade),id+' '+grade);
+    const choices=rows.slice(0,choiceCount(id,grade)).map(row=>({key:row.id}));
+    const result=learned(duke,{key:id,grade,choices},calculate(duke));
+    assert.ok(result.length>0 && result.every(([,body])=>body.length>0),id+' '+grade);
+  }
+ }
+ assert.equal(total,770);
+});

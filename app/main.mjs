@@ -5,6 +5,8 @@ import { available, compatibleDraft, conceptToSheet, nextRouletteStage, normaliz
 import { conditions, equipmentById, powerById, slug } from './entropy-data.mjs';
 import { archetypeSlots, blockedByOrigin, calculate, inOriginKit, integer, newSheet, normalizeSheet, quotePower, quoteResource, sheetIssues, sheetReview, sign, uid } from './entropy.mjs';
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
+import { powerEffects } from './manual-catalog.mjs';
+import { powerFacts } from './manual-power-facts.mjs';
 import { limitationExamples, referenceForPower, statuses } from './rule-options.mjs';
 import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
@@ -411,7 +413,7 @@ function powerReference(id) {
   const grades = [...new Set(records.map(([grade]) => grade))].toSorted((a, b) => a - b);
   openDialog(power.name, '<p class="fine muted">' + manualLink(catalogPath('powers', id), 'Abrir verbete de ' + power.name) + '</p>' +
     grades.map((grade) => '<div class="reference-rank"><h3>' + (grade ? 'Grau ' + grade : 'Referências de uso e escolhas') + '</h3><ul>' +
-      records.filter(([rank]) => grade === rank).map(([, page, label]) => '<li><span>' + esc(label) + '</span><small>p. ' + page + '</small></li>').join('') +
+      records.filter(([rank]) => grade === rank).map(([, page, label]) => '<li><span>' + esc(label) + '<small class="rule-hint">' + esc([...(powerFacts[page]?.[label] ?? []),powerEffects[page]?.[label]].filter(Boolean).join(' · ')) + '</small></span><small>p. ' + page + '</small></li>').join('') +
       '</ul></div>').join(''));
 }
 
@@ -1223,6 +1225,10 @@ window.addEventListener('popstate', () => {
   cancelSpin();
   render();
   if (location.hash) scrollToSection();
+});
+window.addEventListener('beforeprint', () => {
+  const sheet = currentSheet();
+  if (route() === '/fichas' && sheet) printArea.innerHTML = printableSheet(sheet);
 });
 window.addEventListener('afterprint', () => { printArea.replaceChildren(); });
 main.addEventListener('error', (event) => {

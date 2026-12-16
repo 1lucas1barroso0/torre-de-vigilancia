@@ -50,18 +50,20 @@ export const limitationExamples = [
 export const martialPowers = ['artes-marciais', 'armas-brancas', 'atirador'];
 const senses = ['visao-especial', 'audicao-especial', 'olfato-especial'];
 const technologyChoices = ['aliado-robotico', 'exoesqueleto'];
-export const choicePowers = [...martialPowers, ...senses, ...technologyChoices];
+export const choicePowers = [...martialPowers, ...senses, ...technologyChoices,'artes-ocultas','mecha-gigante'];
 export const referenceForPower = (id) => Object.hasOwn(powerIndex, id) ? powerIndex[id] : [];
 
 export function choicesForPower(id, grade = 5) {
   if (!choicePowers.includes(id)) return [];
-  return referenceForPower(id).filter(([rank]) => rank <= grade).map(([rank, page, label]) => ({
+  return referenceForPower(id).filter(([rank,,name]) => rank <= grade && isSelection(id,name)).map(([rank, page, label]) => ({
     id: id + ':' + slug(label.replace(/\s*\(.*\)$/, '')), name: label, rank, page,
-    passive: label.includes('(Passiva)'), repeatable: id === 'atirador' && label.startsWith('Tiro Elemental'),
+    passive: label.includes('(Passiva)'), repeatable: id==='mecha-gigante' && /^(Sistema de Voo|Mecha Gigante Mesmo)/.test(label) || id === 'atirador' && label.startsWith('Tiro Elemental'),
   }));
 }
 
 export function choiceCount(id, grade) {
+  if (id==='artes-ocultas') return 2*grade;
+  if (id==='mecha-gigante') return grade+1;
   if (senses.includes(id)) return 1;
   if (martialPowers.includes(id) || technologyChoices.includes(id)) return grade + 1;
   return 0;
@@ -75,3 +77,14 @@ export function additionalTrainingOptions(sheet) {
       .map((choice) => ({ ...choice, group: powerById[item.key].name }));
   });
 }
+
+export const splitChoices = ['artes-ocultas','mecha-gigante'];
+export const isSelection = (key,name) => key==='artes-ocultas' ? name.includes('(Ritual') :
+  key==='mecha-gigante' ? name.includes('(Aprimoramento)') : choicePowers.includes(key);
+export const maxChoiceRank = (id,slot,grade) => id==='artes-ocultas' ? Math.min(grade,Math.floor(slot/2)+1) :
+  martialPowers.includes(id) || id==='mecha-gigante' ? Math.min(grade,Math.max(1,slot)) : grade;
+export const energyGrant = item => ['arma-de-energia','disparo-energetico','cajado-cosmico','esferas-tecnologicas','o-escaravelho'].includes(item.key) ||
+  item.key==='exoesqueleto' && item.choices?.some(c=>c.key==='exoesqueleto:armamento-acoplado') ||
+  item.key==='equipamento-unico' && item.embeddedPower==='disparo-energetico';
+export const energyRank = item => item.key==='o-escaravelho' ? Math.max(1,item.grade-1) : item.grade;
+export const needsAttribute = item => energyGrant(item) || ['aerocinese','ataque-supersonico','criocinese','eletrocinese','hidrocinese','pirocinese'].includes(item.key);

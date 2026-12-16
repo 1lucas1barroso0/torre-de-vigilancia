@@ -3,7 +3,7 @@ import {
   originById, pereneKnowledge, powerById, tierNumber, tiers, traitById,
 } from './entropy-data.mjs';
 import {
-  additionalTrainingOptions, choiceCount, choicesForPower, damageTypes, embeddedPowerById, martialPowers, missionTypes, statuses,
+  additionalTrainingOptions, needsAttribute, maxChoiceRank, choiceCount, choicesForPower, damageTypes, embeddedPowerById, martialPowers, missionTypes, statuses,
   uniqueEquipmentKinds, weaponTypes,
 } from './rule-options.mjs';
 
@@ -321,6 +321,8 @@ export function calculate(sheet) {
     const power = powerById[item.key];
     const title = power?.name || item.name || 'Poder personalizado';
     const inside = inOriginKit(sheet, power);
+    if (needsAttribute(item) && !item.damageAttribute) warn('Escolha Potência ou Espírito em ' + title + ' para definir o ' + (item.key==='criocinese'?'Ataque.':'Dano.'), 'powers',item.id);
+
     const inherent = gifts.powers[item.key] ?? 0;
     if (!power && !item.name.trim()) warn('Dê um nome ao Poder personalizado.', 'powers', item.id);
     if (item.key === 'equipamento-unico') {
@@ -346,9 +348,9 @@ export function calculate(sheet) {
         const exact = options.find((entry) => entry.id === choice.key);
         if (!exact) continue;
         if (keys.has(choice.key) && !exact.repeatable) error(title + ' tem uma escolha repetida.', 'powers', item.id);
-        if (exact.repeatable && !choice.detail.trim()) warn('Indique o elemento da técnica em ' + title + '.', 'powers', item.id);
+        if ((exact.repeatable && item.key==='atirador' || exact.name.startsWith('Núcleo de Energia Natural')) && !choice.detail.trim()) warn('Indique o elemento da técnica em ' + title + '.', 'powers', item.id);
         if (martialPowers.includes(item.key) && slot < 2 && exact.passive) firstPassives++;
-        if (martialPowers.includes(item.key) && exact.rank > Math.max(1, slot)) error('Há uma técnica acima do Grau disponível na posição escolhida.', 'powers', item.id);
+        if (exact.rank > maxChoiceRank(item.key,slot,item.grade)) error('Há uma escolha acima do Grau disponível nesta posição.', 'powers', item.id);
         keys.add(choice.key);
       }
       if (firstPassives > 1) error('Escolha até uma técnica passiva entre as duas iniciais de ' + title + '.', 'powers', item.id);
