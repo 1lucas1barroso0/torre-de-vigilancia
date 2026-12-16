@@ -266,11 +266,11 @@ export function calculate(sheet) {
   const warnings = [];
   const errors = [];
   const review = [];
-  const report = (list, message, step, resource) => {
+  const report = (list, message, step, resource, field) => {
     list.push(message);
-    if (step) review.push({ message, step, resource });
+    if (step) review.push({ message, step, resource, field });
   };
-  const warn = (message, step, resource) => report(warnings, message, step, resource);
+  const warn = (...args) => report(warnings, ...args);
   const error = (message, step, resource) => report(errors, message, step, resource);
   const attributeCost = attributes.reduce((sum, attr) => {
     const level = sheet.attrs[attr];
@@ -314,9 +314,14 @@ export function calculate(sheet) {
   if (origin?.id === 'clone' && (!sheet.cloneMatrix.trim() || !sheet.cloneKit.length || !sheet.originKnowledge || !sheet.cloneExtra)) warn('Complete a matriz, o Conhecimento e o Superpoder extra do Clone.', 'origin');
   if (origin?.id === 'mitico' && !sheet.mythicSource.trim()) warn('Registre a Fonte de Poder do Mítico.', 'origin');
   if (origin?.id === 'mitico' && sheet.limitType !== 'Vulnerabilidade') warn('Escolha Vulnerabilidade como tipo da Limitação do Mítico.', 'identity');
-  if (sheet.freePower && (!inOriginKit(sheet, powerById[sheet.freePower]) || !powerRows.some((item) => item.key === sheet.freePower))) {
-    error('O Grau gratuito deve ser aplicado a um Poder do kit que conste na ficha.', 'powers');
-  } else if (origin && !sheet.freePower) warn('Há um Grau gratuito do kit disponível.');
+  if (origin && sheet.freePower !== 'sem-beneficio') {
+    const picked = powerRows.find(p=>p.key===sheet.freePower);
+    if (!picked || !inOriginKit(sheet,powerById[picked.key]) || ['treinamento-adicional','equipamento-unico'].includes(picked.key)) {
+      warn('Escolha qual Poder do kit recebe o Grau gratuito ou indique que prefere seguir sem ele.', 'powers', undefined, 'freePower');
+    } else if (picked.grade <= (gifts.powers[picked.key] ?? 0) || picked.pax != null) {
+      warn('O Grau gratuito ainda não reduziu o custo de '+powerById[picked.key].name+'. Escolha um Grau acima do já concedido, sem custo manual, ou mude a seleção.', 'powers', picked.id, 'freePower');
+    }
+  }
 
   let metaMax = 0;
   const portador = sheet.traits.some((item) => item.key === 'portador');
@@ -329,7 +334,7 @@ export function calculate(sheet) {
     const inside = inOriginKit(sheet, power);
     const configured=selectionPower(item);
     const attrsForPower=attributeOptions(item);
-    if(attrsForPower.length && !attrsForPower.includes(item.damageAttribute)) warn('Escolha '+attrsForPower.join(' ou ')+' em '+title+' para definir '+attributeLabel(item)+'.', 'powers',item.id);
+    if(attrsForPower.length && !attrsForPower.includes(item.damageAttribute)) warn('Escolha '+attrsForPower.join(' ou ')+' em '+title+' para definir '+attributeLabel(item)+'.', 'powers',item.id,'powers.'+item.id+'.damageAttribute');
     if(power?.group==='Artefato' && !inside && !gifts.powers[item.key] && item.key!=='equipamento-unico' && portador && !sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===power.name)) warn('Selecione '+title+' no Traço Portador.', 'resources');
     const inherent = gifts.powers[item.key] ?? 0;
     if (!power && !item.name.trim()) warn('Dê um nome ao Poder personalizado.', 'powers', item.id);
@@ -346,7 +351,10 @@ export function calculate(sheet) {
       const options = configured.key==="treinamento-adicional"?additionalTrainingOptions(sheet):choicesForPower(configured.key, item.grade);
       const selected = (item.choices ?? []).filter((choice) => choice.key);
       const count = configured.key==="treinamento-adicional"?1:choiceCount(configured.key, item.grade);
-      if (selected.length < count) warn(title + ' ainda tem escolhas a preencher.', 'powers', item.id);
+      if (selected.length < count) {
+        const slot=Array.from({length:count},(_,i)=>i).find(i=>!item.choices?.[i]?.key);
+        warn(title+' ainda tem escolhas a preencher. Você selecionou '+selected.length+' de '+count+'.','powers',item.id,'powers.'+item.id+'.choices.'+slot+'.key');
+      }
       if (selected.length > count || selected.some((choice) => !options.some((entry) => entry.id === choice.key))) {
         error('Revise as escolhas e o Grau em ' + title + '.', 'powers', item.id);
       }
@@ -357,7 +365,7 @@ export function calculate(sheet) {
         if (!exact) continue;
         if (keys.has(choice.key) && !exact.repeatable) error(title + ' tem uma escolha repetida.', 'powers', item.id);
         const detail=techniqueField(exact.name);
-        if(detail && (!choice.detail.trim() || detail[1]&&!detail[1].includes(choice.detail))) warn(title+' · '+exact.name+' — '+detail[0]+'.','powers',item.id);
+        if(detail && (!choice.detail.trim() || detail[1]&&!detail[1].includes(choice.detail))) warn(title+' · '+exact.name+' — '+detail[0]+'.','powers',item.id,'powers.'+item.id+'.choices.'+slot+'.detail');
         if (martialPowers.includes(configured.key) && slot < 2 && exact.passive) firstPassives++;
         if (configured.key!=="treinamento-adicional" && exact.rank > maxChoiceRank(configured.key,slot,item.grade)) error('Há uma escolha acima do Grau disponível nesta posição.', 'powers', item.id);
         keys.add(choice.key);
@@ -479,18 +487,18 @@ export function calculate(sheet) {
 
 export function sheetReview(sheet, stats = calculate(sheet)) {
   const issues = [...stats.review];
-  const add = (message, step, resource) => issues.push({ message, step, resource });
+  const add = (message, step, resource, field) => issues.push({ message, step, resource, field });
   for(const [type,index] of [['traits',traitById],['knowledge',knowledgeById],['powers',powerById]]) {
     const rows=type==='powers'?stats.powerRows:sheet[type];
     const step=type==='powers'?'powers':'resources';
     for(const row of rows) for(const f of decisions(row,sheet)){
-      if(!f.value.trim() || f.options&&!f.options.includes(f.value)) add((index[row.key]?.name||row.name)+' — '+f.label,step,row.id);
+      if(!f.value.trim() || f.options&&!f.options.includes(f.value)) add((index[row.key]?.name||row.name)+' — '+f.label,step,row.id,type+'.'+row.id+'.answers.'+f.id);
     }
     if(type!=='powers') for(const key of stats.gifts[type]){
       if(!rows.some(t=>t.key===key)&&decisions({key},sheet).length) add('Configure '+index[key].name+' na seção de recursos.',step);
     }
   }
-  if((stats.gifts.traits.has('perene')||sheet.traits.some(t=>t.key==='perene'))&&!pereneKnowledge.includes(sheet.pereneKnowledge)) add('Perene — escolha o Conhecimento gratuito.','resources');
+  if((stats.gifts.traits.has('perene')||sheet.traits.some(t=>t.key==='perene'))&&!pereneKnowledge.includes(sheet.pereneKnowledge)) add('Perene — escolha o Conhecimento gratuito.','resources',undefined,'pereneKnowledge');
   if(sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.group!=='Magia') add('Escolha a tradição mágica com desconto.','origin');
   const grants = grantedOptions(sheet);
   if (grants.length && !grants.includes(sheet.skillPower)) add('Escolha o Poder concedido pela Habilidade.', 'archetype');
@@ -500,7 +508,7 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
   if (sheet.skills.includes('Cobaia Número 10') && !sheet.experimentAlly.trim()) add('Combine o aliado com o Editor.', 'archetype');
   if (sheet.archetype === 'revolucionario' && !sheet.manifesto.trim()) add('Escreva as diretrizes do Manifesto.', 'archetype');
   if (sheet.archetype === 'detetive' && (!sheet.detectiveCase?.trim() || !sheet.caseImpact?.trim()))
-    add('Caso Arquivado — combine com o Editor o caso em aberto e como ele afeta o herói.', 'archetype');
+    add('Caso Arquivado — combine com o Editor o caso em aberto e como ele afeta o herói.', 'archetype', undefined, sheet.detectiveCase?.trim()?'caseImpact':'detectiveCase');
   if (sheet.archetype === 'campeao-do-amanha' && !['Dar o Exemplo','A César o que é de César','Proteção'].includes(sheet.conductCode))
     add('Escolha o Código de Conduta que o herói segue.', 'archetype');
   for (const item of sheet.equipment) {
@@ -550,7 +558,7 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
       add('Preencha nome, dano, tipo e alcance dos ataques cadastrados.', 'resources', attack.id);
     }
   }
-  return [...new Map(issues.map((issue) => [issue.message + ':' + (issue.resource ?? ''), issue])).values()];
+  return [...new Map(issues.map((issue) => [issue.message + ':' + (issue.resource ?? '') + ':' + (issue.field ?? ''), issue])).values()];
 }
 
 export function sheetIssues(sheet, stats = calculate(sheet)) {

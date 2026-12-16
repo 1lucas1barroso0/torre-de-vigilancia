@@ -578,14 +578,15 @@ function openInterlude() {
     '<div>' + button('Tratar suas feridas', 'apply-interlude', 'shield', 'btn', 'data-id="cura"') + '<p>Interlúdio completo dedicado à cura. Limpa toda a trilha.</p></div></div>');
 }
 
-function showSheetStep(id, resource) {
+function showSheetStep(id, resource, target) {
   const sheet = currentSheet();
   if (!sheet || !tabs.some(([key]) => key === id)) return;
   state.tab = id === 'play' && sheetIssues(sheet).length ? 'review' : id;
   render();
   const row = resource && main.querySelector('.resource-row[data-resource="' + CSS.escape(resource) + '"]');
-  const destination = row || main.querySelector('#sheet-step');
-  destination?.scrollIntoView({ block: row ? 'center' : 'nearest' });
+  const control = target && main.querySelector('[data-field="'+CSS.escape(target)+'"]');
+  const destination = control || row?.querySelector('[data-action="add-row"]') || row || main.querySelector('#sheet-step');
+  destination?.scrollIntoView({ block: row || control ? 'center' : 'nearest' });
   destination?.focus({ preventScroll: true });
 }
 
@@ -893,7 +894,7 @@ const actions = {
   },
   'open-sheet': ({ id }) => openSheet(id),
   'new-sheet': () => addSheet(newSheet()),
-  'sheet-tab': ({ id, resource }) => showSheetStep(id, resource),
+  'sheet-tab': ({ id, resource, target }) => showSheetStep(id, resource, target),
   'close-dialog': () => dialog.close(),
   'open-catalog': ({ list }) => openCatalog(list),
   'power-reference': ({ id }) => powerReference(id),
@@ -902,7 +903,7 @@ const actions = {
     if (!Object.hasOwn(collections, list)) return;
     updateSheet((sheet) => {
       sheet[list] = sheet[list].filter((row) => row.id !== id);
-      if (list === 'powers' && !calculate(sheet).powerRows.some((item) => item.key === sheet.freePower)) sheet.freePower = '';
+      if (list === 'powers' && sheet.freePower!=='sem-beneficio' && !calculate(sheet).powerRows.some((item) => item.key === sheet.freePower)) sheet.freePower = '';
     }, true, true);
   },
   portrait: () => chooseFile('image/jpeg,image/png,image/webp,image/gif', importPortrait),

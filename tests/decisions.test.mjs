@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newSheet,normalizeSheet,calculate,sheetIssues} from '../app/entropy.mjs';
-import {printableSheet} from '../app/sheet-view.mjs';
+import {printableSheet,sheetView} from '../app/sheet-view.mjs';
 import {decisions,decisionText} from '../app/decisions.mjs';
 import {attributeOptions,choicesForPower} from '../app/rule-options.mjs';
 import {powers,traits,knowledge} from '../app/entropy-data.mjs';
@@ -58,5 +58,18 @@ test('compras adicionais de Pet e veículo concedem uma escolha cada',()=>{
   const s=newSheet({traits:[{key},{key}]});
   assert.equal(decisions(s.traits[0],s).filter(f=>f.id.startsWith('upgrade')).length,2);
   assert.equal(decisions(s.traits[1],s).length,1);
+ }
+});
+test('Grau do kit precisa ser aplicado ou recusado conscientemente',()=>{
+ const hero={name:'Aurora',origin:'novo-deus',archetype:'viajante',skills:['Olhar do Forasteiro','Lá Na Minha Terra…'],pereneKnowledge:'ocultismo'};
+ const pending=newSheet(hero);
+ assert.match(issues(pending),/Grau gratuito/);
+ assert.doesNotMatch(sheetView(pending,'review'),/data-action="print"/);
+ assert.match(sheetView(pending,'review'),/data-target="freePower"/);
+ assert.match(issues(newSheet({...hero,freePower:'autossustento'})),/ainda não reduziu/);
+ for(const choice of [{freePower:'sem-beneficio'},{freePower:'voo',powers:[{key:'voo',grade:1}]}]){
+   const ready=normalizeSheet(newSheet({...hero,...choice}));
+   assert.deepEqual(sheetIssues(ready),[]);
+   assert.match(sheetView(ready,'review'),/data-action="print"/);
  }
 });

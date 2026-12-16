@@ -332,7 +332,7 @@ function rowEditor(type, item, sheet, stats) {
 function resourcesView(sheet, stats, powersOnly = false) {
   const freeOptions = stats.powerRows.filter(({ key }) => !['treinamento-adicional', 'equipamento-unico'].includes(key) && inOriginKit(sheet, powerById[key])).map(({ key }) => powerById[key]);
   const uniqueOptions = [...new Map(freeOptions.map((item) => [item.id, item])).values()];
-  const free = select('Grau gratuito do Kit de Poderes', 'freePower', uniqueOptions, sheet.freePower, uniqueOptions.length ? 'Selecione' : 'Adicione um Poder do kit');
+  const free = select('Grau gratuito do Kit de Poderes', 'freePower', [...uniqueOptions,{id:'sem-beneficio',name:'Prefiro seguir sem o Grau gratuito'}], sheet.freePower, uniqueOptions.length ? 'Selecione' : 'Adicione um Poder do kit para usar o Grau');
   return Object.entries(collections).filter(([type]) => (type === 'powers') === powersOnly).map(([type, config]) => {
     const rows = type === 'powers' ? stats.powerRows : sheet[type];
     const talents = type === 'knowledge' ? stats.gifts.knowledge : type === 'traits' ? stats.gifts.traits : new Set();
@@ -428,14 +428,14 @@ const stepRules = {
   identity: ['Tipos de Limitação', 'Sete tipos de missão'], play: ['Iniciativa, Turno e Rodada', 'Recuperação de Cena'],
 };
 const reviewLink = (issue, label, style = 'btn compact') => button(label, 'sheet-tab', null, style,
-  'data-id="' + issue.step + '"' + (issue.resource ? ' data-resource="' + esc(issue.resource) + '"' : ''));
+  'data-id="' + issue.step + '"' + (issue.resource ? ' data-resource="' + esc(issue.resource) + '"' : '') + (issue.field ? ' data-target="'+esc(issue.field)+'"' : ''));
 
 export function sheetGuide(issues, id) {
   if (id === 'review' || id === 'play') return '';
   const current = issues.filter((issue) => issue.step === id);
   const next = tabs.flatMap(([step]) => issues.filter((issue) => issue.step === step))[0];
   return current.length ? '<ul class="step-issues">' + current.map((issue) => '<li>' + esc(issue.message) +
-    (issue.resource ? ' ' + reviewLink(issue, 'Abrir item') : '') + '</li>').join('') + '</ul>' :
+    (issue.resource || issue.field ? ' ' + reviewLink(issue, issue.field ? 'Preencher' : 'Abrir item') : '') + '</li>').join('') + '</ul>' :
     '<div class="step-guidance"><p>' + (next ? 'Você pode seguir pela ordem ou ir direto ao próximo ajuste.' : 'A ficha passou nas verificações.') + '</p>' +
     reviewLink(next ?? { step: 'review' }, next ? 'Próximo ajuste em ' + stepTitle(next.step) : 'Abrir revisão') + '</div>';
 }
@@ -448,10 +448,8 @@ export function suggestedSheetStep(sheet) {
 function reviewView(sheet, stats, issues) {
   const ready = !issues.length;
 
-  const unused = !sheet.freePower || stats.powerRows.some(p=>p.key===sheet.freePower && p.grade <= (stats.gifts.powers[p.key] || 0));
-  const reminders = (unused ? '<p>Você ainda pode aplicar um Grau gratuito a um Poder do kit. Um Grau já concedido não consome esse benefício.</p>' : '');
-
-  return section(ready ? (reminders ? 'Confira antes da partida' : 'Ficha pronta para a mesa') : 'O que falta na ficha', '',
+  const reminders = sheet.freePower==='sem-beneficio' ? '<p>Você decidiu seguir sem o Grau gratuito do kit.</p>'+reviewLink({step:'powers',field:'freePower'},'Mudar escolha') : '';
+  return section(ready ? 'Ficha pronta para a mesa' : 'O que falta na ficha', '',
     reminders + (ready ? '<p>As verificações da ficha passaram. Confira com o Editor os efeitos que dependem da cena.</p>' :
       '<ul class="review-list">' + tabs.flatMap(([step]) => issues.filter((issue) => issue.step === step)).map((issue) =>
         '<li class="warning"><div>' + icon('alert') + '<span>' + esc(issue.message) + '</span></div>' +
@@ -541,7 +539,7 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
   const originChoices = [row(origin?.gift?.label || 'Benefício',origin?.gift && powerById[sheet.originGift]?.name),
     row('Conhecimento de Origem',['humano','clone'].includes(sheet.origin) && knowledgeById[sheet.originKnowledge]?.name),
     row('Traço de Origem',sheet.origin==='humano' && traitById[sheet.humanTrait]?.name),
-    row('Tradição',sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.name),row('Grau gratuito', powerById[sheet.freePower]?.name), row('Melhoria de Construto', sheet.origin==='construto' && sheet.constructUpgrade),
+    row('Tradição',sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.name),row('Grau gratuito', sheet.freePower==='sem-beneficio'?'Dispensado pelo jogador':powerById[sheet.freePower]?.name), row('Melhoria de Construto', sheet.origin==='construto' && sheet.constructUpgrade),
     row('Elemento do Construto', sheet.origin==='construto' && powerById[sheet.constructElement]?.name), row('Matriz do Clone', sheet.origin==='clone' && sheet.cloneMatrix),
     row('Kit da matriz', sheet.origin==='clone' && sheet.cloneKit.map((id) => powerById[id]?.name).filter(Boolean).join(' · ')),
     row('Algo Mais', sheet.origin==='clone' && powerById[sheet.cloneExtra]?.name), row('Fonte de Poder', sheet.origin==='mitico' && sheet.mythicSource),
