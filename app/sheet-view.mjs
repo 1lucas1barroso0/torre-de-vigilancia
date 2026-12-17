@@ -47,15 +47,16 @@ export function archiveView(workspace, undoDelete = false) {
   const rows = workspace.characters.toSorted((a, b) => Number(b.favorite) - Number(a.favorite) || b.updatedAt.localeCompare(a.updatedAt));
   return pageHeading('Fichas de Herói', 'Crie, revise e acompanhe personagens de Justice League Unlimited RPG.', 'sheet', 'mint') +
     '<div class="archive-layout"><section class="panel archive-list"><div class="row-heading"><h2>Seu arquivo</h2>' +
-    button('Nova ficha', 'new-sheet', 'plus', 'btn primary') + '</div>' +
+    '<div class="button-row">'+button('Nova ficha', 'new-sheet', 'plus', 'btn primary') +
+    button('Importar JSON','import-sheet','upload','btn')+'</div></div>' +
     (undoDelete ? '<div class="button-row">' +
       button('Restaurar ficha excluída', 'undo', 'history', 'btn compact', 'data-scope="deletedSheet"') + '</div>' : '') +
     (rows.length ? '<div class="mini-list">' + rows.map(sheet=>inlineSheet(sheet,true)).join('') + '</div>' :
       '<div class="archive-empty"><div class="empty-icon">' + icon('sheet') + '</div><h3>Quem vai atender ao chamado?</h3><p>Crie uma ficha em branco ou parta de um conceito das roletas.</p>' +
       link('Ir para DC Roletas', '/roletas', 'wheel', 'btn') + '</div>') +
-    '</section><aside class="panel archive-side"><div class="row-heading"><h2>Transferir fichas</h2></div><p>As fichas ficam neste navegador. Para levá-las a outro aparelho, toque em Exportar arquivo. Envie o arquivo para o outro aparelho e abra-o lá com Importar JSON.</p>' +
-    '<div class="button-row">' + button('Importar JSON', 'import-sheet', 'upload', 'btn') +
-    button('Exportar arquivo', 'export-all', 'download', 'btn', rows.length ? '' : 'disabled') + '</div>' +
+    '</section><aside class="panel archive-side"><div class="row-heading"><h2>Transferir fichas</h2></div><p>As fichas ficam salvas neste navegador. Para levar um personagem para outro aparelho, toque em Exportar JSON na ficha dele.</p>' +
+    '<p>No outro aparelho, toque em Importar JSON e escolha o arquivo. Se houver várias fichas, você pode trazer uma ou todas. As que já estão aqui ficam intactas.</p>' +
+    '<div class="button-row">' + button('Exportar todas em JSON', 'export-all', 'download', 'btn', rows.length ? '' : 'disabled') + '</div>' +
     '<p class="context-rules">' + manualLink('/manual?leitura=completa#legados-ameaças-e-vilões-publicados', 'Consultar fichas oficiais de Legado, Ameaças e Vilões') + '</p></aside></div>';
 }
 

@@ -47,10 +47,13 @@ function inlineSheet(sheet, archive=false) {
     (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : icon('sheet')) + '</span><span><strong>' + esc(sheet.name || 'Herói sem nome') +
     '</strong><small>' + esc(facts) + '</small></span><span class="mini-state" data-ready="' + !pending + '" title="Estado da ficha">' +
     (pending ? 'Rascunho' : sheet.homebrew ? 'Homebrew' : 'Pronta') + '</span></button>';
-  if(archive!==true || pending) return card;
+  if(archive!==true) return card;
+  const download=button('Exportar JSON','export-one','download','btn compact archive-download',
+    'data-id="'+esc(sheet.id)+'" aria-label="Exportar JSON de '+esc(sheet.name||'Herói sem nome')+'"');
+  if(pending) return '<div class="archive-entry">'+card+download+'</div>';
   return '<div class="archive-entry">'+card+'<div class="archive-modes">'+
     [['edit','Editar'],['play','Acompanhar'],['pdf','Ver PDF']].map(([mode,label])=>
-      button(label,'open-sheet',null,'btn compact','data-id="'+esc(sheet.id)+'" data-mode="'+mode+'"')).join('')+'</div></div>';
+      button(label,'open-sheet',null,'btn compact','data-id="'+esc(sheet.id)+'" data-mode="'+mode+'"')).join('')+'</div>'+download+'</div>';
 }
 
 export function homeView(workspace) {

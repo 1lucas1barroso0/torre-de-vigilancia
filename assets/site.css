@@ -1088,3 +1088,10 @@ p + p{margin-top:.48rem}
  .print-sheet .attack-cards>.printed-detail{padding:1mm 2mm}
  .print-sheet .attack-cards p{margin-top:.2mm}
 }
+.archive-entry .archive-download{width:100%;border:0;border-top:1px solid var(--line);border-radius:0 0 .65rem .65rem;background:transparent;color:var(--blue);min-height:44px}
+.archive-entry .archive-download:hover{background:#152844}
+.archive-list .row-heading .button-row{margin:0}
+@media(max-width:480px){
+ .archive-list .row-heading .button-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:.4rem}
+ .archive-list .row-heading .btn{padding:.4rem;font-size:.85rem;white-space:normal;min-height:44px}
+}

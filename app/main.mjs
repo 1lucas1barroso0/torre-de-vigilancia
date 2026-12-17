@@ -526,14 +526,24 @@ function chooseFile(accept, onFile) {
   node.click();
 }
 
+function importCharacters(imported) {
+  workspace.characters.unshift(...imported);
+  const saved = persist();
+  render();
+  toast(saved ? imported.length + (imported.length === 1 ? ' ficha importada.' : ' fichas importadas.') : 'O armazenamento está cheio. Guarde o arquivo original. A importação ainda não foi salva.');
+}
+
 async function importFile(file) {
   try {
     if (file.size > 9_000_000) throw new Error('O arquivo ultrapassa o limite de 9 MB.');
     const imported = parseBackup(await file.text());
-    workspace.characters.unshift(...imported);
-    const saved = persist();
-    render();
-    toast(saved ? imported.length + (imported.length === 1 ? ' ficha importada.' : ' fichas importadas.') : 'As fichas foram abertas, mas o armazenamento está cheio. Exporte o arquivo.');
+    if(imported.length===1) return importCharacters(imported);
+    openDialog('Importar fichas','<p>O arquivo contém '+imported.length+' fichas. Cada uma será adicionada como uma cópia.</p>'+
+      '<label class="field">Qual ficha você quer importar?<select id="import-character">'+
+      imported.map((sheet,index)=>'<option value="'+index+'">'+(index+1)+'. '+esc(sheet.name||'Herói sem nome')+' · Tier '+esc(sheet.tier)+'</option>').join('')+
+      '</select></label><div class="button-row">'+button('Importar só esta ficha','import-choice',null,'btn primary')+
+      button('Importar todas','import-choice',null,'btn','data-all="true"')+button('Cancelar','close-dialog',null,'btn subtle')+'</div>',
+      {type:'import',imported});
   } catch (error) { toast(error.message); }
 }
 
@@ -1044,9 +1054,17 @@ const actions = {
     sheet.limitNote = '';
   }, true, true),
   'import-sheet': () => chooseFile('.json,application/json', importFile),
+  'import-choice': ({all}) => {
+    if(state.modal?.type!=='import') return;
+    const {imported}=state.modal;
+    const selected=imported[dialog.querySelector('#import-character').selectedIndex];
+    if(!selected) return;
+    dialog.close();
+    importCharacters(all==='true'?imported:[selected]);
+  },
   'export-all': () => downloadJson(workspace.characters, 'torre-de-vigilancia-fichas'),
-  'export-one': () => {
-    const sheet = currentSheet();
+  'export-one': ({id}) => {
+    const sheet = id ? workspace.characters.find(item=>item.id===id) : currentSheet();
     if (sheet) downloadJson([sheet], slug(sheet.name) || 'ficha-de-heroi');
   },
   favorite: () => updateSheet((sheet) => { sheet.favorite = !sheet.favorite; }),
