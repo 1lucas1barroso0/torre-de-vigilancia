@@ -97,13 +97,15 @@ export function updateAttackPreview(form,sheet) {
   if(actions===3) info.push('Ataque total usa 20 no lugar da rolagem.');
   if(penalty) info.push('Penalidade de −'+penalty+' já descontada no acerto.');
   if(data.has('precise')) info.push('A Torre também rola 1d'+attack.sides+' e soma ao acerto.');
-  if(missing>0) info.push((missing===1?'Falta 1 Ação.':'Faltam '+missing+' Ações.')+(costActions>actionsForTurn(sheet)?' Esta combinação ultrapassa o limite do turno. Escolha menos Ações ou desmarque uma técnica.':' Escolha uma opção mais barata ou espere seu próximo turno.'));
-  if(need>0) info.push((need===1?'Falta 1 ponto':'Faltam '+need+' pontos')+' de Determinação. Escolha um ataque mais barato.');
+  const blockers=[];
+  if(missing>0) blockers.push((missing===1?'Falta 1 Ação.':'Faltam '+missing+' Ações.')+(costActions>actionsForTurn(sheet)?' Esta combinação ultrapassa o limite do turno. Escolha menos Ações ou desmarque uma técnica.':' Escolha uma opção mais barata ou espere seu próximo turno.'));
+  if(need>0) blockers.push((need===1?'Falta 1 ponto':'Faltam '+need+' pontos')+' de Determinação. Escolha um ataque mais barato.');
   const preview={...attack,attack:attack.attack+Number(data.get('modifier'))-penalty+edgeAdjustment(quote.edge),count:attack.count+Number(extra)};
   const tornado=form.querySelector('[data-tornado]');
   if(tornado) tornado.hidden=attack.id!=='tornado';
   form.querySelector('[data-attack-preview]').textContent=attackText(preview).replace('1d20',actions===3?'20':'1d20');
   form.querySelector('[data-attack-cost]').textContent=info.join(' ');
+  form.querySelector('[data-attack-block]').textContent=blockers.join(' ');
   form.querySelector('[type=submit]').disabled=need>0||missing>0;
 }
 
@@ -121,16 +123,16 @@ export function combatDialog(kind, sheet, base) {
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
       numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) + '</div>' +
-      '<p class="rule-hint" data-attack-cost role="status"></p>' +
-      '<p class="fine muted">Informe a Defesa do alvo. Em Vantagens, use 1 para uma Vantagem, −1 para uma Desvantagem ou 0 se elas se anularem. A Torre já considera os efeitos registrados.</p>' +
+      '<p class="rule-hint" data-attack-cost role="status"></p><p data-attack-block role="alert"></p>' +
+      '<p class="fine muted">Peça a Defesa do alvo ao Editor. Conte só as Vantagens e Desvantagens que a Torre ainda não aplicou. Cada Vantagem vale +1 e cada Desvantagem vale −1. Se elas se anularem, deixe 0.</p>' +
       (stats.powerGrade('forca-de-aceleracao')>=2?'<p data-tornado hidden class="fine muted">Tornado Escarlate usa a mesma jogada contra os demais alvos. Resolva o movimento alternativo na mesa.</p>':'') +
       (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Usa mais 1 Ação para somar ' + stats.die + ' ao ataque.') : '') +
-      (stats.naturalWeaponBonus ? check('reroll', 'Rerrolar resultados 1 no Dano de Presas / Garras', true) : '') +
+      (stats.naturalWeaponBonus ? check('reroll', 'Rolar de novo cada 1 no Dano de Presas / Garras e manter o novo resultado', true) : '') +
       (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · use mais 1 Ação para somar um dado de Dano no corpo a corpo') : '');
   }
   if (kind === 'damage') {
     const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano Elemental de frio']]).get(sheet.origin);
-    return '<div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
+    return '<p>Digite o dano antes de descontar a proteção. A Torre aplica a Redução de Dano (RD) que você escolher abaixo.</p><div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
       select('Redução de Dano','rdMode',option('auto','Da ficha · '+stats.rd+(sheet.scene.brace?' + bônus contra Ataque':''))+
         (defenseValues(sheet,stats).projectile?option('projectile','Projétil físico · Kevlar · RD '+(stats.rd+2)):'')+
         option('ignore','Ignora RD')+option('custom','Outro valor'))+'</div>'+
@@ -145,7 +147,7 @@ export function combatDialog(kind, sheet, base) {
   }
   if (kind === 'action') {
     const presets=guidedActions(sheet,stats);
-    return (presets.length?select('Usar uma habilidade','preset',option(-1,'Outra ação')+presets.map((p,i)=>p.blocked?'<option disabled>'+esc(p.label+' · '+p.blocked)+'</option>':option(i,p.label)).join(''))+
+    return '<p>Use esta opção para gastar os recursos de uma ação feita fora da Torre. Se já rolou o ataque aqui, o custo já foi descontado.</p>'+(presets.length?select('Usar uma habilidade','preset',option(-1,'Outra ação')+presets.map((p,i)=>p.blocked?'<option disabled>'+esc(p.label+' · '+p.blocked)+'</option>':option(i,p.label)).join(''))+
       '<p class="rule-hint action-guide" aria-live="polite"></p><div class="action-extra"></div>':'')+'<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
       '<div class="form-grid two">' + numeric('Ações', 'actions', 1, 0, sheet.scene.actions) +
       numeric('Custo base em DET', 'det', 0, 0, 100000) + '</div>' +
@@ -161,7 +163,7 @@ export function combatDialog(kind, sheet, base) {
   const contexts=testContexts(sheet,stats);
   const senses=stats.powerRows.filter(p=>['visao-especial','olfato-especial','audicao-especial'].includes(p.key));
   const ia=sheet.origin==='construto'&&sheet.constructUpgrade==='IA Tática';
-  return penalty+'<div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
+  return penalty+'<p>A Tensão é o número que você precisa alcançar. Pergunte ao Editor qual é a Tensão. Se estiver disputando com alguém, informe o total que essa pessoa tirou.</p><div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
     numeric('Tensão ou total do oponente', 'target', 15, -500, 500) + edge +
     (stats.predator?check('predator','Teste de visão ou olfato · Vantagem'):'')+
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +

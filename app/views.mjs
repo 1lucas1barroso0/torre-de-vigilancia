@@ -41,11 +41,12 @@ function toolkitCard(area) {
 
 function inlineSheet(sheet) {
   const stats = calculate(sheet);
+  const pending = sheetIssues(sheet, stats).length;
   const facts = ['Tier ' + sheet.tier, originById[sheet.origin]?.name, archetypeById[sheet.archetype]?.name].filter(Boolean).join(' · ');
   return '<button type="button" class="sheet-mini" data-action="open-sheet" data-id="' + esc(sheet.id) + '"><span class="mini-icon">' +
     (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : icon('sheet')) + '</span><span><strong>' + esc(sheet.name || 'Herói sem nome') +
-    '</strong><small>' + esc(facts) + '</small></span><span class="mini-state" title="Estado da ficha">' +
-    (sheetIssues(sheet, stats).length ? 'Rascunho' : sheet.homebrew ? 'Homebrew' : 'Pronta') + '</span></button>';
+    '</strong><small>' + esc(facts) + '</small></span><span class="mini-state" data-ready="' + !pending + '" title="Estado da ficha">' +
+    (pending ? 'Rascunho' : sheet.homebrew ? 'Homebrew' : 'Pronta') + '</span></button>';
 }
 
 export function homeView(workspace) {

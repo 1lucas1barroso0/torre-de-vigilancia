@@ -894,3 +894,46 @@ p + p{margin-top:.48rem}
 .combat-numbers dt{display:grid;align-items:center;flex:1}
 [data-stage=play] .ability-buttons{grid-auto-rows:1fr}
 [data-stage=play] .hero-help>.visual-sheet{padding:0}
+
+/* Hierarquia de leitura na criação, consulta e mesa */
+@media screen {
+  .mini-state[data-ready=true]{color:var(--mint)}
+  .editor-actions .btn:not(.primary){color:var(--soft);border-color:var(--line-light);font-weight:600}
+  .sheet-step-picker #sheet-step-hint{color:var(--soft);line-height:1.55}
+  .step-reading{grid-column:1/-1;color:var(--blue);font-size:.9rem}
+  .step-reading summary{cursor:pointer;padding:.5rem 0;font-weight:600}
+  .step-reading[open] .context-rules{margin-top:.45rem}
+  .step-issues{list-style:none;padding:.85rem 1rem;border-left:3px solid var(--gold);color:var(--soft)}
+  .step-issues li:first-child{color:var(--text)}
+  .step-issues strong{display:block;color:var(--gold);font-size:.86rem;margin-bottom:.25rem}
+  .step-issues li+li{margin-top:.75rem;border-top:1px solid var(--line);padding-top:.75rem;font-size:.93rem}
+  .step-issues li:has(.btn){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem;align-items:center}
+  .step-issues li strong{grid-column:1/-1}
+  .summary-stat:not(#pax-balance) strong{color:var(--soft);font-size:1.65rem}
+  #pax-balance{background:#102831;border-color:#2e595c}
+  #pax-balance.over{background:#301b29;border-color:#85435a}
+  .kit-note,#combat-form [data-attack-preview],#combat-form [data-attack-block]:not(:empty),#jogar>h3:nth-of-type(2)+p{
+    padding:.8rem 1rem;background:#142943;border-inline-start:3px solid var(--blue);border-radius:.4rem;color:var(--text);line-height:1.55;overflow-wrap:anywhere
+  }
+  #combat-form [data-attack-preview]{font-weight:700;font-variant-numeric:tabular-nums}
+  #combat-form [data-attack-cost]{color:var(--soft)}
+  #combat-form [data-attack-block]:empty{display:none}
+  #combat-form [data-attack-block]:not(:empty){background:#382a1d;border-color:var(--gold);color:#ffe1ac}
+  .review-group{color:var(--blue);margin:.55rem 0 -.45rem;font-size:1.08rem}
+  .review-group:first-child{margin-top:0}
+  .review-list li.warning{background:var(--panel-alt);color:var(--text);border-color:var(--line);padding:.8rem;gap:.7rem}
+  .review-list li.warning>div:first-child{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere}
+  .review-list li.warning>.btn,.review-list li.warning>.button-row{margin:0}
+  .review-group:first-of-type+.review-list li:first-child{border-left:3px solid var(--gold)}
+  [data-stage=review] .visual-sheet [data-topic="Pendências"]{display:none}
+  .manual-chapter>h3,.manual-chapter .manual-rule h3{color:var(--blue)}
+  .manual-chapter>h3{margin-top:1.55rem}
+  .manual-chapter>p,.manual-chapter li{line-height:1.65}
+  .manual-chapter .manual-page{color:var(--muted);font-size:.85rem}
+  @media(max-width:520px){
+    .review-list li.warning>.btn{width:100%}
+    .step-issues li:has(.btn){grid-template-columns:minmax(0,1fr)}
+    .step-issues li .btn{margin:.25rem 0 0}
+    .editor-actions .btn{font-size:.85rem;min-height:44px}
+  }
+}

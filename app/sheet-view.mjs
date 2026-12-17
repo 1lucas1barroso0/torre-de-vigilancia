@@ -25,11 +25,11 @@ import { inlineSheet, pageHeading } from './views.mjs';
 import { catalogPath, dcPath, manualLink, rulePath, sourceLabel } from './jlu-reference.mjs';
 
 export const tabs = [
-  ['tier', 'Tier', 'layers', 'Pergunte a quem conduz a aventura (o Editor) qual é o Tier da campanha. Ele define os pontos de criação (PAX) e os limites do herói.'],
+  ['tier', 'Tier', 'layers', 'Quem conduz a aventura é o Editor. Pergunte qual Tier o grupo vai usar. O Tier define quantos pontos de criação (PAX) você pode gastar e até onde pode aumentar Atributos e Poderes.'],
   ['origin', 'Origem', 'orbit', 'A Origem explica de onde vêm seus poderes. Escolha uma para ver o que você recebe de graça e o que ainda precisa decidir.'],
   ['archetype', 'Arquétipo', 'shield', 'O Arquétipo define como o herói resolve problemas. Marque as Habilidades que quer usar. Para trocar uma, desmarque a anterior.'],
   ['stats', 'Atributos', 'layers', 'Cada aumento de +3 custa 5 PAX dentro do limite do Tier. Confira os valores de combate que mudam com a compra.'],
-  ['powers', 'Poderes', 'zap', 'O kit é a lista de Poderes da sua Origem. Escolha qual deles recebe um Grau grátis. Use Adicionar para ver os demais.'],
+  ['powers', 'Poderes', 'zap', 'Sua Origem dá um Grau grátis em um dos Poderes do kit. Escolha onde usar esse Grau. Para ver o catálogo completo, toque em Adicionar.'],
   ['resources', 'Conhecimentos e recursos', 'book', 'Aqui você escolhe o que o herói sabe fazer, suas características e o que leva para a aventura. Só preencha as seções que se aplicam a ele.'],
   ['identity', 'Detalhes finais', 'person', 'Dê um nome ao herói. Se precisar definir uma Limitação, descreva quando ela acontece e o que muda para ele.'],
   ['review', 'Revisão', 'check'],
@@ -401,7 +401,7 @@ function resourcesView(sheet, stats, powersOnly = false) {
     const addBtn = button('Adicionar', 'open-catalog', 'plus', 'btn compact', 'data-list="' + type + '" aria-label="Adicionar ' + config.singular + '"');
     const perene = type === 'knowledge' && (stats.gifts.traits.has('perene') || sheet.traits.some(({ key }) => key === 'perene'));
     return section(config.name, help[type]||'',
-      (type === 'powers' ? '<p class="fine">'+esc(kitHint)+'</p>' + free : '') +
+      (type === 'powers' ? '<p class="kit-note">'+esc(kitHint)+'</p>' + free : '') +
       (type === 'attacks' ? '<p class="fine">A Torre já lista ataques desarmados, armas e ataques de Poderes reconhecidos. Adicione só os que faltarem em Ataques e defesas na revisão.</p><datalist id="attack-reaches">' + reachOptions.map((value) => '<option>' + value + '</option>').join('') + '</datalist>' : '') +
       (type==='knowledge'&&(talents.has('tecnologia')||rows.some(k=>k.key==='tecnologia'))?
         select('Tecnologia · Apetrecho desta Edição','scene.techGadget',equipment.filter(k=>k.group==='Apetrecho'),sheet.scene.techGadget,'Escolha sem gastar PAX'):'')+
@@ -466,7 +466,7 @@ function playView(sheet, base, crisisLocked, undo) {
     (undo ? '<div class="button-row">' +
       button('Desfazer alteração da ficha', 'undo', 'history', 'btn', 'data-scope="sheet:' + esc(sheet.id) + '"') + '</div>' : '') +
     '<p class="fine muted">Quando chegar sua vez, Novo turno repõe as Ações e aplica efeitos como Sangrando. '+manualLink(rulePath('Iniciativa, Turno e Rodada'),'Turnos e rodadas')+'</p>' +
-    (!sheet.scene.points || crisisLocked ? '<p class="fine muted">'+(crisisLocked?'O Editor precisa liberar a Crise.':'Você precisa de 1 Ponto de Roteiro para gastar.')+' '+manualLink(rulePath('Pontos de Roteiro'),'Como ganhar e usar')+'</p>':'') +
+    (!sheet.scene.points || crisisLocked ? '<p class="fine muted">'+(crisisLocked?'Os Pontos de Roteiro estão bloqueados pela Crise. Peça ao Editor que confira o Dado de Crise antes de gastar.':'Você precisa de 1 Ponto de Roteiro para gastar.')+' '+manualLink(rulePath('Pontos de Roteiro'),'Como ganhar e usar')+'</p>':'') +
     (recoveryHint ? '<p class="fine muted">' + recoveryHint + '</p>' : '') +
     (recoveryPenalty ? '<p class="fine muted">Recuperar-se acrescentou −' + recoveryPenalty +
       ' à penalidade dos ataques restantes neste Turno.</p>' :
@@ -522,7 +522,7 @@ export function sheetGuide(issues, id) {
   if (id === 'review' || id === 'play') return '';
   const current = issues.filter((issue) => issue.step === id);
 
-  return current.length ? '<ul class="step-issues">' + current.map((issue) => '<li>' + esc(issue.message) +
+  return current.length ? '<ul class="step-issues">' + current.map((issue,i) => '<li>' + (i===0?'<strong>Próximo passo</strong>':'') + esc(issue.message) +
     (issue.resource || issue.field ? ' ' + reviewLink(issue, issue.field ? 'Preencher' : 'Abrir item') : '') + '</li>').join('') + '</ul>' :
     '';
 }
@@ -537,18 +537,22 @@ function reviewView(sheet, stats, issues) {
 
   const reminders = sheet.freePower==='sem-beneficio' ? '<p>Você decidiu seguir sem o Grau gratuito do kit.</p>'+reviewLink({step:'powers',field:'freePower'},'Mudar escolha') : '';
   return section(ready ? 'Ficha pronta para a mesa' : 'O que falta na ficha', '',
-    reminders + (ready ? '<p>Escolha “Em jogo” para rolar dados e acompanhar a cena. Para guardar uma cópia em PDF, escolha Imprimir ou salvar PDF.</p>' :
-      '<ul class="review-list">' + tabs.flatMap(([step]) => issues.filter((issue) => issue.step === step)).map((issue) =>
-        '<li class="warning"><div>' + icon('alert') + '<span>' + esc(issue.message) + '</span></div>' +
+    reminders + (ready ? '<p>Toque em “Em jogo” para rolar os dados e acompanhar a cena. Quer uma cópia? Abra a impressão e escolha “Salvar como PDF”.</p>' :
+      tabs.map(([step,title]) => {
+        const group=issues.filter(issue=>issue.step===step);
+        if(!group.length) return '';
+        return '<h3 class="review-group">'+esc(step==='review'?'Orçamento e limites':title)+'</h3><ul class="review-list">' + group.map((issue) =>
+        '<li class="warning"><div><span>' + esc(issue.message) + '</span></div>' +
         (issue.step === 'review' ? '<div class="button-row">' + ['stats', 'powers', 'resources'].map((step) =>
-          reviewLink({ step }, stepTitle(step))).join('') + '</div>' : reviewLink(issue, 'Editar em ' + stepTitle(issue.step))) + '</li>').join('') + '</ul>') +
+          reviewLink({ step }, stepTitle(step))).join('') + '</div>' : reviewLink(issue, issue.field?'Abrir campo':issue.resource?'Abrir item':'Editar etapa')) + '</li>').join('') + '</ul>';
+      }).join('')) +
     '<div class="button-row review-actions">' + (ready ? button('Em jogo', 'sheet-tab', 'target', 'btn primary', 'data-id="play"') +
       button('Imprimir ou salvar PDF', 'print', 'print', 'btn') :
       '<details class="file-tools"><summary>Ajustar estado de mesa</summary><div class="button-row">' +
       button('Corrigir estado de mesa', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
       button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"') + '</div></details>') +
     button(ready ? 'Exportar ficha JSON' : 'Exportar rascunho JSON', 'export-one', 'download', 'btn') +
-    '<a href="/manual#criar" class="btn">Guia de criação</a></div>', 'check') +
+    '<a href="/manual#criar" class="btn">Guia de criação</a></div>', ready ? 'check' : 'alert') +
     '<section class="panel visual-sheet" aria-label="Visualização da ficha">' + printableSheet(sheet, stats) + '</section>';
 }
 
@@ -579,7 +583,7 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     tabs.filter(([key]) => key !== 'play' || !issues.length).map(([key, name], index) =>
       '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' + (index < 7 ? (index + 1) + '. ' : '') + name + '</option>').join('') +
     '</select></label>' + (guidance ? '<p id="sheet-step-hint">' + esc(guidance) + '</p>' : '') +
-    (stepRules[id] ? '<div class="context-rules">' + stepRules[id].map((title) => manualLink(rulePath(title), title)).join('') + '</div>' : '') + '</div>' +
+    (stepRules[id] ? '<details class="step-reading"><summary>Consultar as regras desta etapa</summary><div class="context-rules">' + stepRules[id].map((title) => manualLink(rulePath(title), title)).join('') + '</div></details>' : '') + '</div>' +
     (step < 7 ? '<div id="sheet-step-guide">' + sheetGuide(issues, id) + '</div>' : '');
   const stepButtons = '<nav class="sheet-step-buttons" aria-label="Etapas da ficha">' +
     (step > 0 ? go(tabs[step - 1][0], 'Voltar para ' + tabs[step - 1][1], 'btn') : '') +

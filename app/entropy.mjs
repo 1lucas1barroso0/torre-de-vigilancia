@@ -417,11 +417,16 @@ export function calculate(sheet, activeRows) {
     } else if (sheet.skills.length < Math.min(allowed, archetype.skills.length)) warn('Habilidades de Arquétipo selecionadas: '+sheet.skills.length+' de '+Math.min(allowed,archetype.skills.length)+'. Marque as que faltam.', 'archetype');
   }
   if (((origin && !origin.limit) || sheet.limitChoice==='custom') && !sheet.limitName.trim()) warn(sheet.origin==='mitico'?'Qual elemento, cor ou palavra deixa você Vulnerável?':'Registre a Limitação pessoal do herói.', 'identity', undefined,sheet.limitChoice==='custom'?'limitName':'limitChoice');
-  if (origin?.gift && !origin.gift.powers.includes(sheet.originGift)) warn('Escolha o benefício de ' + origin.gift.label + '.', 'origin');
-  if (origin?.id === 'humano' && (!sheet.originKnowledge || !sheet.humanTrait)) warn('Escolha o Conhecimento e o Traço Simples de Versatilidade.', 'origin');
-  if (origin?.id === 'construto' && (!sheet.constructElement || !sheet.constructUpgrade)) warn('Complete a Melhoria e a escolha elemental do Construto.', 'origin');
-  if (origin?.id === 'clone' && (!sheet.cloneMatrix.trim() || !sheet.cloneKit.length || !sheet.originKnowledge || !sheet.cloneExtra)) warn('Complete a matriz, o Conhecimento e o Superpoder extra do Clone.', 'origin');
-  if (origin?.id === 'mitico' && !sheet.mythicSource.trim()) warn('Registre a Fonte de Poder do Mítico.', 'origin');
+  if (origin?.gift && !origin.gift.powers.includes(sheet.originGift)) warn('Escolha o benefício de ' + origin.gift.label + '.', 'origin', undefined, 'originGift');
+  const choices = {
+    humano: [['originKnowledge','Escolha o Conhecimento que você ganha com Versatilidade.'],['humanTrait','Escolha o Traço Simples que você ganha com Versatilidade.']],
+    construto: [['constructElement','Escolha o Poder elemental que entra no seu kit.'],['constructUpgrade','Escolha a Melhoria do Construto.']],
+    clone: [['cloneMatrix','Quem serviu de matriz para o Clone? Escreva o nome do herói ou vilão.'],['originKnowledge','Escolha o Conhecimento herdado da matriz.'],['cloneExtra','Escolha o Superpoder extra do Clone.'],['cloneKit','Marque os Poderes que fazem parte do kit da matriz.']],
+    mitico: [['mythicSource','De onde vêm seus Poderes? Descreva a Fonte de Poder do Mítico.']],
+  };
+  for (const [field,message] of choices[origin?.id] ?? []) {
+    if (!(Array.isArray(sheet[field]) ? sheet[field].length : sheet[field]?.trim())) warn(message,'origin',undefined,field);
+  }
 
   if (origin && sheet.freePower !== 'sem-beneficio') {
     const picked = powerRows.find(p=>p.key===sheet.freePower);
@@ -672,7 +677,7 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
   if (sheet.skills.includes('Cobaia Número 10') && !sheet.experimentAlly.trim()) add('Combine o aliado com o Editor.', 'archetype');
   if (sheet.archetype === 'revolucionario' && !sheet.manifesto.trim()) add('Escreva as diretrizes do Manifesto.', 'archetype');
   if (sheet.archetype === 'detetive' && (!sheet.detectiveCase?.trim() || !sheet.caseImpact?.trim()))
-    add('Caso Arquivado — combine com o Editor o caso em aberto e como ele afeta o herói.', 'archetype', undefined, sheet.detectiveCase?.trim()?'caseImpact':'detectiveCase');
+    add(sheet.detectiveCase?.trim()?'Caso Arquivado — combine com o Editor como o caso afeta seu herói quando volta à tona.':'Caso Arquivado — qual caso seu herói ainda precisa resolver?', 'archetype', undefined, sheet.detectiveCase?.trim()?'caseImpact':'detectiveCase');
   if (sheet.archetype === 'campeao-do-amanha' && !['Dar o Exemplo','A César o que é de César','Proteção'].includes(sheet.conductCode))
     add('Escolha o Código de Conduta que o herói segue.', 'archetype');
   if (sheet.homebrew && !sheet.homebrewNote.trim()) add('Registre as regras combinadas com o Editor na etapa Tier.', 'tier');

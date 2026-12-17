@@ -14,17 +14,17 @@ const sub = (title, text) => '<h3>' + title + '</h3><p>' + text + '</p>';
 const list = (items, ordered = false) => '<' + (ordered ? 'ol' : 'ul') + '>' + items.map((item) => '<li>' + item + '</li>').join('') + '</' + (ordered ? 'ol' : 'ul') + '>';
 
 const playing = chapter('jogar', 'Como jogar', 'pp. 33–44, 209–229', [
-  sub('Quando rolar', 'Diga o que seu herói faz e como pretende conseguir. O Editor decide se há risco ou incerteza. Para um Teste, role 1d20, some o Atributo indicado e os bônus aplicáveis. Se igualar ou superar a Tensão, você consegue. Em Testes Opostos, compare os resultados dos dois lados.'),
+  sub('Quando rolar', 'Diga o que seu herói faz e como pretende conseguir. O Editor decide se há risco ou incerteza. Para um Teste, role 1d20, some o Atributo indicado e os bônus aplicáveis. Se igualar ou superar a dificuldade que o Editor definiu (a Tensão), você consegue. Em Testes Opostos, compare os resultados dos dois lados.'),
   sub('Exemplo', 'Você tenta desarmar um painel durante uma evacuação. O Editor pede Mente contra Tensão 15. Seu bônus é +3 e o dado cai em 12. Com 15, você desarma o painel.'),
-  sub('Vantagem e Desvantagem', 'Role 2d20 e fique com o maior na Vantagem ou o menor na Desvantagem. Cancele as fontes opostas em pares. Cada fonte extra do lado que sobrar representa +2 ou −2. Quando uma regra se aplicar ao Dano, use o dado de Dano pertinente.'),
-  sub('Página Dupla', 'Um Teste bem-sucedido com 20 natural ou que supere a Tensão por pelo menos 10 gera um sucesso crítico. Num ataque, role os dados de Dano duas vezes e some os resultados.'),
+  sub('Vantagem e Desvantagem', 'Role 2d20 e fique com o maior na Vantagem ou o menor na Desvantagem. Cada Vantagem cancela uma Desvantagem. Se empatar, role só 1d20. Depois da primeira Vantagem que sobrar, some +2 por Vantagem extra. Para cada Desvantagem extra, aplique −2. Por exemplo, com duas Vantagens e uma Desvantagem, sobra uma Vantagem. Role 2d20 e use o maior. Quando uma regra se aplicar ao Dano, use o dado de Dano pertinente.'),
+  sub('Página Dupla', 'Um Teste bem-sucedido com 20 natural (20 no dado, antes dos bônus) ou que supere a Tensão por pelo menos 10 gera um sucesso crítico. Num ataque, role os dados de Dano duas vezes e some os resultados.'),
   sub('Pontos de Roteiro', 'Gaste-os para mudar a situação na ficção. Por exemplo, Queridinho do Roteiro pode transformar uma falha em sucesso, e Introduzir um Fato acrescenta um detalhe plausível à Cena. <a href="#testes">Consulte as Reviravoltas</a>.'),
   sub('Combate', 'Organize a Iniciativa. Cada personagem tem um Turno na Rodada e normalmente começa seu Turno com 3 Ações. Você pode combinar movimento, ataques, Poderes e apoio. Um ataque soma Precisão e Bônus de Ataque ao resultado do dado e compara com a Defesa.'),
   list(['<b>Padrão, 1 Ação.</b> Faça o Teste de Ataque normal.',
     '<b>Concentrado, 2 Ações.</b> Faça o Teste com Vantagem.',
-    '<b>Total, 3 Ações.</b> Use 20 como resultado do d20 e some os modificadores. Se empatar com a Defesa, acerta. Pela leitura específica da p. 219, a Página Dupla exige superar a Defesa.',
+    '<b>Total, 3 Ações.</b> Use 20 como resultado do d20 e some os modificadores. Se empatar com a Defesa, acerta. Para conseguir uma Página Dupla com o Ataque Total, seu resultado precisa passar da Defesa (p. 219).',
     '<b>Ataques múltiplos.</b> O segundo ataque do Turno recebe −5. O terceiro recebe −10. Habilidades específicas podem alterar esses valores.']),
-  sub('Dano e Condições', 'Confira o dado de Dano, os modificadores e a Redução de Dano. Subtraia o dano efetivo da Determinação. Consulte as regras de Condições ao zerar a Determinação ou ao optar por aceitar uma Condição no lugar do dano. Cansado, Ferido e K.O. formam a trilha básica. Registre Status separadamente.'),
+  sub('Dano e Condições', 'Se você recebe 7 de Dano e tem 2 de Redução de Dano (RD), perde 5 de Determinação (DET). Para ignorar todo o Dano de um ataque, você pode marcar a próxima Condição (p. 216). Cansado, Ferido e K.O. formam a trilha básica. Registre Status separadamente.'),
   sub('Recuperar-se', 'Você pode usar de 1 a 3 Ações uma vez por Cena. Role um Dado de Dano do Tier por Ação gasta e recupere o total até seu máximo de Determinação. Cada Ação de Recuperar-se conta para ataques múltiplos. Se usar 2 Ações para recuperar 2d6, seu próximo ataque já parte de −10.'),
   sub('Resgate e Interlúdio', 'Num resgate, diga quem precisa de ajuda e descreva a ação que pode salvá-lo. O Editor define o Atributo e a Tensão. No Interlúdio, trate feridas, procure aliados ou dê atenção à vida civil. A duração e a atividade mudam o que se recupera.'),
 ].join(''));
@@ -57,7 +57,7 @@ function crisisView(rolls, edition, undo) {
     '<div data-manual-record="Dado de Crise"><p>No fim de uma Cena em que houve gasto de Pontos de Roteiro, role 1d6. Se sair um valor igual ou menor que o total de Pontos de Roteiro gastos na Edição, role o Dado de Crise.</p>' +
     '<p>Depois que a crise é ativada, novos Pontos de Roteiro só podem ser usados na próxima Edição. Zere a contagem no início dela.</p></div>',
     '<div class="context-rules">' + sourceLink('book', '43–44 e 287') + '</div>',
-    '<h3>Checagem de fim de Cena</h3><p>Edição ' + edition.edition + ' · ' + edition.total + ' pontos elegíveis gastos.</p>' +
+    '<h3>Checagem de fim de Cena</h3><p>Edição ' + edition.edition + ' · ' + edition.total + ' pontos gastos que contam para a Crise.</p>' +
     (edition.locked ? '<p><strong>Crise ativa.</strong> O uso de Pontos de Roteiro fica suspenso até a próxima Edição.</p>' : '') +
     (edition.locked?'':edition.pending ? '<p>Já incluímos '+edition.pending+(edition.pending===1?' ponto':' pontos')+' das fichas. Informe só os gastos que faltam. Se já estiver tudo contado, toque em Checar Crise.</p>' :
       '<p>Informe quantos Pontos de Roteiro contam para a Crise nesta Cena. Se ninguém gastou pontos que contam, pule a checagem.</p>') +

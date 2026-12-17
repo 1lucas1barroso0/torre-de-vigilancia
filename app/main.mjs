@@ -624,12 +624,16 @@ function refreshRecovery() {
 function openInterlude() {
   const sheet = currentSheet();
   if (!sheet) return;
-  openDialog('Recuperação do interlúdio', '<p class="fine muted">Registre como o interlúdio terminou. ' +
+  const hour=sheet.scene.sceneUses.includes('hour');
+  const exhausted=sheet.scene.statuses.includes('Exausto');
+  const recovery=hour?'Quando A Hora Dourada termina, você fica com 1 de Determinação. Cansado e Ferido ficam marcados.':
+    exhausted?'Enquanto estiver Exausto, você não recupera Determinação.':'Ao concluir o interlúdio, você recupera toda a Determinação que falta.';
+  openDialog('Recuperação do interlúdio', '<p class="kit-note">'+recovery+'</p><p>Como terminou o interlúdio? ' +
     manualLink(rulePath('Recuperação de Cena'), 'Recuperação de Cena') + '</p>' +
     (sheet.origin==='tamaraneano'&&sheet.scene.environment.rounds===3?'<label class="checkbox"><input type="checkbox" id="interlude-uv">Descansei sob sol direto ou luz UV artificial</label>':'')+'<div class="dialog-options">' +
-    '<div>' + button('Concluído', 'apply-interlude', 'check', 'btn primary', 'data-id="completo"') + '<p>Recupera a Determinação e desmarca uma Condição.</p></div>' +
-    '<div>' + button('Interrompido', 'apply-interlude', 'alert', 'btn', 'data-id="interrompido"') + '<p>Recupera metade da Determinação que falta, arredondada para baixo, e mantém a trilha marcada.</p></div>' +
-    '<div>' + button('Tratar suas feridas', 'apply-interlude', 'shield', 'btn', 'data-id="cura"') + '<p>Interlúdio completo dedicado à cura. Limpa toda a trilha.</p></div></div>');
+    '<div>' + button('Concluído', 'apply-interlude', 'check', 'btn primary', 'data-id="completo"') + '<p>Desmarca a última Condição da trilha.'+(hour?' Ferido permanece marcado.':'')+'</p></div>' +
+    '<div>' + button('Interrompido', 'apply-interlude', 'alert', 'btn', 'data-id="interrompido"') + '<p>Mantém as Condições marcadas.'+(hour||exhausted?'':' Você recupera metade da Determinação que falta. Se faltam 5 pontos, por exemplo, você recupera 2.')+'</p></div>' +
+    '<div>' + button('Tratar suas feridas', 'apply-interlude', 'shield', 'btn', 'data-id="cura"') + '<p>Você dedicou todo o interlúdio à cura. '+(hour?'Remove K.O., mas você continua Ferido.':'Desmarca todas as Condições.')+'</p></div></div>');
 }
 
 function showSheetStep(id, resource, target) {
@@ -674,7 +678,7 @@ function openCombatDialog({ id }) {
   let fields;
   if (id === 'pocket') fields = gadgetDialog(sheet);
   else if (id === 'correct') fields = playCorrectionFields(sheet, combatValues(sheet));
-  else if (id === 'scene') fields = '<p>Você vai renovar as Ações, a Reação e os usos por Cena. Normalmente, a última Condição marcada também sai. A Determinação não volta ao máximo automaticamente.</p>'+manualLink(rulePath('Recuperação de Cena'),'Recuperação de Cena');
+  else if (id === 'scene') fields = '<p>Você vai renovar as Ações, a Reação e os usos por Cena. '+(sheet.scene.sceneUses.includes('hour')?'Quando A Hora Dourada termina, você fica com 1 de Determinação. Cansado e Ferido ficam marcados.':'Se houver Condições marcadas, a Torre desmarca a última. Encerrar a cena não recupera Determinação.')+'</p>'+manualLink(rulePath('Recuperação de Cena'),'Recuperação de Cena');
   else if (id === 'reset') fields = '<p>Volta ao estado inicial da mesa e limpa o histórico, as Condições, os efeitos, os Pontos de Roteiro e os Apetrechos de bolso. Mantém o Apetrecho escolhido em Tecnologia. Os dados de criação e as anotações da ficha são preservados.</p>';
   else if (id === 'edition') fields = '<p>Zera os Pontos de Roteiro desta ficha e repõe os Apetrechos e as habilidades por Edição.</p>'+technologyChoice(sheet);
   else if (id === 'plot') fields = '<label class="field">Reviravolta<select name="id">' +
@@ -687,7 +691,7 @@ function openCombatDialog({ id }) {
   if (id === 'pocket') references.push(manualLink(catalogPath('traits', 'apetrechos-de-bolso'), 'Apetrechos de Bolso'));
   openDialog(combatTitles[id], '<form id="combat-form" data-kind="' + id + '">' + fields +
     (references.length ? '<div class="context-rules">' + references.join('') + '</div>' : '') +
-    '<div class="button-row"><button type="submit" class="btn primary">Confirmar</button>'+button('Cancelar','close-dialog',null,'btn')+'</div></form>');
+    '<div class="button-row"><button type="submit" class="btn primary">'+esc(id==='damage'?'Aplicar dano':id==='correct'?'Salvar correções':combatTitles[id])+'</button>'+button('Cancelar','close-dialog',null,'btn')+'</div></form>');
   if(id==='attack') updateAttackPreview(dialog.querySelector('#combat-form'),sheet);
 }
 
