@@ -100,10 +100,10 @@ export const powerEffects = {
   },
   107: {
     'Armas Naturais': 'Ataques desarmados ganham bônus no Ataque igual ao Grau. Se sair 1 no Dado de Dano de suas armas naturais, pode rolar novamente e ficar com o segundo valor.',
-    'Tudo Pode Ser Cortado': 'Ao acertar com as presas ou garras, oponha Potência à Resistência do alvo. Se vencer, aplique Envolto por Sangramento por uma Rodada.',
+    'Tudo Pode Ser Cortado': 'Depois de acertar com presas ou garras, faça um teste de Potência contra a Resistência do alvo. Se vencer, o alvo fica Envolto por Sangramento por uma Rodada e sofre 2 de Dano nessa Rodada.',
   },
   108: {
-    'Fúria Feral': 'O redutor por ataque múltiplo passa a −4 por ataque anterior até o fim da Cena.',
+    'Fúria Feral': 'Até o fim da Cena, aplique −4 por ataque anterior no mesmo Turno. O segundo ataque recebe −4 e o terceiro, −8.',
     'Rasgar Armadura': 'As armas naturais ignoram RD igual ao Grau do Poder.',
     'Armas Adaptáveis': 'Escolha um efeito pela Cena. Garras Inquebráveis cortam qualquer material. Presas Dilaceradoras destroem uma barreira física não mágica com uma Ação.',
     'Garras Elementais': 'Escolha Fogo, Gelo ou Eletricidade. Seus ataques causam Dano do elemento. Página Dupla aplica Queimado, Congelado ou Atordoado, respectivamente.',

@@ -84,7 +84,7 @@ export const origins = [
     limit: 'Pirofobia • Fogo ao alcance Próximo deixa você Assustado. Se sofrer Dano de fogo, marque Vulnerável.' },
   { id: 'meta-animal', name: 'Meta-Animal', page: 57, kit: [...commonBody, ...sense, 'empatia-animal', 'presas-garras', 'mimetismo-animal', 'Treinamento Marcial', 'hiperosmia'],
     gift: { label: 'Adaptação Superior', powers: ['presas-garras', ...sense] }, detail: 'Adaptação Superior dá o Grau 1 escolhido e +1 no Dano com presas, garras ou chifres, mesmo se escolher um sentido. Sobrevivência Selvagem dá Vantagem em Mente ou Agilidade para se orientar na cidade ou na natureza, rastrear presas e perceber emboscadas.',
-    limit: 'Contra pulsos sônicos como Ataque Supersônico, granadas de luz e som ou ataques químicos e gases agressivos, fique Vulnerável nesse ataque (qualquer Dano marca uma Condição) e tenha Desvantagem na próxima rolagem.' },
+    limit: 'Você fica Vulnerável a pulsos sônicos (como Ataque Supersônico), granadas de luz e som, ataques químicos e gases agressivos. Se sofrer qualquer Dano, marque uma Condição. Mesmo que não sofra Dano, sua próxima rolagem tem Desvantagem.' },
   { id: 'metahumano', name: 'Metahumano', page: 57, kit: ['Superpoder'],
     detail: 'O kit inclui todos os Superpoderes, exceto Força de Aceleração. Escolha uma Limitação, ligada ou não aos Poderes. Na criação, apenas um Poder pode atingir o teto do Tier.' },
   { id: 'mitico', name: 'Mítico', page: 57, kit: [...commonBody, ...sense, 'autossustento', 'disparo-energetico', 'empatia-sombria', 'invulnerabilidade', 'Magia', 'manipulacao-de-sombras', 'o-verde', 'regeneracao', 'teletransporte'],

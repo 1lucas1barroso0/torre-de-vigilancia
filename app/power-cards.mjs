@@ -6,7 +6,7 @@ export const cards = {
     "Golpe Preciso (1 Ação)": "Some um Dado de Dano ao teste do próximo ataque desarmado.",
     "Jab-Direto (Passiva)": "Desarmado, aplique −4 por ataque anterior.",
     "Lutador Acrobata (Passiva)": "Some o Grau à Defesa. Já incluído.",
-    "Pugilista (Passiva)": "Some o Grau à Potência e novamente ao Dano desarmado. Já incluído.",
+    "Pugilista (Passiva)": "Some o Grau à Potência. Nos ataques desarmados, some também o Grau ao Dano. A Torre já aplicou os dois bônus.",
     "Chutes Acrobáticos (1 Ação)": "Mova uma Zona e ataque até Grau + 1 alvos nela com um teste. Acrobacia dá Vantagem. Dano do Tier + valor do Tier.",
     "Faixa Preta (Passiva)": "Vantagem social ao invocar autoridade da sua tradição marcial."
   },
@@ -559,7 +559,7 @@ export const cards = {
     "Detecção de Mentiras": "Vantagem para perceber mentira ou coerção por sinais corporais."
   },
   "137": {
-    "Faro Rastreador": "Rastreie por dias a longas distâncias com o cheiro do alvo. Vantagem em Investigação ou Sobrevivência para seguir ou localizar esse alvo.",
+    "Faro Rastreador": "Você pode seguir o cheiro de um alvo por dias, mesmo a grandes distâncias. Para seguir o rastro ou localizar o alvo, faça o teste de Investigação ou Sobrevivência com Vantagem.",
     "Análise Química": "Reconheça substâncias e componentes pelo cheiro.",
     "Percepção Empática": "Detecte emoções e ganhe Vantagem para acalmar, intimidar ou identificar intenções.",
     "Memória Olfativa": "Memorize aromas e recorde de imediato onde e quando os conheceu.",
@@ -686,7 +686,7 @@ export const cards = {
     "Sopro da Vida": "Cure civis Próximos em Resgate.",
     "Recuperação Completa": "Uma vez por Cena, limpe até dois Status negativos e recupere metade da DET máxima do aliado. Cure feridas incapacitantes.",
     "Milagre": "Uma vez por Edição, resgate alguém da morte mesmo em K.O. ou remova maldição considerada incurável.",
-    "Rastreador Supremo": "Vantagem em Mente (Investigação) e Sobrevivência para rastrear. Não se perca onde já reconheceu o cheiro do Local.",
+    "Rastreador Supremo": "Ao rastrear, você tem Vantagem nos testes de Mente (Investigação) e de Sobrevivência. Você não se perde em um lugar cujo cheiro já reconheceu.",
     "Análise Bioquímica": "Identifique a composição de algo Próximo pelo cheiro, inclusive toxinas. Perceba mentiras pelo suor e ganhe Vantagem na próxima interação social com o alvo.",
     "Visão Olfativa": "Ignore Cego e a Desvantagem por não enxergar alvos camuflados ou invisíveis.",
     "Radar de Adrenalina": "Some um Dado de Dano ao próximo ataque contra o alvo analisado.",

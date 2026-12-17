@@ -23,7 +23,7 @@ test('Duke mantém custos, efeitos e escolhas em jogo e no PDF',()=>{
  assert.equal(stats.attrs.Potência,4);
  assert.deepEqual(attackOptions(s,combatValues(s)).map(a=>[a.attack,a.bonus]),[[8,5],[8,6],[6,0]]);
  const pdf=printableSheet(s);
- for(const word of ['Insônia','Rasgar Armadura','Fúria Feral','Tudo Pode Ser Cortado','Faro Rastreador','Mente pelo olfato +8','Golpe Preciso','Sobrevivência Selvagem','Herói do Povo','documentos falsos','Ignora 3 de RD','Esquiva 21']) assert.ok(pdf.includes(word),word);
+ for(const word of ['Insônia','Rasgar Armadura','Fúria Feral','Tudo Pode Ser Cortado','Faro Rastreador','Quando o teste de Mente depender do olfato, role 1d20 + 8','Mente (+6) e o bônus do Poder (+2)','Golpe Preciso','Sobrevivência Selvagem','Herói do Povo','documentos falsos','Ignora 3 de RD','Esquiva 21']) assert.ok(pdf.includes(word),word);
  assert.doesNotMatch(pdf,/Garras Elementais|Análise Química|Inquisidor|Confira o efeito/);
  assert.match(sheetView(s,'play'),/Faro Rastreador/);
  assert.match(sheetView({...s,caseImpact:''},'review'),/Caso Arquivado — combine/);

@@ -1,3 +1,4 @@
+import { detCost, sumText } from './combat.mjs';
 import { powerById } from './entropy-data.mjs';
 import { knowledgeRules, traitRules, equipmentRules, powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
@@ -31,7 +32,7 @@ export const guides = {
     'Uma vez por Cena, pague 3 DET por um item que resolva um problema narrativo.',
     'Uma vez por Edição, prepare-se e ganhe 1 Ponto de Roteiro.'],
   detetive: [
-    'Uma vez por Edição, quando o caso voltar a assombrar você, tenha Desvantagem em todas as rolagens sociais até a Cena acabar.',
+    'Uma vez por Edição, quando o caso voltar à tona, você tem Desvantagem em todas as rolagens sociais até o fim da Cena.',
     'Na cena do crime, pague 3 DET por uma resposta honesta do Editor. Escolha uma pergunta.\n• O que ocorreu há pouco?\n• Que detalhe passou despercebido?\n• Quantas pessoas participaram?\n• Para onde segue o rastro?',
     'Pague 2 DET para um capanga revelar tudo o que sabe.',
     'Uma vez por Edição, detecte mentiras até o fim da Cena.',
@@ -144,16 +145,19 @@ export function learned(sheet, item, stats) {
   if (item.key!=='disparo-energetico' && energyGrant(item)) {
     refs.push(...referenceForPower('disparo-energetico').filter(([rank])=>rank<=energyRank(item)));
   }
-  if (['visao-especial','audicao-especial'].includes(item.key)) lines.push(['Teste do sentido','Mente +'+(stats.attrs.Mente+2*item.grade)+' ao usar o sentido escolhido.']);
-
-  if (item.key === 'olfato-especial') lines.push(['Ativar o olfato · 1 DET', 'Mente pelo olfato +'+(stats.attrs.Mente+2*item.grade)+' (já inclui +2 por Grau).']);
+  const sense = {'olfato-especial':'do olfato','visao-especial':'da visão','audicao-especial':'da audição'}[item.key];
+  if (sense) {
+    const bonus=2*item.grade;
+    const active=item.key==='olfato-especial' && sheet.scene.sceneUses.includes('scent');
+    const cost=active?'Já ativado para o próximo teste':detCost(sheet,1,0,true)+' DET por teste';
+    lines.push([cost,'Quando o teste de Mente depender '+sense+', role '+sumText('1d20',stats.attrs.Mente+bonus)+'. Esse modificador já inclui sua Mente ('+(stats.attrs.Mente<0?'−':'+')+Math.abs(stats.attrs.Mente)+') e o bônus do Poder (+'+bonus+').']);
+  }
   for (const [rank,page,name,note] of refs) {
     const title = name.replace(/\s*\(.*\)$/,'');
 
     const facts = powerFacts[page]?.[name] ?? [];
     const effect = powerEffects[page][name];
-    const hint = name === 'Tudo Pode Ser Cortado' ? 'Envolto causa 2 de Dano por Rodada.' :
-      title === 'Golpe Preciso' ? 'Bônus no teste +' + stats.die + '.' : '';
+    const hint = title === 'Golpe Preciso' ? 'Na sua ficha, esse dado é '+stats.die+'.' : '';
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
       [...facts,effect,hint,note].filter(Boolean).join(' · '),{name,title,effect,page,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
   }

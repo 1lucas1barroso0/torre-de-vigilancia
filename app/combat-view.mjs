@@ -2,7 +2,7 @@ import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import {manualLink,rulePath} from './jlu-reference.mjs';
-import { edgeAdjustment,attackQuote,attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
+import { sumText,edgeAdjustment,attackQuote,attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
 import { carriedGadgets, combatAbilities, hasTrait } from './combat-abilities.mjs';
 import { equipmentRules } from './manual-catalog.mjs';
 import { actionsForTurn } from './play.mjs';
@@ -169,11 +169,11 @@ export function combatDialog(kind, sheet, base) {
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +
     (contexts.length?select('Situação', 'context',option('','Teste comum')+contexts.map(([id,label])=>option(id,label)).join('')):'')+
     (ia||senses.length?'<fieldset class="mind-options" disabled hidden><legend>Teste de Mente</legend>'+
-      (senses.length?select('Sentido usado','sense',option('','Sem sentido especial')+senses.map(p=>option(p.key,powerById[p.key].name+' +'+2*p.grade+
-        (p.key==='olfato-especial'&&sheet.scene.sceneUses.includes('scent')?' · já ativado':' · '+detCost(sheet,1,0,true)+' DET'))).join('')):'')+
+      (senses.length?select('Sentido usado','sense',option('','Sem sentido especial')+senses.map(p=>option(p.key,powerById[p.key].name+' · '+sumText('1d20',stats.attrs.Mente+2*p.grade)+
+        (p.key==='olfato-especial'&&sheet.scene.sceneUses.includes('scent')?' · já ativado':' · '+detCost(sheet,1,0,true)+' DET'))).join(''))+'<p class="rule-hint">A rolagem já inclui Mente e o bônus do sentido. A Torre desconta o custo ao rolar, a menos que você já tenha pago.</p>':'')+
       (ia?select('IA Tática','tactical',Array.from({length:1+Math.min(stats.currentDeterm,tierNumber(sheet.tier)*2)},(_,n)=>option(n,'+'+n+' · '+n+' DET')).join('')):'')+'</fieldset>':'')+
     check('opposed', 'Teste Oposto · compare os totais') +
-    '<p class="fine muted">Escolha a Tensão com o Editor. Ferido e os Status ligados ao Atributo entram no cálculo.</p>';
+    '<p class="fine muted">A Torre já considera a condição Ferido e os Status que afetam o Atributo. Em uma disputa, marque Teste Oposto. Se houver empate, role de novo.</p>';
 }
 
 export function playCorrectionFields(sheet, stats) {

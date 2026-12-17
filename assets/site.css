@@ -943,6 +943,7 @@ p + p{margin-top:.48rem}
 .print-sheet{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .printed-head>div,.print-sheet .print-fact>*,.attack-cards>*{min-width:0}
 .printed-head img{flex:none;object-fit:contain}
+.print-sheet .print-block[data-topic="Limitações"]>h3{color:#ba1829}
 .print-sheet .print-block h3{display:flex;align-items:center;gap:.55em;line-height:1.12}
 .entry-title{display:flex;align-items:baseline;justify-content:space-between;gap:.15em 1em;flex-wrap:wrap;break-after:avoid}
 .entry-title small{color:#475f79;font-size:.86em;font-weight:600}
@@ -985,7 +986,6 @@ p + p{margin-top:.48rem}
   .printed-head:has(img:not(.sheet-brand)) .sheet-brand{width:27mm}
   .print-sheet .print-block h3{font-style:italic;text-transform:uppercase;letter-spacing:.025em}
   [data-topic="Poderes"] h3,[data-topic="Condições e cena"] h3{color:#174480}
-  .print-sheet [data-topic="Limitações"] h3{color:#883523}
   .sheet-reference [data-topic="Consulta rápida"] .printed-detail{padding:2mm 0;border-bottom:.25mm solid #cbd9ea}
   .sheet-reference .printed-detail:last-child{border:none}
   .print-sheet .entry-title b{font-size:10pt}

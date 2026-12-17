@@ -220,7 +220,7 @@ export function rollAttribute(sheet, stats, { attribute, target, edge, modifier,
   sheet.scene.sensoryPenalty=false;
   if (opposed) roll.outcome = roll.total === target ? 'Empate · repita o Teste' : roll.total > target ? 'Vitória' : 'Derrota';
   sheet.scene.lastTest = !opposed && roll.outcome === 'Fracasso' ? target - roll.total : 0;
-  recordPlay(sheet, [attribute,...sources,sensory && 'Sentido +'+2*sensory.grade,tactical && 'IA +'+tactical,det && '−'+det+' DET'].filter(Boolean).join(' · ') + ' · ' + checkText(roll) + (opposed ? ' · total oposto ' + target : ' · Tensão ' + target));
+  recordPlay(sheet, [attribute,...sources,sensory && powerById[sensory.key].name+' +'+2*sensory.grade,tactical && 'IA +'+tactical,det && '−'+det+' DET'].filter(Boolean).join(' · ') + ' · ' + checkText(roll) + (opposed ? ' · total oposto ' + target : ' · Tensão ' + target));
   return roll;
 }
 
