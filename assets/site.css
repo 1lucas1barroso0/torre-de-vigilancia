@@ -853,3 +853,44 @@ p + p{margin-top:.48rem}
   .editor-content .section-header:has([data-action="open-catalog"]) h2{font-size:1.48rem;overflow-wrap:anywhere}
   .editor-content .section-header:has([data-action="open-catalog"])>div:nth-child(2){flex:1 1 max-content;min-width:0}
 }
+
+/* Acompanhamento da mesa */
+.combat-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:0}
+.combat-numbers>div{display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#101c31;border:1px solid #344c6f;border-radius:9px;padding:.75rem .3rem;gap:.4rem;text-align:center}
+.combat-numbers dt{font-size:.87rem;font-weight:600;color:var(--muted);line-height:1.35}
+.combat-numbers dd{margin:0;font:700 1.8rem/1 var(--display);color:var(--mint)}
+.track-value{font:800 1.65rem/1 var(--display);color:var(--mint);border:0;background:transparent;border-bottom:1px dashed #70d9c998;min-width:42px;min-height:42px;padding:.15rem;cursor:pointer}
+.track-number .icon-btn{min-width:42px;min-height:42px}
+[data-stage=play] .section-body>.button-row:has(:is([data-action=turn],[data-id=test])),[data-stage=play] .ability-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+[data-stage=play] .button-row:has([data-id=test]) [data-action=combat-round],[data-stage=play] [data-id=plot],.ability-buttons>:last-child:nth-child(odd){grid-column:1/-1}
+[data-stage=play] .ability-buttons{margin-top:.8rem}
+[data-stage=play] .ability-buttons .btn{line-height:1.45;padding:.72rem;overflow-wrap:anywhere}
+[data-stage=play] .combat-log .btn{display:flex;margin-top:.35rem}
+[data-stage=play] [data-action=clear-combat-log]{width:100%;margin-top:.75rem}
+.restart-list{display:grid;gap:1rem}
+.restart-list>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:.8rem}
+.restart-list>div+div{padding-top:1rem;border-top:1px solid var(--line)}
+.restart-list .btn{height:auto;white-space:normal;line-height:1.35}
+.restart-list p{line-height:1.5}
+#counter-form{display:grid;gap:1rem}
+#counter-form .button-row>*{flex:1}
+@media(max-width:650px){
+  .combat-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-stage=play] .ability-buttons,.restart-list>div{grid-template-columns:minmax(0,1fr)}
+  .restart-list>div{gap:.45rem}
+  [data-stage=play] .track-number{gap:.2rem}
+  .table-nav{gap:0;padding:.2rem}
+  .table-link{font-size:.74rem;padding-inline:.14rem}
+}
+@media(max-width:355px){
+  [data-stage=play] .tracker{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}
+  [data-stage=play] .track-number{grid-column:1;grid-row:2}
+  .table-nav{display:grid;grid-template-columns:repeat(6,1fr)}
+  .table-link{grid-column:span 2}
+  .table-link:nth-child(n+4){grid-column:span 3}
+  [data-stage=play] .sheet-section{scroll-margin-top:6.3rem}
+}
+.combat-numbers{grid-auto-rows:1fr}
+.combat-numbers dt{display:grid;align-items:center;flex:1}
+[data-stage=play] .ability-buttons{grid-auto-rows:1fr}
+[data-stage=play] .hero-help>.visual-sheet{padding:0}

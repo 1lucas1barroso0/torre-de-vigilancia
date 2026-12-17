@@ -412,7 +412,7 @@ function tracker(label, key, value, description, min = 0, max = 100000) {
   const plus = 'data-key="' + key + '" data-delta="1" aria-label="Aumentar ' + label + '"' + (Number(value) >= max ? ' disabled' : '');
   return '<div class="tracker"><span>' + esc(label) + '</span><div class="track-number">' +
     button('Diminuir ' + label, 'track', 'minus', 'icon-btn icon-only', minus) +
-    '<output aria-live="polite">' + esc(value) + '</output>' +
+    '<button type="button" class="track-value" data-action="edit-counter" data-key="'+esc(key)+'" data-min="'+min+'" data-max="'+max+'" data-value="'+Number(value)+'" aria-label="Editar '+esc(label)+', '+esc(value)+'">'+esc(value)+'</button>' +
     button('Aumentar ' + label, 'track', 'plus', 'icon-btn icon-only', plus) +
     '</div><small>' + esc(description) + '</small></div>';
 }
@@ -435,16 +435,16 @@ function playView(sheet, base, crisisLocked, undo) {
       decisions(item,sheet).map(f=>decisionInput([f.label,f.options],path+'.answers.'+f.id,f.value)).join('')+powerChoices(item,sheet,path);
     return fields?section(powerById[item.key].name,'Escolhas válidas até o fim da Cena.',fields,'zap'):'';
   }).join('');
-  const reference='<details class="hero-help" data-disclosure="hero-reference"><summary>Consultar minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base)+'</div></details>';
+  const reference='<details class="hero-help" data-disclosure="hero-reference"><summary>Minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base)+'</div></details>';
   const shortcuts = '<nav class="table-nav" aria-label="Atalhos da mesa">' +
-    [['turn','Turno'],['roll','Combate'],['health','Condições'],['manage','Gestão'],['notes','Notas']]
+    [['turn','Turno'],['roll','Combate'],['health','Condições'],['manage','Reiniciar'],['notes','Notas']]
       .map(([id,label])=>button(label,'table-jump',null,'table-link','data-id="'+id+'"')).join('') + '</nav>';
-  return shortcuts + section('Painel de mesa', '',
+  return shortcuts + section('Painel de mesa', 'Toque no número para digitar um valor ou use − e + para mudar de um em um.',
     select('Tipo de Cena', 'scene.mode', [{ id: 'combate', name: 'Combate ou Teste comum' }, { id: 'resgate', name: 'Resgate' }], sheet.scene.mode) +
     '<div class="track-grid">' +
     tracker('Determinação atual', 'current', stats.currentDeterm, 'Máximo da ficha · ' + stats.maxDeterm) +
-    tracker('Pontos de Roteiro', 'points', sheet.scene.points, 'Registro da Edição', 0, 999) +
-    tracker('Ações', 'actions', sheet.scene.actions, 'Ações base no turno', 0, actionsForTurn(sheet)) + '</div>' +
+    tracker('Pontos de Roteiro', 'points', sheet.scene.points, 'Use para mudar a história', 0, 999) +
+    tracker('Ações', 'actions', sheet.scene.actions, 'Restam neste turno', 0, actionsForTurn(sheet)) + '</div>' +
     '<div class="button-row">' + button('Novo turno', 'turn', 'history', 'btn') +
     button('Recuperar-se', 'recover', 'plus', 'btn', choices.length ? '' : 'disabled') +
     button('Gastar Ponto de Roteiro', 'combat-dialog', 'star', 'btn', 'data-id="plot"' +
@@ -452,12 +452,14 @@ function playView(sheet, base, crisisLocked, undo) {
     '</div>' +
     (undo ? '<div class="button-row">' +
       button('Desfazer alteração da ficha', 'undo', 'history', 'btn', 'data-scope="sheet:' + esc(sheet.id) + '"') + '</div>' : '') +
+    '<p class="fine muted">Quando chegar sua vez, Novo turno repõe as Ações e aplica efeitos como Sangrando. '+manualLink(rulePath('Iniciativa, Turno e Rodada'),'Turnos e rodadas')+'</p>' +
+    (!sheet.scene.points || crisisLocked ? '<p class="fine muted">'+(crisisLocked?'O Editor precisa liberar a Crise.':'Você precisa de 1 Ponto de Roteiro para gastar.')+' '+manualLink(rulePath('Pontos de Roteiro'),'Como ganhar e usar')+'</p>':'') +
     (recoveryHint ? '<p class="fine muted">' + recoveryHint + '</p>' : '') +
     (recoveryPenalty ? '<p class="fine muted">Recuperar-se acrescentou −' + recoveryPenalty +
       ' à penalidade dos ataques restantes neste Turno.</p>' :
       sheet.scene.recoveryTurn ? '<p class="fine muted">Conte uma penalidade de −5 por Ação gasta em Recuperar-se neste Turno.</p>' : ''), 'target') +
-    combatPanel(sheet, stats) +
-    section('Condições e Status', 'Condições seguem a ordem da trilha. Os Status são marcados à medida que entram em jogo.',
+    combatPanel(sheet, stats, reference) +
+    section('Condições e Status', 'Marque a Condição que você recebeu. As anteriores entram junto. Desmarque para remover essa e as seguintes. Para efeitos como Sangrando, abra Marcar Status.',
       (sheet.extraConditions ? tracker('Caixas adicionais marcadas', 'extra', sheet.scene.extraMarked,
         sheet.scene.conditions.length ? 'Desmarque a trilha normal primeiro' : 'Cansado adicionais',
         sheet.scene.conditions.length ? sheet.extraConditions : 0, sheet.extraConditions) : '') +
@@ -475,20 +477,24 @@ function playView(sheet, base, crisisLocked, undo) {
         (sheet.scene.conditions.length || sheet.scene.extraMarked ? button('Limpar Condições', 'clear-conditions', 'x', 'btn compact') : '') + '</div>' : '') +
       (sheet.expansion ? tracker('Reputação do grupo', 'reputation', sign(sheet.scene.reputation), 'Vanguard Bay · de −3 a +3', -3, 3) : ''), 'shield') +
     originPanel(sheet,stats) + temporary + gadgetPanel(sheet, stats, tracker) +
-    section('Gestão da mesa', '', '<details class="learned" data-disclosure="scene-flow"><summary>Cena, interlúdio e Edição</summary><div class="button-row">' +
-    button('Encerrar cena', 'end-scene', 'check', 'btn') +
-    button('Recuperação do interlúdio', 'interlude', 'book', 'btn') +
-    button('Iniciar Edição nesta ficha', 'combat-dialog', 'history', 'btn', 'data-id="edition"') + '</div></details>' +
-    '<details data-disclosure="manage-' + esc(sheet.id) + '"><summary>Gerenciar estado de mesa</summary><div class="button-row">' +
-    button('Corrigir valores e usos', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
-    button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"') + '</div></details>' +
-    reference, 'settings') +
+    section('Reiniciar e ajustar', 'Escolha o que quer renovar. A ficha e as anotações ficam guardadas.',
+      '<div class="restart-list" data-scene-flow>' + [
+        [button('Novo turno','turn','history','btn'),'Chegou sua vez? Recupere as Ações e zere a penalidade de ataques. Efeitos do início do turno também acontecem.'],
+        [button('Nova Rodada','combat-round','history','btn'),'Todos já jogaram? Libere a Reação e as habilidades por Rodada. As Ações voltam no seu turno.'],
+        [button('Encerrar cena','combat-dialog','check','btn','data-id="scene"'),'Termine a cena atual para renovar habilidades e encerrar efeitos temporários.'],
+        [button('Interlúdio','interlude','book','btn'),'O grupo descansou? Escolha como foi a pausa para recuperar Determinação e tratar Condições.'],
+        [button('Nova Edição','combat-dialog','history','btn','data-id="edition"'),'Renove os usos por Edição e os Apetrechos. Os Pontos de Roteiro voltam a zero.'],
+        [button('Corrigir valores e usos','combat-dialog','settings','btn','data-id="correct"'),'Marcou algo errado? Ajuste só o que precisa, sem avançar o jogo.'],
+        [button('Reiniciar toda a mesa','combat-dialog','trash','btn danger','data-id="reset"'),'Limpe o jogo deste herói, inclusive o histórico. Você vai confirmar antes.']
+      ].map(([action,hint])=>'<div>'+action+'<p class="fine muted">'+hint+'</p></div>').join('')+'</div>' +
+      (undo ? button('Desfazer última alteração', 'undo', 'history', 'btn', 'data-scope="sheet:' + esc(sheet.id) + '"') : ''),'settings') +
     section('Ataques e anotações', '', statStrip(stats) +
       (stats.naturalWeaponBonus ? '<p class="fine">Armas Naturais · Ataque desarmado ' +
         sign(stats.attack + stats.naturalWeaponBonus) + ' antes de outros ajustes. Você pode rerrolar cada 1 nos dados de Dano das armas naturais e deve manter o novo resultado.</p>' : '') +
       (sheet.attacks.length ? '<ul class="attack-list">' + sheet.attacks.map((item) => '<li><b>' + esc(item.name || 'Ataque') +
         '</b><span>' + [sign(stats.attack + item.attack), item.damage, item.damageType, item.reach].filter(Boolean).map(esc).join(' · ') + '</span></li>').join('') + '</ul>' : '') +
-      textarea('Anotações', 'notes', sheet.notes, 'rows="6"'), 'book');
+      textarea('Anotações', 'notes', sheet.notes, 'rows="6" placeholder="Pistas, nomes e planos para lembrar depois"') +
+      button('Limpar anotações','clear-notes','trash','btn subtle'), 'book');
 }
 
 const stepTitle = (id) => tabs.find(([key]) => key === id)?.[1];

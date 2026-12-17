@@ -547,6 +547,23 @@ async function importPortrait(file) {
   } catch (error) { toast(error.message || 'Não foi possível abrir o retrato.'); }
 }
 
+function editCounter({key,min,max,value}) {
+  const sheet=currentSheet();
+  const tracker=main.querySelector('.track-value[data-key="'+CSS.escape(key)+'"]').closest('.tracker');
+  const label=tracker.querySelector('span').textContent;
+  const full=key==='current'?combatValues(sheet).maxDeterm:Number(max);
+  const presets=[[0,'Zerar']];
+  if (['actions','current','extra'].includes(key)||key.startsWith('use:')) presets.push([full,'Preencher · '+full]);
+  openDialog(label, '<form id="counter-form" data-key="'+esc(key)+'" data-original="'+value+'">'+
+    '<label class="field">Novo valor<input type="number" name="amount" step="1" required min="'+min+'" max="'+max+'" value="'+value+'" '+(Number(min)>=0?'inputmode="numeric"':'')+'></label>'+
+    '<div class="button-row">'+presets.filter(([n])=>n>=Number(min)).map(([n,title])=>button(title,'counter-preset',null,'btn','data-value="'+n+'"')).join('')+'</div>'+
+    (key==='current'?'<p>Chegar a zero marca uma Condição. Preencher a Determinação não remove Condições.</p>':'')+
+    '<div class="button-row">'+button('Cancelar','close-dialog',null,'btn')+'<button type="submit" class="btn primary">Salvar</button></div></form>');
+  const input=dialog.querySelector('[name=amount]');
+  input.focus();
+  input.select();
+}
+
 function stepTracker(data) {
   const key = data.key;
   const delta = Number(data.delta);
@@ -641,7 +658,7 @@ function applyPlay(change, correction = false) {
 const combatTitles = {
   attack: 'Rolar Ataque', damage: 'Receber Dano', test: 'Rolar Teste', pocket: 'Obter Apetrecho',
   plot: 'Gastar Ponto de Roteiro', edition: 'Iniciar Edição nesta ficha', action: 'Registrar Ação', initiative: 'Aumentar Iniciativa',
-  correct: 'Corrigir valores e usos', reset: 'Limpar estado de mesa',
+  scene: 'Encerrar cena', correct: 'Corrigir valores e usos', reset: 'Reiniciar esta mesa',
 };
 const reviravoltas = ['Queridinho do Roteiro', 'Armadura de Roteiro', 'Reescrever o Roteiro', 'Aumento de Poder', 'Introduzir um Fato'];
 const combatReferences = {
@@ -657,7 +674,8 @@ function openCombatDialog({ id }) {
   let fields;
   if (id === 'pocket') fields = gadgetDialog(sheet);
   else if (id === 'correct') fields = playCorrectionFields(sheet, combatValues(sheet));
-  else if (id === 'reset') fields = '<p>Volta ao estado inicial da mesa e limpa os registros de jogo, os efeitos e os Apetrechos obtidos. Os dados de criação e as anotações da ficha são preservados.</p>';
+  else if (id === 'scene') fields = '<p>Você vai renovar as Ações, a Reação e os usos por Cena. Normalmente, a última Condição marcada também sai. A Determinação não volta ao máximo automaticamente.</p>'+manualLink(rulePath('Recuperação de Cena'),'Recuperação de Cena');
+  else if (id === 'reset') fields = '<p>Volta ao estado inicial da mesa e limpa o histórico, as Condições, os efeitos, os Pontos de Roteiro e os Apetrechos de bolso. Mantém o Apetrecho escolhido em Tecnologia. Os dados de criação e as anotações da ficha são preservados.</p>';
   else if (id === 'edition') fields = '<p>Zera os Pontos de Roteiro desta ficha e repõe os Apetrechos e as habilidades por Edição.</p>'+technologyChoice(sheet);
   else if (id === 'plot') fields = '<label class="field">Reviravolta<select name="id">' +
     reviravoltas.map((name) => '<option>' + name + '</option>').join('') + '</select></label>' +
@@ -669,7 +687,7 @@ function openCombatDialog({ id }) {
   if (id === 'pocket') references.push(manualLink(catalogPath('traits', 'apetrechos-de-bolso'), 'Apetrechos de Bolso'));
   openDialog(combatTitles[id], '<form id="combat-form" data-kind="' + id + '">' + fields +
     (references.length ? '<div class="context-rules">' + references.join('') + '</div>' : '') +
-    '<div class="button-row"><button type="submit" class="btn primary">Confirmar</button></div></form>');
+    '<div class="button-row"><button type="submit" class="btn primary">Confirmar</button>'+button('Cancelar','close-dialog',null,'btn')+'</div></form>');
 }
 
 const combatOperations = {
@@ -718,7 +736,11 @@ const combatOperations = {
       if (data.has(use + '-' + id)) scene[use].push(id);
     }
   },
-  reset: (sheet) => { sheet.scene = normalizeSheet({ id: sheet.id }).scene; },
+  scene: finishScene,
+  reset: (sheet) => {
+    const {techGadget} = sheet.scene;
+    sheet.scene = normalizeSheet({ id: sheet.id, scene:{techGadget} }).scene;
+  },
   edition: (sheet,stats,data)=>{
     startSheetEdition(sheet);
     if(data.has('gadget')) sheet.scene.techGadget=data.get('gadget');
@@ -736,6 +758,16 @@ const combatOperations = {
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
+  if(form.id==='counter-form'){
+    event.preventDefault();
+    if(!form.reportValidity()) return;
+    const {key,original}=form.dataset;
+    const delta=form.elements.amount.valueAsNumber-Number(original);
+    dialog.close();
+    if(delta) stepTracker({key,delta});
+    main.querySelector('.track-value[data-key="'+CSS.escape(key)+'"]')?.focus({preventScroll:true});
+    return;
+  }
   if(form.dataset.originForm){
     event.preventDefault();
     const data=new FormData(form);
@@ -788,7 +820,11 @@ document.addEventListener('submit', (event) => {
   if (!operation || !form.reportValidity()) return;
   const data = new FormData(form);
   try {
-    if (applyPlay((sheet, stats) => operation(sheet, stats, data), ['correct', 'reset'].includes(form.dataset.kind))) dialog.close();
+    if (applyPlay((sheet, stats) => operation(sheet, stats, data), ['correct', 'reset'].includes(form.dataset.kind))) {
+      dialog.close();
+      const notice={scene:'Cena encerrada.',reset:'Mesa reiniciada.',edition:'Nova Edição iniciada.',correct:'Ajustes salvos.'}[form.dataset.kind];
+      if(notice) toast(notice+' Você pode desfazer no painel de mesa.');
+    }
     else toast('Confira as Ações, a Determinação e os usos disponíveis.');
   } catch {
     toast('A operação não pôde ser concluída. Confira o histórico antes de repetir.');
@@ -953,7 +989,7 @@ const actions = {
   'open-sheet': ({ id }) => openSheet(id),
   'new-sheet': () => addSheet(newSheet()),
   'table-jump': ({id}) => {
-    const selector = {turn:'[data-field="scene.mode"]',roll:'[data-id="attack"]',health:'[data-condition]',manage:'[data-disclosure="scene-flow"]',notes:'[data-field="notes"]'}[id];
+    const selector = {turn:'[data-field="scene.mode"]',roll:'[data-id="attack"]',health:'[data-condition]',manage:'[data-scene-flow]',notes:'[data-field="notes"]'}[id];
     const panel = main.querySelector('[data-stage="play"] .editor-content '+selector)?.closest('.sheet-section');
     if (!panel) return;
     const heading=panel.querySelector('h2');
@@ -1023,15 +1059,22 @@ const actions = {
     printArea.innerHTML = printableSheet(sheet);
     window.print();
   },
+  'edit-counter': editCounter,
+  'counter-preset': ({value})=>{dialog.querySelector('#counter-form input').value=value;},
+  'clear-notes': ()=>{
+    if(!currentSheet()?.notes) return;
+    openDialog('Limpar anotações?', '<p>Isso apaga apenas o texto das anotações deste herói.</p><div class="button-row">'+button('Cancelar','close-dialog',null,'btn')+button('Limpar','confirm-notes',null,'btn danger')+'</div>');
+  },
+  'confirm-notes': ()=>{dialog.close();updateSheet(sheet=>{sheet.notes='';},true,true);},
   track: stepTracker,
-  turn: () => applyPlay((sheet) => beginCombatTurn(sheet)),
+  turn: () => { if(applyPlay(sheet=>beginCombatTurn(sheet))) toast('Seu turno começou. Ações renovadas.'); },
   'combat-dialog': openCombatDialog,
   'origin-action': ({id})=>applyPlay((sheet,stats)=>{
     if(id==='damage') return cloneResolve(sheet,stats);
     if(id==='external') sheet.scene.environment.tests++;
     if(id==='restore') changeEnvironment(sheet,id);
   }),
-  'combat-round': () => applyPlay(beginCombatRound),
+  'combat-round': () => { if(applyPlay(beginCombatRound)) toast('Rodada iniciada. Use Novo turno quando chegar sua vez.'); },
   'combat-ability': ({ id }) => applyPlay((sheet, stats) => useCombatAbility(sheet, stats, id)),
   'combat-gadget': ({ id }) => applyPlay((sheet, stats) => useGadget(sheet, stats, id)),
   'drop-gadget': ({ id }) => applyPlay((sheet) => {
@@ -1068,7 +1111,7 @@ const actions = {
     updateSheet((sheet) => { sheet.scene = result.scene; }, true, true);
     toast('Recuperação aplicada.');
   },
-  'end-scene': () => { if (applyPlay(finishScene)) toast('Cena encerrada.'); },
+
   interlude: openInterlude,
   'apply-interlude': ({ id }) => {
     if (!['completo', 'interrompido', 'cura'].includes(id)) return;

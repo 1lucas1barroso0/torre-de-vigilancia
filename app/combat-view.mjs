@@ -1,7 +1,8 @@
 import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.mjs';
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
-import { detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
+import {manualLink,rulePath} from './jlu-reference.mjs';
+import { canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
 import { carriedGadgets, combatAbilities, hasTrait } from './combat-abilities.mjs';
 import { equipmentRules } from './manual-catalog.mjs';
 import { actionsForTurn } from './play.mjs';
@@ -158,7 +159,7 @@ export function playCorrectionFields(sheet, stats) {
       used.map(({ id, name, use }) => check(use + '-' + id, esc(name), scene[use].includes(id))).join('') + '</fieldset>' : '');
 }
 
-export function combatPanel(sheet, base) {
+export function combatPanel(sheet, base, reference = '') {
   const stats = combatValues(sheet, base);
   const available = actionsForTurn(sheet) > 0;
   const actions = available && sheet.scene.actions > 0 && !stats.swarm && !stats.energyForm;
@@ -170,15 +171,23 @@ export function combatPanel(sheet, base) {
     button('Receber Dano', 'combat-dialog', 'shield', 'btn', 'data-id="damage"') +
     button('Registrar Ação', 'combat-dialog', 'plus', 'btn', 'data-id="action"' + (available ? '' : ' disabled')) +
     button('Nova Rodada', 'combat-round', 'history', 'btn') + '</div>';
-  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><div class="button-row">' + choices.map(({ id, name, det, actions, disabled, use }) =>
+  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><p class="fine muted">Toque para usar. A Torre desconta o custo indicado. Para conferir o efeito antes, abra Minha ficha e efeitos logo acima.</p><div class="button-row ability-buttons">' + choices.map(({ id, name, det, actions, disabled, use }) =>
     button(name + (use && sheet.scene[use].includes(id) ? ' · usado' : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
       (disabled || !available ? ' disabled' : ''))).join('') +
     (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div></details>';
   const initiative = stats.initiative + sheet.scene.initiativeBoost;
-  const facts = (stats.energyForm||stats.swarm?'<p class="rule-hint">Ataques indisponíveis nesta forma.</p>':'')+'<p>Iniciativa ' + initiative + ' · Defesa ' + stats.defense + ' · Bloqueio ' + (stats.defense + stats.attrs.Resistência) +
-    ' · Esquiva ' + (stats.defense + stats.attrs.Agilidade) + ' · RD ' + stats.rd + '</p><p class="fine muted">' +
-    (sheet.scene.reacted ? 'Reação usada nesta Rodada.' : 'Reação disponível com uma Ação em reserva.') +
-    ' Penalidade do próximo Ataque: ' + (actionPenalty(sheet) ? '−' + actionPenalty(sheet) : '0') + '.</p>' +
+  const facts = (stats.energyForm||stats.swarm?'<p class="rule-hint">Ataques indisponíveis nesta forma.</p>':'')+
+    '<dl class="combat-numbers">'+[
+      ['Iniciativa',initiative],['Defesa',stats.defense],['Redução de Dano',stats.rd],
+      ['Bloqueio',stats.defense+stats.attrs.Resistência],['Esquiva',stats.defense+stats.attrs.Agilidade],
+      ['Penalidade de ataque',actionPenalty(sheet)?'−'+actionPenalty(sheet):'0']
+    ].map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
+    '<p class="fine muted">'+(sheet.scene.reacted?'Você já reagiu. A Reação volta na próxima Rodada.':canReact(sheet)?'Guarde 1 Ação para reagir com Bloqueio ou Esquiva.':'Você não pode reagir agora. Confira suas Ações e Condições.')+'</p>'+
+    '<details class="learned" data-disclosure="combat-help"><summary>Como usar estes valores?</summary>'+
+    '<p>Iniciativa define quem age primeiro. Para acertar você, o ataque precisa alcançar sua Defesa. A Redução de Dano (RD) diminui o dano recebido.</p>'+
+    '<p>Bloqueio e Esquiva já incluem sua Defesa. Use uma Reação para escolher um deles. A Torre desconta a penalidade no próximo ataque. Ela zera no seu novo turno.</p>'+
+    '<p>Use Rolar Teste para tentar algo arriscado. Para usar um poder sem atacar, escolha Registrar Ação. DET significa Determinação.</p>'+
+    '<div class="context-rules">'+['Atacar','Múltiplos Ataques','Dano e RD','Ações livres e Reações'].map(t=>manualLink(rulePath(t),t)).join('')+'</div></details>'+
     (stats.giant ? '<p class="fine">Forma Gigante · Potência ' + stats.attrs.Potência + ' · Resistência ' + stats.attrs.Resistência +
       ' · 1 DET de manutenção ao avançar o turno.</p>' : '') +
     (sheet.scene.brace ? '<p class="fine">Aguentar o Tranco · +' + stats.powerGrade('resistencia-aprimorada') + ' RD contra o próximo ataque.</p>' : '') +
@@ -196,11 +205,11 @@ export function combatPanel(sheet, base) {
     sheet.scene.immortalOffered && sheet.scene.conditions.includes('K.O.') ?
       button('Escolher retorno de Imortal', 'combat-immortal', 'plus', 'btn') : '';
   const log = sheet.scene.log.length ? '<details data-disclosure="log-' + esc(sheet.id) +
-    '" open><summary>Últimas ações e rolagens</summary><ol class="combat-log">' +
+    '" open><summary>Últimas ações e rolagens</summary><p class="fine muted">Apagar um registro só limpa a lista. Para voltar atrás, use Desfazer no painel de mesa.</p><ol class="combat-log">' +
     sheet.scene.log.map((entry, index) => '<li>' + esc(entry) + ' ' +
       button('Excluir registro', 'remove-combat-log', 'x', 'btn subtle compact', 'data-index="' + index + '"') + '</li>').join('') +
     '</ol>' + button('Limpar histórico de jogo', 'clear-combat-log', 'trash', 'btn') + '</details>' : '';
-  return section('Combate e Testes', '', turns + facts + details + boost + almost + immortal + log, 'target');
+  return section('Combate e Testes', 'Quando todos tiverem jogado, use Nova Rodada. Isso libera a Reação e os usos por Rodada. Quando chegar sua vez, use Novo turno.', turns + facts + reference + details + boost + almost + immortal + log, 'target');
 }
 
 export function gadgetDialog(sheet) {
