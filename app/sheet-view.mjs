@@ -574,8 +574,8 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     [['edit','Editar'],['play','Acompanhar'],['pdf','Ver PDF']].map(([key,label])=>
       '<button type="button" data-action="sheet-tab" data-id="'+key+'"'+(mode===key?' aria-current="page"':'')+
       (issues.length&&key!=='edit'?' disabled':'')+'>'+label+'</button>').join('')+'</nav>';
-  if(mode==='pdf') return navigation+'<section data-stage="pdf" class="document-view"><div class="document-tools"><div><h1>Prévia do PDF</h1><p>Para ver as páginas em tamanho A4, abra a impressão. Escolha “Salvar como PDF” para guardar uma cópia.</p></div>'+
-    button('Imprimir ou salvar PDF','print','print','btn primary')+'</div>'+printableSheet(sheet,stats)+'</section>';
+  if(mode==='pdf') return navigation+'<section data-stage="pdf" class="document-view"><div class="document-tools"><div><h1>Prévia do PDF</h1><p>Baixe a ficha em A4 ou envie para a impressora.</p></div>'+
+    '<div class="button-row">'+button('Baixar PDF','download-pdf','download','btn primary')+button('Imprimir','print','print','btn')+'</div>'+'</div>'+printableSheet(sheet,stats)+'</section>';
   if(mode==='play') return navigation+'<div class="editor-layout session-view" data-stage="play"><div class="editor-content"><header class="session-title"><h1 id="sheet-title">'+esc(sheet.name)+'</h1><span id="save-label" class="save-label"></span></header>'+
     playView(sheet,stats,crisisLocked,undo)+'</div></div>';
   const content = {

@@ -23,7 +23,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   try {
-    const source = path === '/assets/' + masterManualName ? masterManualSource : new URL('.' + path, root);
+    const source = ['/assets/pdfmake.min.js','/assets/vfs_fonts.js'].includes(path) ? new URL('node_modules/pdfmake/build/'+path.slice(8),root) : path === '/assets/' + masterManualName ? masterManualSource : new URL('.' + path, root);
     const data = path === masterManualModule ? await masterManualJavaScript() : await readFile(source);
     res.writeHead(200, { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' });
     res.end(data);

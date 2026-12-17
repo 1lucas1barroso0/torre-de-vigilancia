@@ -13,5 +13,8 @@
   },
   "devDependencies": {
     "marked": "18.0.0"
+  },
+  "dependencies": {
+    "pdfmake": "0.2.23"
   }
 }

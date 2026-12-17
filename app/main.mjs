@@ -1,3 +1,4 @@
+import { sheetPdf } from './sheet-pdf.mjs';
 import {changeEnvironment} from './origin-play.mjs';
 import { watchUpdates } from './updates.mjs';
 import { beginTransfer, hasWorkspaceData, mergeWorkspace, receiveTransfer } from './address-transfer.mjs';
@@ -508,12 +509,18 @@ function addRow(type, key) {
 
 function downloadJson(sheets, name) {
   const blob = new Blob([createBackup(sheets)], { type: 'application/json' });
+  downloadBlob(blob,name+'.json');
+}
+
+function downloadBlob(blob,filename) {
   const href = URL.createObjectURL(blob);
   const node = document.createElement('a');
   node.href = href;
-  node.download = name + '.json';
+  node.download = filename;
+  document.body.append(node);
   node.click();
-  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  node.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
 function chooseFile(accept, onFile) {
@@ -1092,12 +1099,35 @@ const actions = {
     persist();
     navigate('/fichas', true);
   },
+  'download-pdf': async () => {
+    const sheet=currentSheet();
+    const control=main.querySelector('[data-action="download-pdf"]');
+    const preview=main.querySelector('.document-view .print-sheet');
+    if(!sheet || !control || !preview || sheetIssues(sheet).length) return;
+    const label=control.querySelector('span');
+    control.disabled=true;
+    label.textContent='Preparando PDF…';
+    let timer;
+    try {
+      const timeout=new Promise((_,reject)=>{timer=setTimeout(reject,45000)});
+      const blob=await Promise.race([sheetPdf(preview),timeout]);
+      if(control.isConnected) downloadBlob(blob,(slug(sheet.name)||'ficha-de-heroi')+'.pdf');
+    }catch{
+      if(control.isConnected) toast('Não foi possível gerar o PDF. Tente novamente ou use Imprimir e escolha Salvar como PDF.');
+    }finally{
+      clearTimeout(timer);
+      label.textContent='Baixar PDF';
+      control.disabled=false;
+    }
+  },
   print: async () => {
     const id = currentSheet()?.id;
     if (!(await checkVersion()) || route()!=='/fichas' || currentSheet()?.id!==id || dialog.open) return;
     const sheet = currentSheet();
     if (!sheet || sheetIssues(sheet).length) { showSheetStep('review'); return; }
     printArea.innerHTML = printableSheet(sheet);
+    await Promise.allSettled([document.fonts.ready,...Array.from(printArea.querySelectorAll('img'),img=>img.decode())]);
+    if(currentSheet()?.id!==id || route()!=='/fichas') return;
     window.print();
   },
   'edit-counter': editCounter,
@@ -1489,7 +1519,7 @@ window.addEventListener('popstate', () => {
 });
 window.addEventListener('beforeprint', () => {
   const sheet = currentSheet();
-  if (route() === '/fichas' && sheet) printArea.innerHTML = printableSheet(sheet);
+  if (route() === '/fichas' && sheet && !printArea.childElementCount) printArea.innerHTML = printableSheet(sheet);
 });
 window.addEventListener('afterprint', () => { printArea.replaceChildren(); });
 main.addEventListener('error', (event) => {

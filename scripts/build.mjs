@@ -8,6 +8,9 @@ await mkdir(dist, { recursive: true });
 for (const path of ['index.html', 'ben10.html', 'assets', 'app']) {
   await cp(new URL(path, root), new URL(path, dist), { recursive: true });
 }
+for(const file of ['pdfmake.min.js','vfs_fonts.js']){
+  await cp(new URL('node_modules/pdfmake/build/'+file,root),new URL('assets/'+file,dist));
+}
 await writeFile(new URL('.' + masterManualModule, dist), await masterManualJavaScript());
 await cp(masterManualSource, new URL('assets/' + masterManualName, dist));
 console.log('Site estático gerado em dist/.');
