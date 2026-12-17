@@ -74,10 +74,11 @@ function currentSheet() {
 
 const stepKey = id => 'torre:etapa:' + id;
 
-function restoredStep(sheet) {
+function restoredStep(sheet, requested=new URLSearchParams(location.search).get('modo')) {
+  if (['play','pdf'].includes(requested)) return requested;
   let step;
   try { step = sessionStorage.getItem(stepKey(sheet.id)); } catch {}
-  return tabs.some(([id]) => id === step) ? step : suggestedSheetStep(sheet);
+  return tabs.some(([id]) => id === step && !['play','pdf'].includes(id)) ? step : suggestedSheetStep(sheet);
 }
 
 // O histórico pode repor controles depois de pageshow e popstate, sem disparar change.
@@ -124,7 +125,10 @@ function render() {
       archiveView(workspace, canUndo('deletedSheet'));
     if (sheet) {
       state.tab = main.querySelector('[data-stage]').dataset.stage;
-      try { sessionStorage.setItem(stepKey(sheet.id), state.tab); } catch {}
+      if (!['play','pdf'].includes(state.tab)) {
+        try { sessionStorage.setItem(stepKey(sheet.id), state.tab); } catch {}
+        if (new URLSearchParams(location.search).has('modo')) history.replaceState({},'', '/fichas?heroi='+encodeURIComponent(sheet.id));
+      }
       for (const field of main.querySelectorAll('#sheet-step, .editor-layout :is(select,input,textarea)'))
         field.setAttribute('autocomplete', 'off');
       if (!state.saved) saveLabel();
@@ -232,13 +236,14 @@ function addSheet(sheet, replace = false, step = 'tier') {
   if (!saved) toast('O navegador não conseguiu salvar. Exporte o JSON para conservar a ficha.');
 }
 
-function openSheet(id) {
+function openSheet(id,mode) {
   const sheet = workspace.characters.find((item) => item.id === id);
   if (!sheet) return;
   workspace.activeId = id;
-  state.tab = restoredStep(sheet);
+  const special=['play','pdf'].includes(mode);
+  state.tab = restoredStep(sheet,mode || 'edit');
   persist();
-  navigate('/fichas?heroi=' + encodeURIComponent(id));
+  navigate('/fichas?heroi=' + encodeURIComponent(id)+(special?'&modo='+mode:''));
 }
 
 function updateSheet(mutator, fullRender = true, undo = false, priorCrisis = workspace.crisisEdition) {
@@ -268,6 +273,10 @@ function updateSheet(mutator, fullRender = true, undo = false, priorCrisis = wor
 function updateInline(sheet) {
   const stats = calculate(sheet);
   const guide = main.querySelector('#sheet-step-guide');
+  const pending=sheetIssues(sheet).length>0;
+  const modeHint=main.querySelector('.mode-hint');
+  if(modeHint) modeHint.hidden=!pending;
+  for(const control of main.querySelectorAll('.sheet-modes button:not([data-id="edit"])')) control.disabled=pending;
   if (guide) {
     const content = sheetGuide(sheetReview(sheet, stats), state.tab);
     if (guide.innerHTML !== content) guide.innerHTML = content;
@@ -638,8 +647,17 @@ function openInterlude() {
 
 function showSheetStep(id, resource, target) {
   const sheet = currentSheet();
-  if (!sheet || !tabs.some(([key]) => key === id)) return;
-  state.tab = id === 'play' && sheetIssues(sheet).length ? 'review' : id;
+  if (!sheet) return;
+  if (id==='edit' || id==='play' || id==='pdf') {
+    if(id!=='edit' && sheetIssues(sheet).length) return showSheetStep('review');
+    const href='/fichas?heroi='+encodeURIComponent(sheet.id)+(id==='edit'?'':'&modo='+id);
+    if(location.pathname+location.search===href) return;
+    state.tab=restoredStep(sheet,id);
+    navigate(href);
+    return;
+  }
+  if (!tabs.some(([key]) => key === id)) return;
+  state.tab = id;
   render();
   const row = resource && main.querySelector('.resource-row[data-resource="' + CSS.escape(resource) + '"]');
   const control = target && main.querySelector('[data-field="'+CSS.escape(target)+'"]');
@@ -876,7 +894,7 @@ const actions = {
       '<label class="field">Pontos já checados nesta Edição<input type="number" min="0" required name="total" value="' + total + '"></label>' +
       '<label class="field">Pontos pendentes desta Cena<input type="number" min="0" required name="pending" value="' + pending + '"></label></div>' +
       '<label class="checkbox"><input type="checkbox" name="locked"' + (locked ? ' checked' : '') + '> Crise ativa</label>' +
-      '<p class="fine muted">Ajusta o contador da mesa. O saldo registrado em cada ficha pode ser corrigido no painel Em jogo.</p>' +
+      '<p class="fine muted">Ajusta o contador da mesa. O saldo registrado em cada ficha pode ser corrigido em Acompanhar.</p>' +
       '<div class="button-row"><button type="submit" class="btn primary">Salvar ajustes</button></div></form>');
   },
   'reset-crisis': () => saveChange('crisisEdition', resetCrisisEdition(workspace.crisisEdition)),
@@ -991,7 +1009,7 @@ const actions = {
     const sheet = conceptToSheet(workspace.draft);
     if (sheet) addSheet(sheet, false, suggestedSheetStep(sheet));
   },
-  'open-sheet': ({ id }) => openSheet(id),
+  'open-sheet': ({ id, mode }) => openSheet(id,mode),
   'new-sheet': () => addSheet(newSheet()),
   'table-jump': ({id}) => {
     const selector = {turn:'[data-field="scene.mode"]',roll:'[data-id="attack"]',health:'[data-condition]',manage:'[data-scene-flow]',notes:'[data-field="notes"]'}[id];

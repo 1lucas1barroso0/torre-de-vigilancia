@@ -964,14 +964,12 @@ p + p{margin-top:.48rem}
   .printed-head{flex-wrap:wrap;gap:.6rem}
   .printed-head img{order:-1;width:4rem;height:4rem}
   .visual-sheet .printed-head>div{flex-basis:100%}
-  .visual-sheet .printed-head p:first-child span{display:none}
   .visual-sheet .printed-head img.sheet-brand{width:6rem}
   .visual-sheet .print-sheet .print-attributes,.visual-sheet .print-sheet .print-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media print{
   @page{
     size:A4;margin:12mm 13mm 15mm;
-    @bottom-left{content:"TORRE DE VIGILÂNCIA     /     JUSTICE LEAGUE UNLIMITED RPG";font:800 7pt Inter,sans-serif;letter-spacing:.08em;color:#385475}
     @bottom-right{content:counter(page) "   /   " counter(pages);font:800 10pt Inter,sans-serif;color:#174480}
   }
   .print-area .print-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact;line-height:1.4;color:#182c46}
@@ -1016,3 +1014,44 @@ p + p{margin-top:.48rem}
   [data-topic="Condições e cena"] .print-fact b{display:block;margin:0 0 .5mm}
   .print-facts:has(.print-fact:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.sheet-modes,.archive-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.sheet-modes{grid-template-columns:auto 1fr 1.5fr 1fr;margin:0 auto 1rem;max-width:54rem;border-bottom:1px solid var(--line)}
+.sheet-modes>*{display:grid;place-items:center;min-height:46px;font-weight:650;font-size:clamp(.8rem,3.4vw,1rem);padding:.25rem;background:none;color:var(--soft);border:0;border-bottom:3px solid transparent;overflow-wrap:anywhere}
+.sheet-modes button[aria-current]{color:var(--gold);border-color:currentColor}
+.sheet-modes button:disabled{color:var(--muted);opacity:.68}
+.sheet-modes a{color:var(--blue);padding-inline-end:.8rem}
+.archive-entry{border:1px solid var(--line-light);border-radius:.65rem;min-width:0}
+.archive-entry .sheet-mini{border:0}
+.archive-modes{padding:.4rem}
+.archive-modes .btn{font-size:.85rem;padding:.35rem;min-height:44px}
+.editor-layout.session-view{display:block;max-width:54rem;margin:auto}
+.session-title h1,.document-tools h1{font:800 clamp(1.85rem,5vw,2.6rem)/1.1 var(--display);overflow-wrap:anywhere}
+.session-title .save-label:empty{display:none}
+.document-view{max-width:50rem;margin:auto}
+.document-tools{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin:1.3rem 0}
+.document-tools>div{flex:1 1 19rem}
+.document-tools p{color:var(--soft);margin:.4rem 0 0;line-height:1.45}
+.document-view .print-sheet{background:white;color-scheme:light;padding:clamp(.8rem,3vw,2rem);container-type:inline-size}
+.document-view .printed-head{background:#102340;padding:1rem;color:white;flex-wrap:wrap}
+.document-view .printed-head>div{flex:1 1 14rem}
+.document-view .printed-head p:first-child{color:#ffda87}
+.document-view .print-block{margin-top:1.45rem}
+.document-view .print-attributes .print-fact,.document-view .pax-strip{background:#edf3fa;padding:.45rem}
+.document-view .print-fact{display:grid;gap:.1rem}
+.document-view .print-fact b{font-size:.82rem;color:#385475}
+.document-view .print-attributes span{font:800 1.35rem var(--display)}
+.document-view .attack-cards>.printed-detail{border-color:#cfdeed;background:#f4f7fb}
+.document-view .power-summary>.printed-detail:first-child{background:#e5f3f2;color:#115754;padding:.45rem .65rem;margin-top:.9rem}
+.document-view .printed-detail{padding:.45rem 0}
+@container(max-width:34rem){
+ .document-view :is(.print-attributes,.print-facts){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .document-view .printed-head>div{flex-basis:100%}
+ .document-view .printed-head h2{font-size:2rem}
+}
+@media(max-width:420px){
+ .sheet-modes{gap:0;grid-template-columns:auto auto 1fr auto}
+ .sheet-modes a{padding-inline-end:.4rem}
+ .archive-modes{grid-template-columns:1fr 1.55fr 1fr}
+}
+.mode-hint{margin:0 0 1rem}.mode-hint .inline-link{background:none;border:0;padding:0;color:var(--blue);font:inherit;text-decoration:underline}

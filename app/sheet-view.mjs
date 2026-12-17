@@ -33,7 +33,7 @@ export const tabs = [
   ['resources', 'Conhecimentos e recursos', 'book', 'Aqui você escolhe o que o herói sabe fazer, suas características e o que leva para a aventura. Só preencha as seções que se aplicam a ele.'],
   ['identity', 'Detalhes finais', 'person', 'Dê um nome ao herói. Se precisar definir uma Limitação, descreva quando ela acontece e o que muda para ele.'],
   ['review', 'Revisão', 'check'],
-  ['play', 'Em jogo', 'target'],
+  ['play', 'Acompanhar', 'target'], ['pdf','Ver PDF','sheet'],
 ];
 export const collections = {
   powers: { name: 'Poderes', singular: 'Poder', index: powerById, options: powers, glyph: 'zap' },
@@ -50,7 +50,7 @@ export function archiveView(workspace, undoDelete = false) {
     button('Nova ficha', 'new-sheet', 'plus', 'btn primary') + '</div>' +
     (undoDelete ? '<div class="button-row">' +
       button('Restaurar ficha excluída', 'undo', 'history', 'btn compact', 'data-scope="deletedSheet"') + '</div>' : '') +
-    (rows.length ? '<div class="mini-list">' + rows.map(inlineSheet).join('') + '</div>' :
+    (rows.length ? '<div class="mini-list">' + rows.map(sheet=>inlineSheet(sheet,true)).join('') + '</div>' :
       '<div class="archive-empty"><div class="empty-icon">' + icon('sheet') + '</div><h3>Quem vai atender ao chamado?</h3><p>Crie uma ficha em branco ou parta de um conceito das roletas.</p>' +
       link('Ir para DC Roletas', '/roletas', 'wheel', 'btn') + '</div>') +
     '</section><aside class="panel archive-side"><div class="row-heading"><h2>Transferir fichas</h2></div><p>As fichas ficam neste navegador. Para levá-las a outro aparelho, toque em Exportar arquivo. Envie o arquivo para o outro aparelho e abra-o lá com Importar JSON.</p>' +
@@ -448,7 +448,7 @@ function playView(sheet, base, crisisLocked, undo) {
       decisions(item,sheet).map(f=>decisionInput([f.label,f.options],path+'.answers.'+f.id,f.value)).join('')+powerChoices(item,sheet,path);
     return fields?section(powerById[item.key].name,'Escolhas válidas até o fim da Cena.',fields,'zap'):'';
   }).join('');
-  const reference='<details class="hero-help" data-disclosure="hero-reference"><summary>Minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base)+'</div></details>';
+  const reference='<details class="hero-help" data-disclosure="hero-reference"><summary>Consultar habilidades e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base,true)+'</div></details>';
   const shortcuts = '<nav class="table-nav" aria-label="Atalhos da mesa">' +
     [['turn','Turno'],['roll','Combate'],['health','Condições'],['manage','Reiniciar'],['notes','Notas']]
       .map(([id,label])=>button(label,'table-jump',null,'table-link','data-id="'+id+'"')).join('') + '</nav>';
@@ -537,7 +537,7 @@ function reviewView(sheet, stats, issues) {
 
   const reminders = sheet.freePower==='sem-beneficio' ? '<p>Você decidiu seguir sem o Grau gratuito do kit.</p>'+reviewLink({step:'powers',field:'freePower'},'Mudar escolha') : '';
   return section(ready ? 'Ficha pronta para a mesa' : 'O que falta na ficha', '',
-    reminders + (ready ? '<p>Toque em “Em jogo” para rolar os dados e acompanhar a cena. Quer uma cópia? Abra a impressão e escolha “Salvar como PDF”.</p>' :
+    reminders + (ready ? '<p>Para mudar uma escolha, selecione a etapa acima. Para jogar ou consultar a ficha, use o menu no topo da tela.</p>' :
       tabs.map(([step,title]) => {
         const group=issues.filter(issue=>issue.step===step);
         if(!group.length) return '';
@@ -546,14 +546,12 @@ function reviewView(sheet, stats, issues) {
         (issue.step === 'review' ? '<div class="button-row">' + ['stats', 'powers', 'resources'].map((step) =>
           reviewLink({ step }, stepTitle(step))).join('') + '</div>' : reviewLink(issue, issue.field?'Abrir campo':issue.resource?'Abrir item':'Editar etapa')) + '</li>').join('') + '</ul>';
       }).join('')) +
-    '<div class="button-row review-actions">' + (ready ? button('Em jogo', 'sheet-tab', 'target', 'btn primary', 'data-id="play"') +
-      button('Imprimir ou salvar PDF', 'print', 'print', 'btn') :
+    '<div class="button-row review-actions">' + (ready ? '' :
       '<details class="file-tools"><summary>Ajustar estado de mesa</summary><div class="button-row">' +
       button('Corrigir estado de mesa', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
       button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"') + '</div></details>') +
     button(ready ? 'Exportar ficha JSON' : 'Exportar rascunho JSON', 'export-one', 'download', 'btn') +
-    '<a href="/manual#criar" class="btn">Guia de criação</a></div>', ready ? 'check' : 'alert') +
-    '<section class="panel visual-sheet" aria-label="Visualização da ficha">' + printableSheet(sheet, stats) + '</section>';
+    '<a href="/manual#criar" class="btn">Guia de criação</a></div>', ready ? 'check' : 'alert');
 }
 
 export function summary(stats) {
@@ -566,21 +564,31 @@ export function summary(stats) {
 export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
   const stats = calculate(sheet);
   const issues = sheetReview(sheet, stats);
-  if (tab === 'play' && issues.length) tab = 'review';
+  if (['play','pdf'].includes(tab) && issues.length) tab = 'review';
   const step = Math.max(0, tabs.findIndex(([id]) => id === tab));
   const [id, title, , hint] = tabs[step];
+  const mode = ['play','pdf'].includes(id) ? id : 'edit';
+  const navigation = '<nav class="sheet-modes" aria-label="Modo da ficha">' +
+    '<a href="/fichas">‹ Fichas</a>' +
+    [['edit','Editar'],['play','Acompanhar'],['pdf','Ver PDF']].map(([key,label])=>
+      '<button type="button" data-action="sheet-tab" data-id="'+key+'"'+(mode===key?' aria-current="page"':'')+
+      (issues.length&&key!=='edit'?' disabled':'')+'>'+label+'</button>').join('')+'</nav>';
+  if(mode==='pdf') return navigation+'<section data-stage="pdf" class="document-view"><div class="document-tools"><div><h1>Prévia do PDF</h1><p>Para ver as páginas em tamanho A4, abra a impressão. Escolha “Salvar como PDF” para guardar uma cópia.</p></div>'+
+    button('Imprimir ou salvar PDF','print','print','btn primary')+'</div>'+printableSheet(sheet,stats)+'</section>';
+  if(mode==='play') return navigation+'<div class="editor-layout session-view" data-stage="play"><div class="editor-content"><header class="session-title"><h1 id="sheet-title">'+esc(sheet.name)+'</h1><span id="save-label" class="save-label"></span></header>'+
+    playView(sheet,stats,crisisLocked,undo)+'</div></div>';
   const content = {
     tier: () => tierView(sheet), origin: () => characterOriginView(sheet), archetype: () => archetypeView(sheet),
     stats: () => statsView(sheet, stats), powers: () => resourcesView(sheet, stats, true),
     resources: () => resourcesView(sheet, stats), identity: () => identityView(sheet),
-    review: () => reviewView(sheet, stats, issues), play: () => playView(sheet, stats, crisisLocked, undo),
+    review: () => reviewView(sheet, stats, issues),
   }[id]();
   const go = (target, label, style) => button(label, 'sheet-tab', null, style, 'data-id="' + target + '"');
   const progress = step < 7 ? '<div class="step-meter" aria-hidden="true">' +
     tabs.slice(0,7).map((_,i)=>'<i class="'+(i===step?'current':i<step?'past':'')+'"></i>').join('')+'</div>' : '';
   const guidance = id==='review' && issues.length ? 'Resolva os itens abaixo para liberar o jogo e a impressão. Você pode guardar o rascunho agora.' : hint;
   const stepNav = '<div class="sheet-step-picker">' + progress + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (guidance ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
-    tabs.filter(([key]) => key !== 'play' || !issues.length).map(([key, name], index) =>
+    tabs.filter(([key]) => !['play','pdf'].includes(key)).map(([key, name], index) =>
       '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' + (index < 7 ? (index + 1) + '. ' : '') + name + '</option>').join('') +
     '</select></label>' + (guidance ? '<p id="sheet-step-hint">' + esc(guidance) + '</p>' : '') +
     (stepRules[id] ? '<details class="step-reading"><summary>Consultar as regras desta etapa</summary><div class="context-rules">' + stepRules[id].map((title) => manualLink(rulePath(title), title)).join('') + '</div></details>' : '') + '</div>' +
@@ -589,13 +597,13 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     (step > 0 ? go(tabs[step - 1][0], 'Voltar para ' + tabs[step - 1][1], 'btn') : '') +
     (step < 7 ? go(tabs[step + 1][0], step === 6 ? 'Revisar ficha' : 'Continuar para ' + tabs[step + 1][1], 'btn primary') : '') +
     '</nav>';
-  return '<nav class="breadcrumb" aria-label="Localização"><a href="/">Torre de Vigilância</a><span aria-hidden="true">/</span><a href="/fichas">Fichas de Herói</a></nav>' +
+  return navigation + '<p class="mode-hint fine muted"'+(!issues.length||id==='review'?' hidden':'')+'>Para acompanhar o jogo ou abrir o PDF, conclua os itens indicados em '+button('Revisão','sheet-tab',null,'inline-link','data-id="review"')+'.</p>' +
     '<section class="editor-banner"><img src="' + art.fichas.image + '" alt=""><div class="editor-title">' +
     '<p class="eyebrow gold">FICHA DE HERÓI</p><h1 id="sheet-title">' + esc(sheet.name || 'Novo herói') + '</h1><p>' +
     ['Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, originById[sheet.origin]?.name, archetypeById[sheet.archetype]?.name].filter(Boolean).map(esc).join(' · ') + '</p></div>' +
     '<div class="button-row editor-actions">' + button(sheet.favorite ? 'Favorita' : 'Favoritar', 'favorite', 'star', 'btn compact', 'aria-pressed="' + sheet.favorite + '"') +
     (undo && id !== 'play' ? button('Desfazer alteração da ficha', 'undo', 'history', 'btn compact', 'data-scope="sheet:' + esc(sheet.id) + '"') : '') +
-    button('Duplicar', 'duplicate', 'copy', 'btn compact') + (!issues.length && id!=='review' ? button('Imprimir', 'print', 'print', 'btn compact') : '') + '</div></section>' +
+    button('Duplicar', 'duplicate', 'copy', 'btn compact') + '</div></section>' +
     stepNav + '<div class="editor-layout" data-stage="'+id+'"><div class="editor-content">' + content + stepButtons + '</div><aside class="editor-side"><section class="panel sticky-summary">' +
     '<div class="row-heading"><h2>Orçamento da ficha</h2></div><div class="summary-row">' + summary(stats) + '</div>' +
     '<span id="save-label" class="save-label">' + icon('check') + ' Salva neste navegador</span>' +
@@ -604,7 +612,7 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     (id==='review'?'':button('Exportar JSON', 'export-one', 'download', 'btn')) + button('Excluir ficha', 'delete-sheet', 'trash', 'btn subtle danger') + '</div></details></section></aside></div>';
 }
 
-export function printableSheet(sheet, base = calculate(sheet)) {
+export function printableSheet(sheet, base = calculate(sheet), effectsOnly = false) {
   const stats=combatValues(sheet,base);
   const row = (key, value) => value ? '<div class="print-fact"><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
   const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
@@ -679,7 +687,29 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     row('Kit da matriz', sheet.origin==='clone' && sheet.cloneKit.map((id) => powerById[id]?.name).filter(Boolean).join(' · ')),
     row('Algo Mais', sheet.origin==='clone' && powerById[sheet.cloneExtra]?.name), row('Fonte de Poder', sheet.origin==='mitico' && sheet.mythicSource),
     row('Ascensão Divina', sheet.origin==='novo-deus' && ['A','S'].includes(sheet.tier) && powerById[sheet.exclusivePower]?.name)].filter(Boolean).join('');
-  return '<article class="print-sheet"><header class="printed-head"><div><p><span>Torre de Vigilância &nbsp;/&nbsp; </span>Ficha de herói</p><h2>' +
+  const effects =
+    (base.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
+    block('Poderes', [...base.powerRows,...stats.powerRows.filter(p=>p.id.startsWith('scene-') && !base.powerRows.some(b=>b.id===p.id))].map((item) => {
+      const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade+
+        (!stats.powerGrade(item.key)?' · suspenso':stats.powerGrade(item.key)!==item.grade?' · Grau atual '+stats.powerGrade(item.key):'');
+      return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,attributeOptions(item).includes(item.damageAttribute) && attributeLabel(item)+' por '+item.damageAttribute,decisionText(item,sheet),item.note].filter(Boolean).join(' · '))+
+        learned(sheet,item,stats).map(([name,text])=>abilityDetail(name,text)).join('')+'</div>';
+    }).join('')) +
+    block('Origem', (origin ? detail(origin.name,origin.detail,'p. '+origin.page) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
+    block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name,skillText(archetype,name),[archetype?.source,archetype?.page && 'p. '+archetype.page].filter(Boolean).join(' '))).join('') + extra) +
+    block('Conhecimentos', (sheet.scene.techGadget && (stats.gifts.knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))?
+      detail('Apetrecho da Edição · '+equipmentById[sheet.scene.techGadget].name,resourceText('equipment',equipmentById[sheet.scene.techGadget].name)):'')+[...stats.gifts.knowledge].filter((id) => !sheet.knowledge.some((item) => item.key === id)).map((id) => detail(knowledgeById[id].name, resourceText('knowledge',knowledgeById[id].name))).join('') + list('knowledge')) +
+    block('Traços', [...stats.gifts.traits].filter((id) => !sheet.traits.some((item) => item.key === id)).map((id) => detail(traitById[id].name, resourceText('traits',traitById[id].name))).join('') + list('traits')) +
+    block('Equipamentos', sheet.equipment.map((item) => {
+      const spec = equipmentById[item.key];
+      return detail([item.name, spec?.name].filter(Boolean).join(' · ') || 'Equipamento',
+        [item.weaponType, item.expandedReach ? '+1 no Ataque. Alcance Afastado. Desvantagem fora do alcance efetivo.' : resourceText('equipment',spec?.name),equipmentById[item.material]?.name,resourceText('equipment',equipmentById[item.material]?.name), item.expandedReach ? 'Alcance Afastado' : '', item.equipped ? 'Em uso' : '',
+          spec?.group === 'Apetrecho' ? sheet.scene.uses[item.id]===1 ? '1 uso restante' : (sheet.scene.uses[item.id] ?? 3) + ' usos restantes' : '', item.note].filter(Boolean).join(' · '));
+    }).join('')) +
+    block('Limitações', (origin?.limit ? detail('Da Origem', origin.limit) : '') + (archetype ? detail(archetype.limit, guides[archetype.id]?.[0]) : '') +
+      (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), [...new Set([sheet.limitNote,personalLimit(sheet).effect].filter(Boolean))].join(' — ')) : ''));
+  if(effectsOnly) return effects;
+  return '<article class="print-sheet"><header class="printed-head"><div><p>Ficha de herói</p><h2>' +
     esc(sheet.name || 'Herói sem nome') + '</h2><p>' + esc([sheet.civil, 'Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, sheet.homebrew ? 'Homebrew' : '', sheetIssues(sheet, base).length ? 'Rascunho' : ''].filter(Boolean).join(' / ')) +
     '</p></div>' + (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : '') + '<img class="sheet-brand" src="/assets/jlu.png" alt="Justice League Unlimited"></header>' +
     '<div class="print-facts">' + row('Origem', origin?.name) + row('Arquétipo', archetype?.name) + row('Identidade', sheet.identity) +
@@ -702,31 +732,12 @@ export function printableSheet(sheet, base = calculate(sheet)) {
       (stats.powerGrade('superforca')?detail('Golpe Poderoso · 1 Ação e 1 DET','Some um dado de Dano ao acertar um ataque corpo a corpo.'):'') +
       (techniques.size?detail('Técnicas descritas em Poderes',[...techniques].join(' · ')) : '') +
       (combatExtras.length?detail('Outros recursos de combate',combatExtras.join(' · ')) : '')) +
-    (base.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
-    block('Poderes', [...base.powerRows,...stats.powerRows.filter(p=>p.id.startsWith('scene-') && !base.powerRows.some(b=>b.id===p.id))].map((item) => {
-      const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade+
-        (!stats.powerGrade(item.key)?' · suspenso':stats.powerGrade(item.key)!==item.grade?' · Grau atual '+stats.powerGrade(item.key):'');
-      return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,attributeOptions(item).includes(item.damageAttribute) && attributeLabel(item)+' por '+item.damageAttribute,decisionText(item,sheet),item.note].filter(Boolean).join(' · '))+
-        learned(sheet,item,stats).map(([name,text])=>abilityDetail(name,text)).join('')+'</div>';
-    }).join('')) +
-    block('Origem', (origin ? detail(origin.name,origin.detail,'p. '+origin.page) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
-    block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name,skillText(archetype,name),[archetype?.source,archetype?.page && 'p. '+archetype.page].filter(Boolean).join(' '))).join('') + extra) +
-    block('Conhecimentos', (sheet.scene.techGadget && (stats.gifts.knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))?
-      detail('Apetrecho da Edição · '+equipmentById[sheet.scene.techGadget].name,resourceText('equipment',equipmentById[sheet.scene.techGadget].name)):'')+[...stats.gifts.knowledge].filter((id) => !sheet.knowledge.some((item) => item.key === id)).map((id) => detail(knowledgeById[id].name, resourceText('knowledge',knowledgeById[id].name))).join('') + list('knowledge')) +
-    block('Traços', [...stats.gifts.traits].filter((id) => !sheet.traits.some((item) => item.key === id)).map((id) => detail(traitById[id].name, resourceText('traits',traitById[id].name))).join('') + list('traits')) +
-    block('Equipamentos', sheet.equipment.map((item) => {
-      const spec = equipmentById[item.key];
-      return detail([item.name, spec?.name].filter(Boolean).join(' · ') || 'Equipamento',
-        [item.weaponType, item.expandedReach ? '+1 no Ataque. Alcance Afastado. Desvantagem fora do alcance efetivo.' : resourceText('equipment',spec?.name),equipmentById[item.material]?.name,resourceText('equipment',equipmentById[item.material]?.name), item.expandedReach ? 'Alcance Afastado' : '', item.equipped ? 'Em uso' : '',
-          spec?.group === 'Apetrecho' ? sheet.scene.uses[item.id]===1 ? '1 uso restante' : (sheet.scene.uses[item.id] ?? 3) + ' usos restantes' : '', item.note].filter(Boolean).join(' · '));
-    }).join('')) +
-    block('Limitações', (origin?.limit ? detail('Da Origem', origin.limit) : '') + (archetype ? detail(archetype.limit, guides[archetype.id]?.[0]) : '') +
-      (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), [...new Set([sheet.limitNote,personalLimit(sheet).effect].filter(Boolean))].join(' — ')) : '')) +
+    effects +
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
     '<div class="sheet-reference">' + block('Interlúdio',detail('Identidade '+sheet.identity,identityText(sheet.identity),'pp. 228–229')) +
     block('Consulta rápida',detail('Testes','Role 1d20 e some o Atributo. Se o total alcançar ou superar a Tensão, você consegue. Cada Vantagem cancela uma Desvantagem. Se sobrar Vantagem, role 2d20 e use o maior resultado. Se sobrar Desvantagem, use o menor dos dois. Cada Vantagem extra dá +2 e cada Desvantagem extra dá −2. DET é Determinação e RD é Redução de Dano.') +
       quick.map(([title,page,text])=>detail(title,text,(/[–-]/.test(page)?'pp. ':'p. ')+page)).join('')) +
-    '<footer>Torre de Vigilância · Justice League Unlimited RPG · Ficha de jogo</footer></div></article>';
+    '</div></article>';
 }
 
 export function libraryRows(type, query, sheet) {

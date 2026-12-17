@@ -39,14 +39,18 @@ function toolkitCard(area) {
     '</p><span class="tool-action">' + area.action + icon('arrow') + '</span></div></a>';
 }
 
-function inlineSheet(sheet) {
+function inlineSheet(sheet, archive=false) {
   const stats = calculate(sheet);
   const pending = sheetIssues(sheet, stats).length;
   const facts = ['Tier ' + sheet.tier, originById[sheet.origin]?.name, archetypeById[sheet.archetype]?.name].filter(Boolean).join(' · ');
-  return '<button type="button" class="sheet-mini" data-action="open-sheet" data-id="' + esc(sheet.id) + '"><span class="mini-icon">' +
+  const card = '<button type="button" class="sheet-mini" data-action="open-sheet" data-id="' + esc(sheet.id) + '"><span class="mini-icon">' +
     (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : icon('sheet')) + '</span><span><strong>' + esc(sheet.name || 'Herói sem nome') +
     '</strong><small>' + esc(facts) + '</small></span><span class="mini-state" data-ready="' + !pending + '" title="Estado da ficha">' +
     (pending ? 'Rascunho' : sheet.homebrew ? 'Homebrew' : 'Pronta') + '</span></button>';
+  if(archive!==true || pending) return card;
+  return '<div class="archive-entry">'+card+'<div class="archive-modes">'+
+    [['edit','Editar'],['play','Acompanhar'],['pdf','Ver PDF']].map(([mode,label])=>
+      button(label,'open-sheet',null,'btn compact','data-id="'+esc(sheet.id)+'" data-mode="'+mode+'"')).join('')+'</div></div>';
 }
 
 export function homeView(workspace) {

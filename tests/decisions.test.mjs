@@ -70,6 +70,9 @@ test('Grau do kit precisa ser aplicado ou recusado conscientemente',()=>{
  for(const choice of [{freePower:'sem-beneficio'},{freePower:'voo',powers:[{key:'voo',grade:1}]}]){
    const ready=normalizeSheet(newSheet({...hero,...choice}));
    assert.deepEqual(sheetIssues(ready),[]);
-   assert.match(sheetView(ready,'review'),/data-action="print"/);
+   assert.doesNotMatch(sheetView(ready,'review'),/data-action="print"|class="print-sheet"/);
+   assert.doesNotMatch(sheetView(ready,'play'),/sheet-step-picker|class="print-sheet"|Orçamento da ficha/);
+   assert.match(sheetView(ready,'pdf'),/data-action="print"/);
+   assert.doesNotMatch(sheetView(ready,'pdf'),/sheet-step-picker|combat-dialog|Orçamento da ficha/);
  }
 });
