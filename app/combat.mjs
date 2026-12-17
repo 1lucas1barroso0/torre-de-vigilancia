@@ -21,7 +21,7 @@ export function rollCheck({ modifier, target, edge = 0, fixed = false, attack = 
 
 export function attributeEdge(sheet, attribute, attack = false) {
   const { conditions, statuses } = sheet.scene;
-  return -Number(conditions.includes('Ferido')) -
+  return 0 - Number(!!sheet.scene.sensoryPenalty) - Number(conditions.includes('Ferido') && !sheet.perfectBody) -
     Number(attack && statuses.includes('Caído')) -
     Number(statuses.includes('Abalado') && ['Mente', 'Espírito'].includes(attribute)) -
     Number(statuses.includes('Enfraquecido') && attribute === 'Potência') -
@@ -73,8 +73,8 @@ export function recordPlay(sheet, text) {
 export function recordAction(sheet, stats, { label, actions, det, attack, reaction, power }) {
   const cost = detCost(sheet, det, actions, power);
   if (!label || !payAction(sheet, stats, actions, cost, reaction)) return false;
-  if (attack) sheet.scene.attackCount++;
-  recordPlay(sheet, label + ' · ' + actions + ' Ação(ões) · ' + cost + ' DET' + (reaction ? ' · Reação' : ''));
+  if (attack) {sheet.scene.attackCount++;sheet.scene.firstAttackDone=true;}
+  recordPlay(sheet, label + ' · ' + actions + (actions===1?' Ação · ':' Ações · ') + cost + ' DET' + (reaction ? ' · Reação' : ''));
   return true;
 }
 
@@ -85,16 +85,40 @@ export function boostInitiative(sheet, stats, amount) {
   return true;
 }
 
-export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0 }, crypto) {
+export function testContexts(sheet,stats){
+  const options=[];
+  if(sheet.origin==='meta-animal') options.push(['wild','Orientação ou emboscada · Mente ou Agilidade']);
+  if(sheet.origin==='meta-animal'||stats.powerGrade('hiperosmia')||stats.powerGrade('olfato-especial'))
+    options.push(['track','Rastrear · Investigação ou Sobrevivência']);
+  if(sheet.archetype==='detetive' && sheet.scene.sceneUses.includes('case-active')) options.push(['social','Interação social · Caso Arquivado']);
+  if(sheet.skills.includes('Olhar do Forasteiro')) options.push(['search','Procurar ou perceber · Mente']);
+  return options;
+}
+export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0, context='',sense='', paid=false, tactical=0 }, crypto) {
   if (!attributes.includes(attribute) || !Number.isInteger(target) || !Number.isInteger(edge) ||
       !Number.isInteger(modifier) || actionsForTurn(sheet) === 0) return false;
   if (actions && (sheet.scene.mode !== 'resgate' || opposed || !canPayAction(sheet, stats, actions, 0, false))) return false;
-  const bonus = stats.attrs[attribute] + modifier;
+  const mind=attribute==='Mente';
+  const tracking=context==='track';
+  const sources=[];
+  if(sheet.origin==='meta-animal' && (mind||attribute==='Agilidade') && (tracking||context==='wild')) sources.push('Sobrevivência Selvagem');
+  if(mind && context==='search' && sheet.skills.includes('Olhar do Forasteiro')) sources.push('Olhar do Forasteiro');
+  if(mind && tracking && stats.powerGrade('hiperosmia')) sources.push('Rastreador Supremo');
+  const sensory=stats.powerRows.find(row=>['visao-especial','olfato-especial','audicao-especial'].includes(row.key)&&row.key===sense);
+  if(sense && (!sensory || !mind)) return false;
+  if(tracking && sensory?.choices?.some(c=>c.key==='olfato-especial:faro-rastreador')) sources.push('Faro Rastreador');
+  if(!Number.isInteger(tactical)||tactical<0||tactical>2*tierNumber(sheet.tier)||
+     (tactical && (!mind||sheet.origin!=='construto'||sheet.constructUpgrade!=='IA Tática'))) return false;
+  const det=tactical+(sensory&&!paid?detCost(sheet,1,0,true):0);
+  if(det>stats.currentDeterm) return false;
+  edge+=sources.length-Number(context==='social'&&sheet.scene.sceneUses.includes('case-active'));
+  const bonus = stats.attrs[attribute] + modifier + 2*(sensory?.grade||0) + tactical;
   const roll = rollCheck({ modifier: bonus, target, edge: edge + attributeEdge(sheet, attribute) + Number(actions === 2), fixed: actions === 3 }, crypto);
-  if (actions) payAction(sheet, stats, actions);
+  if (actions||det) payAction(sheet, stats, actions,det);
+  sheet.scene.sensoryPenalty=false;
   if (opposed) roll.outcome = roll.total === target ? 'Empate · repita o Teste' : roll.total > target ? 'Vitória' : 'Derrota';
   sheet.scene.lastTest = !opposed && roll.outcome === 'Fracasso' ? target - roll.total : 0;
-  recordPlay(sheet, attribute + ' · ' + checkText(roll) + (opposed ? ' · total oposto ' + target : ' · Tensão ' + target));
+  recordPlay(sheet, [attribute,...sources,sensory && 'Sentido +'+2*sensory.grade,tactical && 'IA +'+tactical,det && '−'+det+' DET'].filter(Boolean).join(' · ') + ' · ' + checkText(roll) + (opposed ? ' · total oposto ' + target : ' · Tensão ' + target));
   return roll;
 }
 
@@ -118,14 +142,21 @@ export function attackOptions(sheet, stats) {
   const attack = stats.attack + stats.martialArtist + stats.naturalWeaponBonus;
   const bonus = melee.bonus + stats.pugilist;
   const attacks = [{ id: 'unarmed', label: 'Desarmado', attack, ...melee, bonus }];
+  if(sheet.origin==='meta-animal' && !stats.naturalWeaponBonus) attacks.push({id:'natural',label:'Armas naturais · presas, garras ou chifres',attack,...melee,bonus:bonus+1});
   if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack, ...melee, bonus: bonus + Number(sheet.origin === 'meta-animal'), natural: true, ignore: stats.naturalWeaponBonus >= 3 ? stats.naturalWeaponBonus : 0 });
   for (const item of sheet.equipment) {
     const ranged = item.key === 'arma-a-distancia';
     if (!ranged && item.key !== 'arma-marcial') continue;
-    const reach = ranged ? (item.expandedReach ? 'Afastado' : 'Próximo') : 'Adjacente';
+    const atlante = sheet.origin==='atlante' && item.atlante ? tierNumber(sheet.tier) : 0;
+    const iconic = slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && slug(t.answers?.subject||'')===slug(item.name)) ? 2 : 0;
+    const reach = ranged ? ['Próximo','Afastado','Distante'][Number(item.expandedReach)+Number(!!stats.sniper)] : 'Adjacente';
+    const pierce=!ranged && item.weaponType==='Perfurante'?stats.pierce:0;
+    const impact=!ranged && item.weaponType==='Contundente'?stats.impact:0;
     attacks.push({ id: 'gear-' + item.id, label: (item.name || (ranged ? 'Arma à distância' : 'Arma marcial')) + ' · ' + reach,
-      ...melee, attack: stats.attack + Number(ranged), bonus: ranged ? 0 : melee.bonus + 1 });
+      ...melee, ignore:impact, attack: stats.attack + Number(ranged) + atlante + iconic + pierce, bonus: (ranged ? stats.aim : melee.bonus + 1 + stats.rhythm) + iconic + pierce });
   }
+  const claws=stats.powerRows.find(p=>p.key==='presas-garras'&&p.grade>=4)?.answers?.claws;
+  if(claws) attacks.find(a=>a.id==='natural').type='Elemental ('+claws+')';
   if (stats.powerGrade('forca-de-aceleracao') >= 2) {
     attacks.push({ id: 'instant', label: 'Soco Instantâneo · Afastado · 2 DET', attack: stats.attack, ...melee, det: 2 });
     attacks.push({ id: 'tornado', label: 'Tornado Escarlate · Próximo · 2 DET', attack: stats.attack,
@@ -141,6 +172,11 @@ export function attackOptions(sheet, stats) {
     attacks.push({ id:'simple-'+item.id, label:label+' · Disparo simples · sem DET', attack:stats.attack,
       count:1,sides,bonus:0,type:'Energético' });
   }
+  if(stats.powerGrade('feiticaria') || sheet.traits.some(t=>t.key==='iniciacao-magica' && t.answers?.spell==='Raio Místico') ||
+    stats.powerRows.some(t=>t.key==='lanca-do-destino'||t.key==='elmo-do-destino'&&t.answers?.magic==='Feitiçaria')){
+    attacks.push({id:'mystic',label:'Raio Místico · Próximo · 1 DET',attack:stats.attack-stats.attrs.Precisão+stats.attrs.Espírito,
+      attribute:'Espírito',type:'Mágico',count:1,sides,bonus:stats.attrs.Espírito,det:1});
+  }
   const arc = stats.powerRows.find((row) => row.key === 'eletrocinese' && row.damageAttribute);
   if (arc) {
     for (const attr of ['Precisão', 'Potência', 'Espírito']) {
@@ -148,6 +184,10 @@ export function attackOptions(sheet, stats) {
         attack: stats.attack - stats.attrs.Precisão + stats.attrs[attr], attribute: attr,
         count: 1, sides, bonus: stats.attrs[arc.damageAttribute], type: 'Elemental (Elétrico)', det: 1, arc: true });
     }
+  }
+  if(stats.attached) for(const option of attacks){
+    if(option.fixedDamage!=null) option.fixedDamage+=stats.attached;
+    else option.bonus+=stats.attached;
   }
   for (const item of sheet.attacks) {
     const damage = parseDamage(item.damage);
@@ -181,8 +221,9 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   if (sheet.scene.sceneUses.includes('feral') || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
   const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
   const roll = rollCheck({ modifier: attack.attack + modifier + precisionDie - penalty, target,
-    edge: edge + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2),
+    edge: edge + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2),
     fixed: actions === 3, attack: true }, crypto);
+  sheet.scene.sensoryPenalty=false;
   let message = attack.label + (precise ? ' · Golpe Preciso +' + precisionDie : '') + ' · ' + checkText(roll) + ' · Defesa ' + target;
   const critical = roll.outcome === 'Página Dupla';
   if (roll.total >= target) {
@@ -203,24 +244,30 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   }
   payAction(sheet, stats, costActions, costDet);
   sheet.scene.attackCount++;
+  sheet.scene.firstAttackDone=true;
   recordPlay(sheet, message);
   return roll;
 }
 
-export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack }) {
+export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false }) {
   if (!Number.isInteger(raw) || raw < 0 || !Number.isInteger(rd) || rd < 0) return false;
+  const source=trigger?sheet.origin:'';
+  const sensory=source==='meta-animal' && isAttack;
+  if(sensory) sheet.scene.sensoryPenalty=true;
+  if(source==='novo-deus'){rd=0;raw*=2;}
   const net = Math.max(0, raw - rd);
+  const vulnerable=sensory||source==='novo-deus'||source==='velocista'||source==='mitico'||source==='kryptoniano'||(source==='marciano'&&net>0);
   if (isAttack) sheet.scene.brace = false;
   const before = conditionCount(sheet);
   const hadDeterm = stats.currentDeterm > 0;
   if (net && !sheet.scene.conditions.includes('K.O.')) {
     if (critical && isAttack && !hadDeterm) markConditions(sheet, sheet.extraConditions + 3);
-    else if ((condition && isAttack) || !hadDeterm || sheet.scene.statuses.includes('Vulnerável')) markConditions(sheet, before + 1);
+    else if (vulnerable || (condition && isAttack) || !hadDeterm || sheet.scene.statuses.includes('Vulnerável')) markConditions(sheet, before + 1);
     else setCurrentDetermination(sheet, stats.currentDeterm, Math.max(0, stats.currentDeterm - net));
   }
   sheet.scene.lastTest = 0;
   const effect = conditionCount(sheet) > before ? ' · Condição marcada' : '';
-  recordPlay(sheet, 'Dano recebido · ' + raw + ' − RD ' + rd + ' = ' + net + effect);
+  recordPlay(sheet, 'Dano recebido · ' + raw + ' − RD ' + rd + ' = ' + net + effect + (vulnerable?' · Vulnerável contra esta fonte':'')+(sensory?' · Desvantagem na próxima rolagem':''));
   return true;
 }
 

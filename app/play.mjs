@@ -80,6 +80,7 @@ export function newTurn(sheet) {
 }
 
 function resetScene(sheet) {
+  sheet.scene.firstAttackDone=false;
   if (sheet.scene.immortalOffered) sheet.scene.immortalUsed = true;
   sheet.scene.immortalOffered = false;
   sheet.scene.immortalPending = false;

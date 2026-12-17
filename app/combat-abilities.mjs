@@ -1,7 +1,10 @@
-import { equipmentById } from './entropy-data.mjs';
+import { tierNumber,equipmentById } from './entropy-data.mjs';
 import { canReact, detCost, payAction, recordPlay } from './combat.mjs';
 
 const abilities = [
+  {id:'case',name:'Caso Arquivado',archetype:'detetive',use:'editionUses',note:'Até o fim da Cena, escolha Interação social ao testar. A Desvantagem entra no cálculo.'},
+  {id:'inspire',name:'Presença Inspiradora',skill:'Presença Inspiradora',use:'roundUses',det:3},
+
   { id: 'biochem', name:'Análise Bioquímica', power:'hiperosmia', actions:1, det:1, note:'Analise algo Próximo ou perceba mentira pelo suor. Vantagem na próxima interação social com o alvo.' },
   { id: 'notes', name: 'Caderno de Anotações', skill: 'Caderno de Anotações', use: 'editionUses', note: 'Revele um detalhe ou conexão. Recebeu 1 Ponto de Roteiro.' },
   { id: 'documents', name: 'Documentos Falsos', knowledge: 'espionagem', use: 'editionUses', note: 'Crie documentos para uma pessoa.' },
@@ -30,14 +33,14 @@ const abilities = [
   { id: 'here', name: 'Tô Aqui!', power: 'forca-de-aceleracao', grade: 3, reaction: true, actions: 1, det: 4, use: 'roundUses', note: 'Reaja ao ser alvo de um ataque. Anule o Dano e reapareça Próximo à fonte.' },
   { id: 'speed-item', name: 'É pra Já! · item comum', power: 'forca-de-aceleracao', grade: 2, use: 'editionUses', note: 'Obtenha um item comum que esteja no mesmo Local.' },
   { id: 'speed-move', name: 'É pra Já! · movimento antes ou depois de atacar', power: 'forca-de-aceleracao', grade: 2, move: true, actions: 0, use: 'turnUses', note: 'Uma Ação de Movimento gratuita por Turno, antes ou depois de um Ataque.' },
-  { id: 'truth', name: 'Verdade e Justiça', skill: 'Verdade e Justiça', det: 4, use: 'sceneUses', use: 'sceneUses',
+  { id: 'truth', name: 'Verdade e Justiça', skill: 'Verdade e Justiça', det: 4, use: 'sceneUses',
     note: 'Passe no Teste para revelar a verdade, mostrar o invisível ou expor corrupção.' },
 ];
 
 export function combatAbilities(sheet, stats) {
   const { scene } = sheet;
   const movementBlocked = scene.statuses.some((status) => ['Imobilizado', 'Congelado'].includes(status));
-  return abilities.filter((item) => (!item.power || stats.powerGrade(item.power) >= (item.grade ?? 1)) &&
+  return abilities.filter((item) => (!item.archetype||item.archetype===sheet.archetype) && (!item.power || stats.powerGrade(item.power) >= (item.grade ?? 1)) &&
     (!item.knowledge || stats.gifts.knowledge.has(item.knowledge) || sheet.knowledge.some(k=>k.key===item.knowledge)) &&
     (!item.skill || sheet.skills.some((skill) => skill.toLowerCase() === item.skill.toLowerCase())) &&
     (item.id !== 'giant' || !stats.giant)
@@ -61,12 +64,14 @@ export function useCombatAbility(sheet, stats, id) {
   const ability = combatAbilities(sheet, stats).find((item) => item.id === id);
   if (!ability || ability.disabled || !payAction(sheet, stats, ability.actions, ability.det, ability.reaction)) return false;
   if (ability.use) sheet.scene[ability.use].push(id);
+  if(id==='case') sheet.scene.sceneUses.push('case-active');
+  if(id==='inspire') ability.note='Aliados que veem ou ouvem você recebem +'+tierNumber(sheet.tier)+' na próxima rolagem.';
   if (id === 'notes') sheet.scene.points++;
   if (id === 'giant') sheet.scene.giant = true;
   if (id === 'brace') sheet.scene.brace = true;
   const defense = id === 'block' ? stats.defense + stats.attrs.Resistência : stats.defense + stats.attrs.Agilidade;
   const result = id === 'block' || id === 'dodge' ? 'Defesa ' + defense : ability.note;
-  recordPlay(sheet, [ability.name, ability.actions ? ability.actions + ' Ação(ões)' : '', ability.det ? ability.det + ' DET' : '', result].filter(Boolean).join(' · '));
+  recordPlay(sheet, [ability.name, ability.actions ? ability.actions + (ability.actions===1?' Ação':' Ações') : '', ability.det ? ability.det + ' DET' : '', result].filter(Boolean).join(' · '));
   return true;
 }
 

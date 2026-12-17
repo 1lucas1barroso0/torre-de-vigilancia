@@ -116,6 +116,7 @@ guides.experimento = [
   'Vantagem em Mente para ciência. Escolha Ciências Biológicas, Medicina ou Tecnologia.'];
 
 const introductions = {
+  'feiticaria':'Use Espírito para ataques, disputas, barreiras e efeitos sustentados. Todos os efeitos até seu Grau estão disponíveis. A forma de conjurar fica a seu critério.',
   'absorcao-de-energia':'Guarde até 5 Cargas por Grau. Elas se dissipam no fim da Cena.',
   'ataque-supersonico':'Some +2 por Grau em testes para interagir com objetos por meio do som.',
   'mimetismo-animal':'Ative até uma adaptação por Grau, por 1 DET cada. Elas duram a Cena.',
@@ -154,7 +155,7 @@ export function learned(sheet, item, stats) {
     const hint = name === 'Tudo Pode Ser Cortado' ? 'Envolto causa 2 de Dano por Rodada.' :
       title === 'Golpe Preciso' ? 'Bônus no teste +' + stats.die + '.' : '';
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
-      [...facts,effect,hint,note].filter(Boolean).join(' · ')]);
+      [...facts,effect,hint,note].filter(Boolean).join(' · '),{name,title,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
   }
   for(const child of linkedPowers(item)){
     lines.push([powerById[child.key].name+' · Grau '+child.grade,'Concedido por '+powerById[item.key].name+'. Use nas condições descritas acima.']);

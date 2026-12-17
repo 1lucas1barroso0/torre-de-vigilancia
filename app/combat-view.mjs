@@ -1,5 +1,6 @@
-import { attributes, equipment, equipmentById } from './entropy-data.mjs';
-import { actionPenalty, attackOptions, combatValues } from './combat.mjs';
+import { learned } from './hero-guide.mjs';
+import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
+import { detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
 import { carriedGadgets, combatAbilities, hasTrait } from './combat-abilities.mjs';
 import { equipmentRules } from './manual-catalog.mjs';
 import { actionsForTurn } from './play.mjs';
@@ -13,11 +14,52 @@ const check = (name, label, checked = false) => '<label class="checkbox"><input 
   (checked ? ' checked' : '') + '> ' + label + '</label>';
 const edge = numeric('Vantagens menos Desvantagens da situação', 'edge', 0, -10, 10);
 
+// Use as mesmas opções da ficha. Custos variáveis continuam visíveis para decisão da mesa.
+export function guidedActions(sheet,stats){
+  const dedicated=new Set(combatAbilities(sheet,stats).map(a=>a.name));
+  const entries=[];
+  for(const item of stats.powerRows){
+    if(['equipamento-unico','exoesqueleto'].includes(item.key)&&!item.equipped) continue;
+    for(const [,text,rule] of learned(sheet,item,stats)){
+      if(!rule?.activation || /Passiva|Cena|Ativar sentido/.test(rule.activation) || dedicated.has(rule.title) ||
+         ['Golpe Preciso','Disparo Básico','Raio Místico','Descarga em Arco'].includes(rule.title)) continue;
+      const cost=rule.cost?.match(/^(\d+) DET$/);
+      const actions=rule.activation.startsWith('Ação Livre')?0:Number(rule.activation.match(/(\d+) Aç/)?.[1]||1);
+      const reaction=/Reação/i.test(rule.activation);
+      const label=rule.title+' · '+(item.name||powerById[item.key]?.name);
+      const entry={label,text,actions,det:cost?Number(cost[1]):null};
+      if(!reaction||/ou reação/i.test(rule.activation)) entries.push(entry);
+      if(reaction) entries.push({...entry,reaction:true,label:label+' · Reação'});
+    }
+  }
+  return entries;
+}
+
+export function updateActionFields(form,sheet){
+  const stats=combatValues(sheet);
+  const choice=guidedActions(sheet,stats)[Number(form.elements.preset.value)];
+  const {label,actions,det,power,reaction,attack}=form.elements;
+  label.value=choice?.label||'';
+  actions.value=choice?.actions??1;
+  det.value=choice?.det??0;
+  label.readOnly=actions.readOnly=!!choice;
+  det.readOnly=choice?.det!=null;
+  power.checked=!!choice;
+  reaction.checked=!!choice?.reaction;
+  attack.checked=false;
+  for(const input of [power,reaction]) input.closest('label').hidden=!!choice;
+  const guide=form.querySelector('.action-guide');
+  guide.textContent=choice?[choice.text,choice.det==null?'Confira o custo indicado e informe a DET necessária.':
+    'Custo nesta Cena · '+detCost(sheet,choice.det,choice.actions,true)+' DET.'].join(' '):'';
+}
+
 export function combatDialog(kind, sheet, base) {
   const stats = combatValues(sheet, base);
+  const penalty=sheet.scene.sensoryPenalty?'<p class="rule-hint">Estímulo intenso · Desvantagem automática nesta rolagem.</p>':'';
+
   if (kind === 'attack') {
     const attacks = attackOptions(sheet, stats);
-    return select('Ataque', 'id', attacks.map(({ id, label }) => option(id, label)).join('')) +
+    return penalty+select('Ataque', 'id', attacks.map(({ id, label }) => option(id, label)).join('')) +
       '<div class="form-grid two">' +
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
@@ -30,17 +72,21 @@ export function combatDialog(kind, sheet, base) {
       (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET no ataque corpo a corpo desarmado') : '');
   }
   if (kind === 'damage') {
+    const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',sheet.limitName],['marciano','Dano de fogo'],['velocista','Dano de frio'],['kryptoniano','Exposição à kryptonita verde']]).get(sheet.origin);
     return '<div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
       numeric('RD aplicável ao dano recebido', 'rd', stats.rd +
         (sheet.scene.brace ? stats.powerGrade('resistencia-aprimorada') : 0), 0, 100000) + '</div>' +
       '<p class="fine muted">Ajuste a RD se algum bônus não cobrir a fonte. Inclua Aguentar o Tranco somente para o próximo ataque recebido.</p>' +
+      (trigger?check('trigger',esc(trigger)+' · aplicar Vulnerável neste ataque'):'')+
       check('isAttack', 'Dano de um Ataque', true) + check('critical', 'Foi uma Página Dupla de Ataque') +
       check('condition', 'Absorver todo o Dano do Ataque marcando uma Condição');
   }
   if (kind === 'action') {
-    return '<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
+    const presets=guidedActions(sheet,stats);
+    return (presets.length?select('Usar uma habilidade','preset',option(-1,'Outra ação')+presets.map((p,i)=>option(i,p.label)).join(''))+
+      '<p class="rule-hint action-guide" aria-live="polite"></p>':'')+'<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
       '<div class="form-grid two">' + numeric('Ações', 'actions', 1, 0, sheet.scene.actions) +
-      numeric('Custo em DET', 'det', 0, 0, stats.currentDeterm) + '</div>' +
+      numeric('Custo base em DET', 'det', 0, 0, 100000) + '</div>' +
       check('attack', 'Conta como um Ataque') + check('reaction', 'É uma Reação') + check('power', 'Ativação de um Poder');
   }
   if (kind === 'initiative') {
@@ -50,9 +96,16 @@ export function combatDialog(kind, sheet, base) {
   const rescue = sheet.scene.mode === 'resgate' ? select('Ações Heroicas de Resgate', 'actions',
     [option(0, 'Teste sem gastar Ações'), ...[1, 2, 3].slice(0, sheet.scene.actions)
       .map((count) => option(count, count + (count === 1 ? ' Ação' : ' Ações')))].join('')) : '';
-  return '<div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
+  const contexts=testContexts(sheet,stats);
+  const senses=stats.powerRows.filter(p=>['visao-especial','olfato-especial','audicao-especial'].includes(p.key));
+  const ia=sheet.origin==='construto'&&sheet.constructUpgrade==='IA Tática';
+  return penalty+'<div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
     numeric('Tensão ou total do oponente', 'target', 15, -500, 500) + edge +
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +
+    (contexts.length?select('Situação', 'context',option('','Teste comum')+contexts.map(([id,label])=>option(id,label)).join('')):'')+
+    (ia||senses.length?'<fieldset class="mind-options" disabled hidden><legend>Teste de Mente</legend>'+
+      (senses.length?select('Sentido usado','sense',option('','Sem sentido especial')+senses.map(p=>option(p.key,powerById[p.key].name+' +'+2*p.grade)).join(''))+check('paid','Já paguei a ativação deste sentido. Caso contrário, descontar o custo agora.'):'')+
+      (ia?numeric('IA Tática · DET para somar ao teste','tactical',0,tierNumber(sheet.tier)*2):'')+'</fieldset>':'')+
     check('opposed', 'Teste Oposto · compare os totais') +
     '<p class="fine muted">Escolha a Tensão com o Editor. Ferido e os Status ligados ao Atributo entram no cálculo.</p>';
 }
@@ -94,10 +147,10 @@ export function combatPanel(sheet, base) {
     button('Receber Dano', 'combat-dialog', 'shield', 'btn', 'data-id="damage"') +
     button('Registrar Ação', 'combat-dialog', 'plus', 'btn', 'data-id="action"' + (available ? '' : ' disabled')) +
     button('Nova Rodada', 'combat-round', 'history', 'btn') + '</div>';
-  const details = '<div class="button-row">' + choices.map(({ id, name, det, actions, disabled, use }) =>
+  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><div class="button-row">' + choices.map(({ id, name, det, actions, disabled, use }) =>
     button(name + (use && sheet.scene[use].includes(id) ? ' · usado' : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
       (disabled || !available ? ' disabled' : ''))).join('') +
-    (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div>';
+    (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div></details>';
   const initiative = stats.initiative + sheet.scene.initiativeBoost;
   const facts = '<p>Iniciativa ' + initiative + ' · Defesa ' + stats.defense + ' · Bloqueio ' + (stats.defense + stats.attrs.Resistência) +
     ' · Esquiva ' + (stats.defense + stats.attrs.Agilidade) + ' · RD ' + stats.rd + '</p><p class="fine muted">' +
