@@ -323,7 +323,10 @@ export function quotePower(sheet, item, gifts = originBenefits(sheet).powers) {
   if (!option || option.pax == null) return null;
   const elevated = sheet.origin === 'novo-deus' && tierNumber(sheet.tier) >= 4 && sheet.exclusivePower === option.id;
   const carrier = option.group === 'Artefato' && sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===option.name);
-  const authorized = inherent > 0 || elevated || carrier;
+  // Livro, pp. 53 e 191. Graus concedidos não tornam as compras seguintes parte do kit.
+  const martialRate = sheet.origin === 'metahumano' && martialPowers.includes(item.key) &&
+    sheet.traits.some(t=>t.key==='metalutador' && t.answers?.training===option.name);
+  const authorized = martialRate || elevated || carrier;
   const magicDiscount = Number(sheet.origin === 'homo-magi' && option.group === 'Magia' && option.id === sheet.magicTradition);
   const cost = item.limited && option.group !== 'Artefato' ? Math.max(2, option.pax - magicDiscount - 1) : option.pax - magicDiscount;
   return paid * cost * (inside || authorized || !sheet.origin ? 1 : 2);

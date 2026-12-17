@@ -96,3 +96,36 @@ test('todos os poderes têm efeitos por Grau e o seletor respeita as opções',(
  }
  assert.equal(total,770);
 });
+
+test('Duke | Adaptação Superior e Grau do kit juntos, separados ou independentes',()=>{
+  for(const [originGift,freePower,cost,spent] of [
+    ['presas-garras','presas-garras',23,60],
+    ['presas-garras','olfato-especial',25,62],
+    ['presas-garras','sem-beneficio',27,64],
+    ['','presas-garras',27,64],
+  ]){
+    const s=newSheet({...duke,originGift,freePower,attrs:{...duke.attrs,Potência:0},equipment:[],
+      knowledge:duke.knowledge.filter(k=>k.key!=='subterfugio'),
+      powers:[...duke.powers,{key:'arma-de-energia',damageAttribute:'Espírito'},{key:'hiperosmia'}]});
+    const copy=normalizeSheet(JSON.parse(JSON.stringify(s)));
+    const stats=calculate(copy);
+    assert.equal(copy.freePower,freePower);
+    assert.equal(copy.originGift,originGift);
+    assert.equal(stats.costs.powers,cost);
+    assert.equal(stats.spent,spent);
+    assert.equal(stats.left,60-spent);
+    assert.equal(sheetIssues(copy).some(t=>t.includes('do orçamento')),spent>60);
+    assert.ok(printableSheet(copy).includes(spent+' / 60'));
+  }
+});
+
+test('Graus concedidos não isentam a evolução fora do kit do multiplicador',()=>{
+  const tech={skills:['Conhecimento Tecnológico'],skillPower:'arma-de-energia'};
+  const price=(fields,key,grade,extra={})=>calculate(newSheet({tier:'B',...fields,powers:[{key,grade,...extra}]})).costs.powers;
+  assert.equal(price({...tech,origin:'meta-animal'},tech.skillPower,1),0);
+  assert.equal(price({...tech,origin:'meta-animal'},tech.skillPower,2),8);
+  assert.equal(price({...tech,origin:'meta-animal'},tech.skillPower,2,{limited:true}),6);
+  assert.equal(price({...tech,origin:'humano',freePower:tech.skillPower},tech.skillPower,3),4);
+  assert.equal(price({origin:'metahumano',traits:[{key:'metalutador',answers:{training:'Artes Marciais'}}]},'artes-marciais',2),6);
+  assert.equal(price({origin:'meta-animal'},'equipamento-unico',2,{embeddedPower:'campo-de-forca'}),10);
+});
