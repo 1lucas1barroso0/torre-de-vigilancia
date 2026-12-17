@@ -635,8 +635,17 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
     .map(a=>detail([a.name,a.reaction?'Reação':a.actions+(a.actions===1?' Ação':' Ações'),a.det+' DET',a.disabled?'indisponível agora':''].filter(Boolean).join(' · '),
       defenses[a.id]?'Defesa '+defenses[a.id]+' contra ataques à distância.':a.note)).join('');
   const rolls=attackOptions(sheet,stats);
+  const cards = content => content ? '<div class="attack-cards">'+content+'</div>' : '';
   const attacks=stats.swarm||stats.energyForm ? detail('Ataques suspensos','Saia da forma atual para voltar a atacar.') :
-    rolls.length ? '<div class="attack-cards">'+rolls.map(a=>detail(a.label,attackText(a))).join('')+'</div>' : '';
+    rolls.map(a=>detail(a.label,attackText(a))).join('');
+  const applied = (stats.effects || []).map(line=>{
+    const [source,...effect]=line.split(/ [•·] /);
+    return detail(source,effect.join(' · '));
+  });
+  if(stats.naturalWeaponBonus) applied.push(detail('Armas Naturais','+'+stats.naturalWeaponBonus+' no Ataque desarmado e com armas naturais.'));
+  if(sheet.origin==='meta-animal') applied.push(detail('Adaptação Superior','+1 no Dano com presas, garras ou chifres.'));
+  const piercing=rolls.find(a=>a.id==='natural')?.ignore;
+  if(piercing) applied.push(detail('Rasgar Armadura','Presas e garras ignoram '+piercing+' de RD do alvo.'));
   const techniques=new Set();
   const covered=new Set(['Armas Naturais','Disparo Amplificado','Pugilista','Artista Marcial','Rasgar Armadura',...defensive.map(a=>a.name)]);
   if(stats.powerGrade('superforca')) covered.add('Golpe Poderoso');
@@ -718,20 +727,20 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
     (sheetIssues(sheet,base).length ? block('Pendências',sheetIssues(sheet,base).map(msg=>detail(msg,'')).join('')) : '') +
     block('Atributos', '<div class="print-attributes">' + attributes.map((attr) => row(attr, sign(stats.attrs[attr]))).join('') + '</div>') +
     block('Valores de jogo', '<div class="print-attributes">' + Object.entries(statLabels).map(([key, label]) => row(label, String(shownStat(key, stats[key])))).join('') + '</div>') +
-    (stats.effects?.length?block('Bônus já aplicados',stats.effects.map(line=>detail(line,'')).join('')):'') +
+    (applied.length?block('Bônus já aplicados','<div class="applied-list">'+applied.join('')+'</div>'):'') +
     block('Condições e cena', '<div class="print-facts">' + row('Determinação atual', stats.currentDeterm+' / '+stats.maxDeterm) + row('Pontos de Roteiro', String(sheet.scene.points)) +
     row('Ações',sheet.scene.actions+' / '+actionsForTurn(sheet)) + row('Reação',canReact(sheet)?'Disponível':'Indisponível') + row('Recuperar-se',sheet.scene.recovered?'Já usado nesta Cena':'□ Uma vez por Cena') + row('Condições', conditions.map((item) => (sheet.scene.conditions.includes(item) ? '☑\u00a0' : '□\u00a0') + item).join('  ')) +
     row('Status', [...activeStatuses, sheet.scene.status].filter(Boolean).join(' · ')) +
     (sheet.extraConditions ? row('Caixas adicionais', sheet.scene.extraMarked + ' / ' + sheet.extraConditions) : '') +
     (sheet.expansion ? row('Reputação do grupo', sign(sheet.scene.reputation)) : '') + '</div>') +
-    block('Ataques e defesas',detail('Esquiva '+defenses.dodge+' · Bloqueio físico '+defenses.block,
+    block('Ataques e defesas',cards(detail('Esquiva '+defenses.dodge+' · Bloqueio físico '+defenses.block,
       'Para se esquivar ou bloquear, use uma Reação. Os valores já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
       (defenses.projectile?detail('Kevlar · RD '+(stats.rd+defenses.projectile),'Só contra projéteis físicos. Escolha essa opção em Receber Dano.'):'') +
-      defensesText + attacks +
+      defensesText) + cards(attacks) + cards(
       (stats.precise ? detail('Golpe Preciso · 1 Ação e 1 DET','Some '+stats.die+' ao teste de ataque desarmado ou com armas naturais.'):'') +
-      (stats.powerGrade('superforca')?detail('Golpe Poderoso · 1 Ação e 1 DET','Some um dado de Dano ao acertar um ataque corpo a corpo.'):'') +
+      (stats.powerGrade('superforca')?detail('Golpe Poderoso · 1 Ação e 1 DET','Some um dado de Dano ao acertar um ataque corpo a corpo.'):'')) + cards(
       (techniques.size?detail('Técnicas descritas em Poderes',[...techniques].join(' · ')) : '') +
-      (combatExtras.length?detail('Outros recursos de combate',combatExtras.join(' · ')) : '')) +
+      (combatExtras.length?detail('Outros recursos de combate',combatExtras.join(' · ')) : ''))) +
     effects +
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
     '<div class="sheet-reference">' + block('Interlúdio',detail('Identidade '+sheet.identity,identityText(sheet.identity),'pp. 228–229')) +
