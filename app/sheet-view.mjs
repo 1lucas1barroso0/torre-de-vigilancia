@@ -8,7 +8,7 @@ import {
 } from './entropy-data.mjs';
 import { guides, skillText, resourceText, identityText, learned, quick } from './hero-guide.mjs';
 import { attackOptions, combatValues, canReact } from './combat.mjs';
-import { kitChoices, originBenefits, grantedOptions, royalOptions, labOptions, archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
+import { catalogPlan, kitChoices, originBenefits, grantedOptions, royalOptions, labOptions, archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
 import {
   additionalTrainingOptions, maxChoiceRank, needsAttribute, choiceCount, choicesForPower, damageTypes, limitationExamples, martialPowers, missionTypes,
   reachOptions, referenceForPower, statuses, uniqueEquipmentKinds, uniqueEquipmentPowers, weaponTypes,
@@ -334,6 +334,10 @@ function rowEditor(type, item, sheet, stats) {
     if (type === 'equipment') fields += gearFields(item, prefix, spec,sheet);
   }
   fields += decisions(item,sheet).map(f=>{
+    if(item.key==='portador' && f.id==='artifact'){
+      const linked=sheet.powers.find(p=>powerById[p.key]?.name===f.value && !inOriginKit(sheet,powerById[p.key]) && !stats.gifts.powers[p.key] && p.key!=='equipamento-unico');
+      if(linked) return '<p class="rule-hint">Vinculado a <b>'+esc(f.value)+'</b>. Para trocar, remova esse Artefato em Poderes.</p>';
+    }
     if(item.key==='arma-iconica' && f.id==='subject'){
       const weapons=sheet.equipment.filter(w=>equipmentById[w.key]?.group==='Arma' && w.name.trim());
       const selected=item.answers.weaponId;
@@ -344,12 +348,27 @@ function rowEditor(type, item, sheet, stats) {
     }
     return decisionInput([f.label,f.options],prefix+'.answers.'+f.id,f.value);
   }).join('');
-  if(type==='powers') fields+=powerChoices(selectionPower(item),sheet,prefix);
+  if(type==='traits'){
+    const plan=catalogPlan(sheet,type,item.key,stats);
+    if(plan.row) fields+=button('Adicionar '+plan.name+' · '+plan.cost+' PAX','add-row','plus','btn compact',
+      'data-list="'+plan.list+'" data-id="'+plan.row.key+'"');
+  }
+  if(type==='traits' && ['metalutador','atirador-nato'].includes(item.key)){
+    const training=stats.powerRows.find(p=>item.key==='atirador-nato'?p.key==='atirador':powerById[p.key]?.name===item.answers.training);
+    const shared=item.key==='atirador-nato' && sheet.traits.some(t=>t.key==='metalutador'&&t.answers.training===powerById.atirador.name);
+    if(training && !shared) fields+=powerChoices(training,sheet,'powers.'+training.id);
+  }
+  if(type==='powers'){
+    const plan=catalogPlan(sheet,type,item.key,stats);
+    if(plan.authorized) fields+='<p class="rule-hint">Portador já aplicado · custo normal por Grau.</p>';
+    if(plan.row) fields+=button('Vincular Portador · '+plan.cost+' PAX','add-row','plus','btn compact','data-list="traits" data-id="portador"');
+    fields+=powerChoices(selectionPower(item),sheet,prefix);
+  }
   const notes=textarea(item.limited?'Como o Poder é limitado?':'Detalhes',prefix+'.note',item.note,'rows="2"');
   fields+=item.limited || item.note || !spec ? notes : '<details class="optional-notes"><summary>Adicionar nota</summary>'+notes+'</details>';
   return '<article class="resource-row" tabindex="-1" data-resource="' + esc(item.id) + '"><div class="resource-header"><div><h3 data-row-title="' + type + ':' +
     esc(item.id) + '">' + esc(title) + '</h3><p class="fine"' + (item.granted ? '' : ' data-row-value="' + type + ':' + esc(item.id) + '"') + '>' +
-    esc(item.granted ? 'Concedido · Grau ' + item.grade : currency) + '</p></div><div class="button-row">' + reference + remove +
+    esc(item.granted ? (type==='powers'?'Concedido · Grau ' + item.grade:'Concedido') : currency) + '</p></div><div class="button-row">' + reference + remove +
     '</div></div>' + fields + (type === 'powers' ? '<details class="learned"><summary>O que posso usar agora?</summary>'+learned(sheet,item,stats).map(([name,text]) =>
       '<p class="rule-hint"><b>'+esc(name)+'</b> '+esc(text)+'</p>').join('')+'</details>' :
       '<p class="rule-hint">'+esc(resourceText(type,spec?.name))+'</p>') + '</article>';
@@ -370,6 +389,8 @@ function resourcesView(sheet, stats, powersOnly = false) {
       (perene ? select('Conhecimento gratuito de Perene', 'pereneKnowledge', pereneKnowledge.map((id) => knowledgeById[id]),
         sheet.pereneKnowledge, 'Escolha um Conhecimento') : '') +
       gifted.map(key=>{
+        if(type==='traits' && ['motorista-fantastico','atirador-nato','arma-iconica'].includes(key))
+          return rowEditor(type,{key,id:'grant-'+key,answers:{},note:'',granted:true},sheet,stats);
         const name=config.index[key].name;
         const prompts=decisions({key},sheet);
         return '<div class="resource-row" data-resource="grant-'+key+'"><details class="learned"><summary>'+esc(name)+' · concedido</summary><p>'+esc(resourceText(type,name))+'</p></details>'+
@@ -619,7 +640,8 @@ export function libraryRows(type, query, sheet) {
   const group = collections[type];
   const normalize = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const search = normalize(query.trim());
-  const gifts=originBenefits(sheet);
+  const stats=calculate(sheet);
+  const gifts=stats.gifts;
   const priority=item=>{
     if(!search) return type==='powers' && sheet.origin ? (blockedByOrigin(sheet,item)?3:inOriginKit(sheet,item)?0:1) : 0;
     const name=normalize(item.name);
@@ -635,13 +657,16 @@ export function libraryRows(type, query, sheet) {
   return available.length ? available.map((item) => {
     const duplicateAllowed = ['treinamento-adicional', 'equipamento-unico', 'academico', 'pet', 'veiculo-especial'].includes(item.id) || type === 'equipment';
     const duplicate = !duplicateAllowed && (sheet[type].some((row) => row.key === item.id) || (type==='powers'?!!gifts.powers[item.id]:gifts[type]?.has(item.id)));
-    const blocked = type === 'powers' && blockedByOrigin(sheet, item);
+    const plan=duplicate?{}:catalogPlan(sheet,type,item.id,stats);
+    const blocked=plan.reason;
     const gift=gifts.powers[item.id]||0;
-    const price=type==='powers'?quotePower(sheet,{key:item.id,grade:gift||1},gifts.powers):quoteResource(sheet,type,{key:item.id},gifts);
-    const details = [item.group, price==null?'Custo a definir':price===0?'Já concedido':price+' PAX'+(type==='powers' && item.max>1?'/Grau':''),
+    const price=plan.authorized||plan.row?.key==='portador'?item.pax:type==='powers'?quotePower(sheet,{key:item.id,grade:gift||1},gifts.powers):quoteResource(sheet,type,{key:item.id},gifts);
+    const details = [item.group, plan.row?
+      (price==null?'Custo a definir':price+' PAX')+' + '+plan.name+' ('+plan.cost+' PAX)'+(price==null?'':' · Total inicial '+(price+plan.cost)+' PAX'):
+      price==null?'Custo a definir':price===0?'Já concedido':price+' PAX'+(type==='powers' && item.max>1?'/Grau':''),
       duplicate && price!==0?'Já adicionado':'',
       item.page ? 'p. ' + item.page : '', item.expansion ? 'Vanguard Bay' : '',
-      type === 'powers' && sheet.origin ? (blocked ? 'Indisponível para esta Origem' : inOriginKit(sheet, item) ? 'Do kit' : 'Fora do kit') : ''];
+      blocked || (type === 'powers' && sheet.origin ? (inOriginKit(sheet, item) ? 'Do kit' : 'Fora do kit') : '')];
     const description=type==='powers'?referenceForPower(item.id).filter(([rank,,name])=>rank<=1 || (search.length>=3 && normalize(name).includes(search)))
       .map(([rank,page,name])=>'<p><b>'+esc(name)+(rank?' · Grau '+rank:'')+'</b><br>'+esc(powerEffects[page]?.[name])+'</p>').join(''):
       '<p>'+esc(resourceText(type,item.name))+'</p>';

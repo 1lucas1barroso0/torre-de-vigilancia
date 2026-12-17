@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newSheet,normalizeSheet,sheetReview} from '../app/entropy.mjs';
-import {sheetView,printableSheet} from '../app/sheet-view.mjs';
+import {removeLinkedPurchase,catalogPlan,calculate,newSheet,normalizeSheet,sheetReview} from '../app/entropy.mjs';
+import {libraryRows,sheetView,printableSheet} from '../app/sheet-view.mjs';
 import {attackOptions,combatValues,receiveDamage,rollAttribute} from '../app/combat.mjs';
 import {useCombatAbility} from '../app/combat-abilities.mjs';
 import {limitationExamples,personalLimit} from '../app/rule-options.mjs';
@@ -51,5 +51,54 @@ test('Olfato previamente ativado não cobra duas vezes',()=>{
   for(const n of [1,2]){
     rollAttribute(s,combatValues(s),{attribute:'Mente',sense:'olfato-especial',target:15,edge:0,modifier:0});
     assert.equal(s.scene.current,initial-n);
+  }
+});
+
+
+test('O catálogo inclui um pré-requisito pago uma única vez e antecipa o total',()=>{
+  for(const [type,key,total] of [['powers','elmo-do-destino',18],['traits','motorista-fantastico',8],['traits','atirador-nato',16]]){
+    const s=newSheet({tier:'C',origin:'metahumano'});
+    const plan=catalogPlan(s,type,key);
+    assert.ok(libraryRows(type,'',s).includes('Total inicial '+total+' PAX'));
+    s[plan.list].push(plan.row);
+    s[type].push({key});
+    const saved=normalizeSheet(s);
+    assert.equal(calculate(saved).spent,total);
+    assert.ok(!catalogPlan(saved,type,key).row);
+    if(type==='powers'){
+      assert.ok(catalogPlan(saved,type,'totem-tantu').reason);
+      assert.match(sheetView(saved,'resources'),/Vinculado a <b>Elmo do Destino/);
+    }
+  }
+});
+
+test('Benefícios retirados ficam fora do orçamento e retornam com as escolhas anteriores',()=>{
+  let s=newSheet({origin:'metahumano',traits:[{key:'metalutador',answers:{training:'Artes Marciais'}}],
+    powers:[{id:'origin-artes-marciais',key:'artes-marciais',choices:[{key:'artes-marciais:pugilista'}]}]});
+  s.traits[0].answers.training='Atirador';
+  s=normalizeSheet(s);
+  assert.equal(calculate(s).costs.powers,0);
+  assert.equal(s.powers.length,0);
+  assert.match(sheetView(s,'resources'),/powers.origin-atirador.choices.0.key/);
+  s.traits[0].answers.training='Artes Marciais';
+  s=normalizeSheet(JSON.parse(JSON.stringify(s)));
+  assert.equal(s.powers[0].choices[0].key,'artes-marciais:pugilista');
+  assert.equal(normalizeSheet(s).powers.length,1);
+});
+
+test('Versatilidade e Pilotagem concedidas dispensam a compra',()=>{
+  const s=newSheet({origin:'humano',humanTrait:'motorista-fantastico',originKnowledge:'pilotagem'});
+  assert.equal(calculate(s).spent,0);
+  assert.ok(!catalogPlan(s,'traits','motorista-fantastico').row);
+  assert.ok(catalogPlan(s,'traits','metalutador').reason);
+  assert.ok(catalogPlan(s,'traits','intelecto-brilhante').reason);
+});
+
+test('Remoção preserva pré-requisitos personalizados e desfaz compras automáticas intactas',()=>{
+  for(const note of ['','Minha técnica']){
+    const s=newSheet({traits:[{key:'atirador-nato',id:'nato'}],powers:[{key:'atirador',addedFor:'nato',note}]});
+    removeLinkedPurchase(s,'traits','nato');
+    assert.equal(s.powers.length,Number(!!note));
+    assert.equal(s.traits.length,0);
   }
 });

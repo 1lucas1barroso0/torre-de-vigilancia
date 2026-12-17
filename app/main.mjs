@@ -4,7 +4,7 @@ import { canonicalUrl, legacyOrigin, publicRoutes, siteName } from './site.mjs';
 import { categoryById, dcById } from './dc-data.mjs';
 import { available, compatibleDraft, conceptToSheet, nextRouletteStage, normalizeDraft, settle, stages } from './concept.mjs';
 import { conditions, equipmentById, powerById, slug } from './entropy-data.mjs';
-import { chooseKitPower, archetypeSlots, blockedByOrigin, calculate, inOriginKit, integer, newSheet, normalizeSheet, quotePower, quoteResource, sheetIssues, sheetReview, sign, uid } from './entropy.mjs';
+import { removeLinkedPurchase, catalogPlan, normalizeRow, chooseKitPower, archetypeSlots, calculate, inOriginKit, integer, newSheet, normalizeSheet, quotePower, quoteResource, sheetIssues, sheetReview, sign, uid } from './entropy.mjs';
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
@@ -448,12 +448,14 @@ function addRow(type, key) {
   const group = collections[type];
   if (!sheet || !group || (key && !Object.hasOwn(group.index, key))) return;
   if (!key && type !== 'attacks' && !sheet.homebrew) return;
-  if (type === 'powers' && blockedByOrigin(sheet, powerById[key])) return;
+  const plan=catalogPlan(sheet,type,key);
+  if(plan.reason) return;
   if (dialog.open) dialog.close();
   const id = uid();
   updateSheet((draft) => {
     const grade = type === 'powers' ? calculate(draft).gifts.powers[key] ?? 1 : 1;
     const entry = { id, key, grade };
+    if(plan.row) draft[plan.list].push({...plan.row,id:uid(),addedFor:id});
     draft[type].push(entry);
     if (type === 'equipment' && group.index[key]?.group === 'Armadura' || key === 'equipamento-unico') makeEquipped(draft, type, entry);
   });
@@ -904,7 +906,7 @@ const actions = {
   'remove-row': ({ list, id }) => {
     if (!Object.hasOwn(collections, list)) return;
     updateSheet((sheet) => {
-      sheet[list] = sheet[list].filter((row) => row.id !== id);
+      removeLinkedPurchase(sheet,list,id);
       if (list === 'powers' && sheet.freePower!=='sem-beneficio' && !calculate(sheet).powerRows.some((item) => item.key === sheet.freePower)) sheet.freePower = '';
     }, true, true);
   },
@@ -1050,11 +1052,11 @@ function updateField(control, fullRender) {
     if(path[0]==='freePower'){ chooseKitPower(next,raw); return; }
     if(['knowledge','traits'].includes(path[0]) && path[1]?.startsWith('grant-') && !next[path[0]].some(t=>t.id===path[1])){
       const key=path[1].slice(6);
-      if(calculate(next).gifts[path[0]].has(key)) next[path[0]].push({key,id:path[1],answers:{}});
+      if(calculate(next).gifts[path[0]].has(key)) next[path[0]].push({key,id:path[1],answers:{},note:''});
     }
     if(path[0]==='powers' && path[1]?.startsWith('origin-') && !next.powers.some(t=>t.id===path[1])){
       const grant=calculate(next).powerRows.find(t=>t.granted && t.id===path[1]);
-      if(grant) next.powers.push(normalizeSheet({powers:[grant]}).powers[0]);
+      if(grant) next.powers.push(normalizeRow(grant));
     }
     let target = next;
     let field = path[0];

@@ -36,11 +36,12 @@ export function newSheet(seed = {}) {
   });
 }
 
-function normalizeRow(raw) {
+export function normalizeRow(raw) {
   const value = record(raw);
   return {
     id: safeId(value.id),
     key: clean(value.key, 95),
+    addedFor: clean(value.addedFor,95),
     name: clean(value.name, 180),
     note: clean(value.note, 1500),
     grade: integer(value.grade ?? 1, 1, 100),
@@ -136,6 +137,30 @@ export function normalizeSheet(raw) {
   };
   for (const field of textFields) sheet[field] = clean(value[field], ['history', 'notes'].includes(field) ? 9000 : 1200);
   for (const field of listFields) sheet[field] = takeList(value[field]).map(normalizeRow);
+  // Guarde respostas de benefícios inativos sem convertê-los em compras.
+  sheet.savedGrants={};
+  for(const type of ['traits','knowledge','powers']){
+    const gifts=originBenefits(sheet);
+    const prefix=type==='powers'?'origin-':'grant-';
+    const active=row=>type==='powers'?!!gifts.powers[row.key]:gifts[type].has(row.key);
+    const stored=takeList(value.savedGrants?.[type]).map(normalizeRow)
+      .filter(row=>row.id===prefix+row.key && !sheet[type].some(t=>t.key===row.key));
+    const waiting=[];
+    sheet[type]=[...sheet[type],...stored].filter(row=>{
+      if(row.id!==prefix+row.key || active(row) || row.pax!=null) return true;
+      if(type==='powers' && (row.grade>1 || row.kitAdded || row.key===sheet.freePower)) return true;
+      waiting.push(row);
+      return false;
+    });
+    if(waiting.length) sheet.savedGrants[type]=waiting;
+  }
+  const carrier=sheet.traits.find(t=>t.key==='portador');
+  if(carrier && !carrier.answers.artifact){
+    const gifts=originBenefits(sheet);
+    const needed=sheet.powers.filter(p=>p.key!=='equipamento-unico' && powerById[p.key]?.group==='Artefato' &&
+      !inOriginKit(sheet,powerById[p.key]) && !gifts.powers[p.key]);
+    if(needed.length===1) carrier.answers.artifact=powerById[needed[0].key].name;
+  }
   const limit=personalLimit(sheet);
   sheet.limitChoice=limit.example?.name || (sheet.limitName || sheet.limitChoice==='custom' ? 'custom' : '');
   if(limit.types?.length===1) sheet.limitType=limit.types[0];
@@ -623,11 +648,6 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
     add('Caso Arquivado — combine com o Editor o caso em aberto e como ele afeta o herói.', 'archetype', undefined, sheet.detectiveCase?.trim()?'caseImpact':'detectiveCase');
   if (sheet.archetype === 'campeao-do-amanha' && !['Dar o Exemplo','A César o que é de César','Proteção'].includes(sheet.conductCode))
     add('Escolha o Código de Conduta que o herói segue.', 'archetype');
-  for (const item of sheet.equipment) {
-    if (equipmentById[item.key]?.group !== 'Arma') continue;
-    if (!item.name.trim()) add('Dê um nome ao equipamento para reconhecê-lo na mesa.', 'resources', item.id);
-
-  }
   if (sheet.homebrew && !sheet.homebrewNote.trim()) add('Registre as regras combinadas com o Editor na etapa Tier.', 'tier');
   if (sheet.limitName.trim() &&
       (!limitationTypes.includes(sheet.limitType) || (personalLimit(sheet).question && !sheet.limitNote.trim()))) {
@@ -675,4 +695,57 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
 
 export function sheetIssues(sheet, stats = calculate(sheet)) {
   return [...new Set(sheetReview(sheet, stats).map(({ message }) => message))];
+}
+
+// A mesma proposta alimenta o catálogo e a inclusão. Compras extras aparecem antes do toque.
+export function catalogPlan(sheet,type,key,stats=calculate(sheet)) {
+  const gifts=stats.gifts;
+  const power=powerById[key];
+  if(type==='traits'){
+    if(key==='metalutador' && sheet.origin!=='metahumano') return {reason:'Exige Origem Metahumano'};
+    if(key==='forca-interior' && sheet.origin!=='humano') return {reason:'Exige Origem Humano'};
+    if(key==='intelecto-brilhante' && stats.attrs.Mente<9) return {reason:'Exige Mente +9 ou mais'};
+    if(key==='fama' && sheet.tier==='D') return {reason:'Exige Tier C ou superior'};
+    if(key==='magia-falada' && !stats.powerRows.some(p=>powerById[p.key]?.group==='Magia'))
+      return {reason:'Escolha uma tradição em Poderes primeiro'};
+    if(key==='motorista-fantastico' && !gifts.knowledge.has('pilotagem') && !sheet.knowledge.some(k=>k.key==='pilotagem'))
+      return {list:'knowledge',row:{key:'pilotagem'},name:'Pilotagem',cost:quoteResource(sheet,'knowledge',{key:'pilotagem'},gifts)};
+    if(key==='atirador-nato' && !stats.powerRows.some(p=>p.key==='atirador')){
+      const row={key:'atirador',grade:1};
+      if(blockedByOrigin(sheet,powerById.atirador)||maxPowerGrade(sheet,powerById.atirador)<1)
+        return {reason:'Atirador indisponível para esta ficha'};
+      return {list:'powers',row,name:'Atirador · Grau 1',cost:quotePower(sheet,row,gifts.powers)};
+    }
+  }
+  if(type!=='powers'||!power) return {};
+  if(blockedByOrigin(sheet,power)) return {reason:'Indisponível para esta Origem'};
+  if(power.group!=='Artefato'||key==='equipamento-unico'||!sheet.origin||inOriginKit(sheet,power)||gifts.powers[key]) return {};
+  const existing=sheet.traits.find(t=>t.key==='portador');
+  if(existing?.answers.artifact && existing.answers.artifact!==power.name)
+    return {reason:'Portador já vinculado a '+existing.answers.artifact};
+  if(sheet.powers.some(p=>p.key!==key && p.key!=='equipamento-unico' && powerById[p.key]?.group==='Artefato' &&
+    !inOriginKit(sheet,powerById[p.key]) && !gifts.powers[p.key])) return {reason:'Só um Artefato fora do kit'};
+  if(existing) return {authorized:true};
+  return {list:'traits',row:{key:'portador',answers:{artifact:power.name}},name:'Portador',cost:traitById.portador.pax};
+}
+
+
+// Desfaça apenas a compra vinculada que ainda está intacta.
+export function removeLinkedPurchase(sheet,list,id){
+  const parent=sheet[list].find(row=>row.id===id);
+  if(!parent) return;
+  sheet[list]=sheet[list].filter(row=>row.id!==id);
+  const type=list==='powers'?'traits':parent.key==='atirador-nato'?'powers':'knowledge';
+  const expected=list==='powers' && powerById[parent.key]?.group==='Artefato'?'portador':
+    parent.key==='atirador-nato'?'atirador':parent.key==='motorista-fantastico'?'pilotagem':'';
+  if(!expected) return;
+  sheet[type]=sheet[type].filter(row=>{
+    if(row.addedFor!==id || row.key!==expected) return true;
+    const initial=normalizeRow({id:row.id,addedFor:id,key:expected,
+      answers:expected==='portador'?{artifact:powerById[parent.key].name}:{}});
+    const keep=JSON.stringify(normalizeRow(row))!==JSON.stringify(initial) ||
+      (type==='powers' && sheet.freePower===row.key);
+    if(keep) row.addedFor='';
+    return keep;
+  });
 }
