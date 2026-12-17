@@ -772,3 +772,84 @@ p + p{margin-top:.48rem}
 #combat-form :read-only:is(input[type=text],input[type=number]){color:var(--mint);border-color:transparent}
 .catalog-list .catalog-row{border-radius:7px 7px 0 0}
 #sheet-step-guide:empty{display:none}
+
+/* Criação e mesa */
+.step-meter{grid-column:1/-1;display:flex;gap:5px}
+.step-meter i{height:4px;flex:1;border-radius:3px;background:#304361}
+.step-meter .past{background:var(--mint)}
+.step-meter .current{background:var(--gold)}
+.editor-content{gap:1.35rem;grid-template-columns:minmax(0,1fr)}
+.editor-content .section-header,.editor-content .section-body{padding:clamp(1rem,2vw,1.45rem)}
+.editor-content .section-body,.editor-content .form-grid{gap:1rem}
+.editor-content :is(.section-body,.resource-row,.field-brief,.form-grid){min-width:0;overflow-wrap:anywhere}
+.editor-content .field-brief{padding:1rem;background:#0e192b;line-height:1.58}
+.editor-content .field-brief>span{display:block;margin:0 0 .7rem}
+.editor-content .skill-grid{gap:.75rem}
+.skill-grid .checkbox:has(:checked){background:#182d49}
+.limit-note{border-left:3px solid var(--gold);padding:.5rem .9rem;line-height:1.52}
+.limit-note>b{display:block;color:var(--gold);margin-bottom:.3rem}
+.editor-content .resource-row{gap:.95rem;padding:1rem;background:#101b2e;border-radius:12px}
+.resource-header{padding-bottom:.8rem;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.resource-header h3{font-size:1.16rem}
+.editor-content .learned p+p,.visual-sheet .printed-detail+.printed-detail{border-top:1px solid #839bbc32;padding-top:.7rem;margin-top:.55rem}
+.editor-content .learned p{line-height:1.6}
+.file-tools{margin-top:1rem;border-top:1px solid var(--line);padding-top:.85rem}
+.file-tools summary,[data-stage=play] .section-body>details>summary{cursor:pointer;color:var(--soft);font-weight:650}
+[data-stage=play] .section-body>details>summary{padding:.6rem 0}
+[data-stage=play] .section-body>details+details{border-top:1px solid var(--line)}
+[data-stage=play] .button-row:has([data-id="test"]),[data-stage=play] .button-row:has([data-action="turn"]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:.6rem}
+[data-stage=play] .button-row .btn{height:auto;white-space:normal}
+.combat-log li{padding:.55rem .2rem;border-bottom:1px solid var(--line)}
+.visual-sheet .print-block{margin-top:1.7rem}
+.visual-sheet .print-block h3{padding-bottom:.55rem;margin-bottom:.8rem}
+.visual-sheet .power-summary{padding:1rem;border-radius:10px;background:#142640;margin-top:.85rem}
+.visual-sheet .power-summary>.printed-detail:first-child{font-size:1.12rem;padding-top:0}
+.visual-sheet .printed-detail p{margin-top:.3rem;color:#cfddf1;line-height:1.57}
+.visual-sheet .print-attributes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.visual-sheet .print-attributes span{font:700 1.45rem/1.1 var(--display);color:var(--mint)}
+.visual-sheet .print-block>.print-fact{margin-top:.75rem}
+@media screen and (max-width:650px){
+  .editor-content .skill-grid,.editor-content .form-grid.two,.editor-content .form-grid.three{grid-template-columns:minmax(0,1fr)}
+  .editor-content .resource-row,.editor-content .field-brief{padding:.8rem}
+  .editor-content .resource-header>.button-row{width:100%;justify-content:space-between}
+  .visual-sheet .print-attributes,.visual-sheet .print-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .visual-sheet .print-facts .print-fact:last-child:nth-child(odd){grid-column:1/-1}
+  .visual-sheet .print-fact{min-width:0}
+  .visual-sheet .power-summary{padding:.75rem}
+  .visual-sheet .print-sheet{border:0;padding:.5rem}
+  [data-stage=play] .track-grid{grid-template-columns:minmax(0,1fr)}
+  [data-stage=play] .tracker{grid-template-columns:1fr auto;text-align:left;justify-items:start;gap:.2rem .45rem;align-items:center;padding:.85rem}
+  [data-stage=play] .track-number{grid-column:2;grid-row:1/3;text-align:center}
+  [data-stage=play] .track-number .icon-btn{width:40px;height:40px}
+  [data-stage=play] .button-row:has([data-id="test"]),[data-stage=play] .button-row:has([data-action="turn"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-stage=play] :is([data-action="combat-round"],[data-id="plot"]){grid-column:1/-1}
+  .sheet-step-buttons .btn{width:100%}
+  .sheet-step-buttons .primary{order:-1}
+}
+@media print{
+  .print-sheet{font-size:9.6pt;line-height:1.35}
+  .print-block{margin-top:4mm}
+  .print-block h3{font-size:16pt;padding:0 0 1.4mm;margin-bottom:1.6mm;border-bottom:1.1pt solid #607899}
+  .print-attributes,.print-facts{gap:1.3mm 3mm}
+  .print-fact{padding-left:2mm;border-left:1.6pt solid #b2c4d9}
+  .print-fact b{color:#314969}
+  .printed-detail{padding:1.1mm 0}
+  .printed-detail p{line-height:1.36;margin-top:.4mm}
+  .power-summary{border-left:2pt solid #b2c4d9;padding-left:3mm;margin-top:3mm}
+  .power-summary>.printed-detail:first-child{font-size:11.5pt;padding:0 0 .5mm}
+  .print-block:not([data-topic="Poderes"],[data-topic="História e anotações"]),.sheet-reference{break-inside:avoid-page}
+  .print-block>.print-fact{margin:1.8mm 0}
+  .sheet-reference footer{break-before:avoid}
+}
+.table-nav{display:flex;position:sticky;top:.35rem;z-index:3;gap:.2rem;padding:.28rem;background:#12243b;border:1px solid #365275;border-radius:12px;box-shadow:0 5px 18px #060e1c60;overflow-x:auto}
+.table-link{flex:1 0 auto;min-height:40px;padding:.4rem .32rem;border:0;border-radius:7px;font-family:inherit;font-size:.9rem;font-weight:650;line-height:1.3;color:#d7e7fa;background:transparent;cursor:pointer}
+.table-link:is(:focus-visible,:hover){background:#25436b;color:white}
+[data-stage=play] .sheet-section{scroll-margin-top:4.5rem}
+[data-stage=play] .section-header h2:focus{color:var(--mint)}
+.review-actions .file-tools{flex-basis:100%;order:1}
+@media screen and (max-width:650px){
+  .table-link{font-size:.76rem;padding-inline:.22rem}
+  [data-stage=play] .button-row:has([data-action="turn"]) .btn{padding-inline:.28rem;font-size:.85rem}
+  .editor-content .section-header:has([data-action="open-catalog"]) h2{font-size:1.48rem;overflow-wrap:anywhere}
+  .editor-content .section-header:has([data-action="open-catalog"])>div:nth-child(2){flex:1 1 max-content;min-width:0}
+}

@@ -920,6 +920,15 @@ const actions = {
   },
   'open-sheet': ({ id }) => openSheet(id),
   'new-sheet': () => addSheet(newSheet()),
+  'table-jump': ({id}) => {
+    const selector = {turn:'[data-field="scene.mode"]',roll:'[data-id="attack"]',health:'[data-condition]',manage:'[data-disclosure="scene-flow"]',notes:'[data-field="notes"]'}[id];
+    const panel = main.querySelector('[data-stage="play"] .editor-content '+selector)?.closest('.sheet-section');
+    if (!panel) return;
+    const heading=panel.querySelector('h2');
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+    panel.scrollIntoView({block:'start'});
+  },
   'sheet-tab': ({ id, resource, target }) => showSheetStep(id, resource, target),
   'close-dialog': () => dialog.close(),
   'open-catalog': ({ list }) => openCatalog(list),

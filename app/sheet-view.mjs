@@ -71,7 +71,7 @@ function originBox(sheet) {
     manualLink(catalogPath('origins', origin.id), sourceLabel('book', origin.page)) + '</span>' +
     (origin.detail ? '<p>' + esc(origin.detail) + '</p>' : '') +
     '<details class="learned"><summary>Ver Poderes do kit</summary><p>'+esc(powers.filter(p=>inOriginKit(sheet,p)&&!blockedByOrigin(sheet,p)).map(p=>p.name).join(' · '))+'</p></details>'+
-    (origin.limit ? '<p><b>Limitação da Origem</b> ' + esc(origin.limit) + '</p>' : '') + '</div>';
+    (origin.limit ? '<p class="limit-note"><b>Limitação da Origem</b> ' + esc(origin.limit) + '</p>' : '') + '</div>';
   if (origin.gift) content += select(origin.gift.label, 'originGift', byPowers(origin.gift.powers), sheet.originGift, 'Escolha um benefício');
   if (sheet.origin === 'humano') {
     content += '<div class="form-grid two">' + select('Conhecimento de Versatilidade', 'originKnowledge', knowledge, sheet.originKnowledge, 'Selecione') +
@@ -129,8 +129,8 @@ function identityView(sheet) {
     input('Nome civil', 'civil', sheet.civil, 'maxlength="120"') +
     select('Identidade', 'identity', ['Secreta', 'Pública'], sheet.identity) + '<p class="fine muted">' + esc(identityText(sheet.identity)) + '</p>' +
     input('Base de atuação', 'place', sheet.place) + input('Equipe ou afiliação', 'team', sheet.team) + '</div>' + artField, 'person') +
-    section('Limitações e história', 'Registre o que está em jogo quando o personagem age.',
-      limitFields(sheet) +
+    section('Limitações', 'Registre quando cada uma entra em jogo.', limitFields(sheet), 'flag') +
+    section('História e motivação', '',
       input('Motivação', 'mission', sheet.mission) +
       select('Tipo de missão', 'missionType', missionTypes, sheet.missionType, 'Opcional') +
       (sheet.missionType ? '<p>' + manualLink(rulePath('missão ' + sheet.missionType), 'Consultar este tipo de missão') + '</p>' : '') +
@@ -173,9 +173,9 @@ function archetypeView(sheet) {
   const options = archetypes.filter((item) => item.source !== 'Vanguard Bay' || sheet.expansion || item.id === sheet.archetype);
   return section('Arquétipo', '', select('Arquétipo', 'archetype', options, sheet.archetype, 'Selecione') +
     (archetype ? '<div class="field-brief"><b>Escolha ' + archetypeSlots(sheet) + ' Habilidades · ' + sheet.skills.length + ' selecionadas</b><span>' +
-      manualLink(catalogPath('archetypes', archetype.id), sourceLabel(archetype.source === 'Vanguard Bay' ? 'vanguard' : 'book', archetype.page)) + '</span><p><b>Limitação do Arquétipo</b> ' + esc(archetype.limit) + '</p><p>' + esc(guides[archetype.id]?.[0]) + '</p>' + specialFields(sheet) +
+      manualLink(catalogPath('archetypes', archetype.id), sourceLabel(archetype.source === 'Vanguard Bay' ? 'vanguard' : 'book', archetype.page)) + '</span>' +
       '<div class="skill-grid">' + archetype.skills.map((item) => '<label class="checkbox"><input type="checkbox" data-skill="' +
-      esc(item) + '" ' + (sheet.skills.includes(item) ? 'checked' : sheet.skills.length>=archetypeSlots(sheet)?'disabled':'') + '> ' + '<span><b>' + esc(item) + '</b><small class="rule-hint">' + esc(skillText(archetype,item)) + '</small></span></label>').join('') + '</div></div>' : ''), 'shield');
+      esc(item) + '" ' + (sheet.skills.includes(item) ? 'checked' : sheet.skills.length>=archetypeSlots(sheet)?'disabled':'') + '> ' + '<span><b>' + esc(item) + '</b><small class="rule-hint">' + esc(skillText(archetype,item)) + '</small></span></label>').join('') + '</div></div><div class="limit-note"><b>Limitação do Arquétipo · ' + esc(archetype.limit) + '</b><p>' + esc(guides[archetype.id]?.[0]) + '</p></div>' + specialFields(sheet) : ''), 'shield');
 }
 
 const statLabels = {
@@ -435,23 +435,23 @@ function playView(sheet, base, crisisLocked, undo) {
       decisions(item,sheet).map(f=>decisionInput([f.label,f.options],path+'.answers.'+f.id,f.value)).join('')+powerChoices(item,sheet,path);
     return fields?section(powerById[item.key].name,'Escolhas válidas até o fim da Cena.',fields,'zap'):'';
   }).join('');
-  return originPanel(sheet,stats)+temporary+'<details class="panel hero-help"><summary>Consultar minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base)+'</div></details>' + section('Painel de mesa', 'Registre os recursos do turno e as mudanças de cena.', '<div class="track-grid">' +
+  const reference='<details class="hero-help" data-disclosure="hero-reference"><summary>Consultar minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base)+'</div></details>';
+  const shortcuts = '<nav class="table-nav" aria-label="Atalhos da mesa">' +
+    [['turn','Turno'],['roll','Combate'],['health','Condições'],['manage','Gestão'],['notes','Notas']]
+      .map(([id,label])=>button(label,'table-jump',null,'table-link','data-id="'+id+'"')).join('') + '</nav>';
+  return shortcuts + section('Painel de mesa', '',
+    select('Tipo de Cena', 'scene.mode', [{ id: 'combate', name: 'Combate ou Teste comum' }, { id: 'resgate', name: 'Resgate' }], sheet.scene.mode) +
+    '<div class="track-grid">' +
     tracker('Determinação atual', 'current', stats.currentDeterm, 'Máximo da ficha · ' + stats.maxDeterm) +
     tracker('Pontos de Roteiro', 'points', sheet.scene.points, 'Registro da Edição', 0, 999) +
     tracker('Ações', 'actions', sheet.scene.actions, 'Ações base no turno', 0, actionsForTurn(sheet)) + '</div>' +
     '<div class="button-row">' + button('Novo turno', 'turn', 'history', 'btn') +
     button('Recuperar-se', 'recover', 'plus', 'btn', choices.length ? '' : 'disabled') +
-    button('Encerrar cena', 'end-scene', 'check', 'btn') +
-    button('Recuperação do interlúdio', 'interlude', 'book', 'btn') +
     button('Gastar Ponto de Roteiro', 'combat-dialog', 'star', 'btn', 'data-id="plot"' +
       (sheet.scene.points && !crisisLocked ? '' : ' disabled')) +
-    button('Iniciar Edição nesta ficha', 'combat-dialog', 'history', 'btn', 'data-id="edition"') + '</div>' +
-    '<details data-disclosure="manage-' + esc(sheet.id) + '"><summary>Gerenciar estado de mesa</summary><div class="button-row">' +
-    button('Corrigir valores e usos', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
-    button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"') + '</div></details>' +
+    '</div>' +
     (undo ? '<div class="button-row">' +
       button('Desfazer alteração da ficha', 'undo', 'history', 'btn', 'data-scope="sheet:' + esc(sheet.id) + '"') + '</div>' : '') +
-    select('Tipo de Cena', 'scene.mode', [{ id: 'combate', name: 'Combate ou Teste comum' }, { id: 'resgate', name: 'Resgate' }], sheet.scene.mode) +
     (recoveryHint ? '<p class="fine muted">' + recoveryHint + '</p>' : '') +
     (recoveryPenalty ? '<p class="fine muted">Recuperar-se acrescentou −' + recoveryPenalty +
       ' à penalidade dos ataques restantes neste Turno.</p>' :
@@ -474,7 +474,15 @@ function playView(sheet, base, crisisLocked, undo) {
         (sheet.scene.statuses.length || sheet.scene.status ? button('Limpar Status e efeitos', 'clear-statuses', 'x', 'btn compact') : '') +
         (sheet.scene.conditions.length || sheet.scene.extraMarked ? button('Limpar Condições', 'clear-conditions', 'x', 'btn compact') : '') + '</div>' : '') +
       (sheet.expansion ? tracker('Reputação do grupo', 'reputation', sign(sheet.scene.reputation), 'Vanguard Bay · de −3 a +3', -3, 3) : ''), 'shield') +
-    gadgetPanel(sheet, stats, tracker) +
+    originPanel(sheet,stats) + temporary + gadgetPanel(sheet, stats, tracker) +
+    section('Gestão da mesa', '', '<details class="learned" data-disclosure="scene-flow"><summary>Cena, interlúdio e Edição</summary><div class="button-row">' +
+    button('Encerrar cena', 'end-scene', 'check', 'btn') +
+    button('Recuperação do interlúdio', 'interlude', 'book', 'btn') +
+    button('Iniciar Edição nesta ficha', 'combat-dialog', 'history', 'btn', 'data-id="edition"') + '</div></details>' +
+    '<details data-disclosure="manage-' + esc(sheet.id) + '"><summary>Gerenciar estado de mesa</summary><div class="button-row">' +
+    button('Corrigir valores e usos', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
+    button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"') + '</div></details>' +
+    reference, 'settings') +
     section('Ataques e anotações', '', statStrip(stats) +
       (stats.naturalWeaponBonus ? '<p class="fine">Armas Naturais · Ataque desarmado ' +
         sign(stats.attack + stats.naturalWeaponBonus) + ' antes de outros ajustes. Você pode rerrolar cada 1 nos dados de Dano das armas naturais e deve manter o novo resultado.</p>' : '') +
@@ -517,10 +525,11 @@ function reviewView(sheet, stats, issues) {
         '<li class="warning"><div>' + icon('alert') + '<span>' + esc(issue.message) + '</span></div>' +
         (issue.step === 'review' ? '<div class="button-row">' + ['stats', 'powers', 'resources'].map((step) =>
           reviewLink({ step }, stepTitle(step))).join('') + '</div>' : reviewLink(issue, 'Editar em ' + stepTitle(issue.step))) + '</li>').join('') + '</ul>') +
-    '<div class="button-row">' + (ready ? button('Em jogo', 'sheet-tab', 'target', 'btn primary', 'data-id="play"') +
+    '<div class="button-row review-actions">' + (ready ? button('Em jogo', 'sheet-tab', 'target', 'btn primary', 'data-id="play"') +
       button('Imprimir ou salvar PDF', 'print', 'print', 'btn') :
+      '<details class="file-tools"><summary>Ajustar estado de mesa</summary><div class="button-row">' +
       button('Corrigir estado de mesa', 'combat-dialog', 'settings', 'btn', 'data-id="correct"') +
-      button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"')) +
+      button('Limpar estado de mesa', 'combat-dialog', 'trash', 'btn', 'data-id="reset"') + '</div></details>') +
     button(ready ? 'Exportar ficha JSON' : 'Exportar rascunho JSON', 'export-one', 'download', 'btn') +
     '<a href="/manual#criar" class="btn">Guia de criação</a></div>', 'check') +
     '<section class="panel visual-sheet" aria-label="Visualização da ficha">' + printableSheet(sheet, stats) + '</section>';
@@ -546,7 +555,9 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     review: () => reviewView(sheet, stats, issues), play: () => playView(sheet, stats, crisisLocked, undo),
   }[id]();
   const go = (target, label, style) => button(label, 'sheet-tab', null, style, 'data-id="' + target + '"');
-  const stepNav = '<div class="sheet-step-picker">' + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (hint ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
+  const progress = step < 7 ? '<div class="step-meter" aria-hidden="true">' +
+    tabs.slice(0,7).map((_,i)=>'<i class="'+(i===step?'current':i<step?'past':'')+'"></i>').join('')+'</div>' : '';
+  const stepNav = '<div class="sheet-step-picker">' + progress + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (hint ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
     tabs.filter(([key]) => key !== 'play' || !issues.length).map(([key, name], index) =>
       '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' + (index < 7 ? (index + 1) + '. ' : '') + name + '</option>').join('') +
     '</select></label>' + (hint ? '<p id="sheet-step-hint">' + esc(hint) + '</p>' : '') +
@@ -562,18 +573,19 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     ['Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, originById[sheet.origin]?.name, archetypeById[sheet.archetype]?.name].filter(Boolean).map(esc).join(' · ') + '</p></div>' +
     '<div class="button-row editor-actions">' + button(sheet.favorite ? 'Favorita' : 'Favoritar', 'favorite', 'star', 'btn compact', 'aria-pressed="' + sheet.favorite + '"') +
     (undo && id !== 'play' ? button('Desfazer alteração da ficha', 'undo', 'history', 'btn compact', 'data-scope="sheet:' + esc(sheet.id) + '"') : '') +
-    button('Duplicar', 'duplicate', 'copy', 'btn compact') + (!issues.length ? button('Imprimir', 'print', 'print', 'btn compact') : '') + '</div></section>' +
-    stepNav + '<div class="editor-layout"><div class="editor-content">' + content + stepButtons + '</div><aside class="editor-side"><section class="panel sticky-summary">' +
-    '<div class="row-heading"><h2>Resumo</h2></div><div class="summary-row">' + summary(stats) + '</div>' +
+    button('Duplicar', 'duplicate', 'copy', 'btn compact') + (!issues.length && id!=='review' ? button('Imprimir', 'print', 'print', 'btn compact') : '') + '</div></section>' +
+    stepNav + '<div class="editor-layout" data-stage="'+id+'"><div class="editor-content">' + content + stepButtons + '</div><aside class="editor-side"><section class="panel sticky-summary">' +
+    '<div class="row-heading"><h2>Orçamento da ficha</h2></div><div class="summary-row">' + summary(stats) + '</div>' +
     '<span id="save-label" class="save-label">' + icon('check') + ' Salva neste navegador</span>' +
-    '<div class="summary-actions">' + button('Revisar ficha', 'sheet-tab', 'check', 'btn primary', 'data-id="review"') +
-    button('Exportar JSON', 'export-one', 'download', 'btn') + button('Excluir ficha', 'delete-sheet', 'trash', 'btn subtle danger') + '</div></section></aside></div>';
+    (id==='review'?'':'<div class="summary-actions">'+button('Revisar ficha', 'sheet-tab', 'check', 'btn primary', 'data-id="review"')+'</div>') +
+    '<details class="file-tools"><summary>Gerenciar arquivo</summary><div class="summary-actions">' +
+    (id==='review'?'':button('Exportar JSON', 'export-one', 'download', 'btn')) + button('Excluir ficha', 'delete-sheet', 'trash', 'btn subtle danger') + '</div></details></section></aside></div>';
 }
 
 export function printableSheet(sheet, base = calculate(sheet)) {
   const stats=combatValues(sheet,base);
   const row = (key, value) => value ? '<div class="print-fact"><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
-  const block = (name, body) => body ? '<section class="print-block"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
+  const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
   const detail = (title, text) => '<div class="printed-detail"><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
   const list = type => sheet[type].map(item => {
     const name = collections[type].index[item.key]?.name;
@@ -603,7 +615,7 @@ export function printableSheet(sheet, base = calculate(sheet)) {
   const originChoices = [row(origin?.gift?.label || 'Benefício',origin?.gift && powerById[sheet.originGift]?.name),
     row('Conhecimento de Origem',['humano','clone'].includes(sheet.origin) && knowledgeById[sheet.originKnowledge]?.name),
     row('Traço de Origem',sheet.origin==='humano' && traitById[sheet.humanTrait]?.name),
-    row('Tradição',sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.name),row('Grau gratuito', sheet.freePower==='sem-beneficio'?'Dispensado pelo jogador':powerById[sheet.freePower]?.name), row('Melhoria de Construto', sheet.origin==='construto' && sheet.constructUpgrade),
+    row('Tradição',sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.name),row('Grau gratuito do kit', sheet.freePower==='sem-beneficio'?'Dispensado pelo jogador':powerById[sheet.freePower]?.name), row('Melhoria de Construto', sheet.origin==='construto' && sheet.constructUpgrade),
     row('Elemento do Construto', sheet.origin==='construto' && powerById[sheet.constructElement]?.name), row('Matriz do Clone', sheet.origin==='clone' && sheet.cloneMatrix),
     row('Kit da matriz', sheet.origin==='clone' && sheet.cloneKit.map((id) => powerById[id]?.name).filter(Boolean).join(' · ')),
     row('Algo Mais', sheet.origin==='clone' && powerById[sheet.cloneExtra]?.name), row('Fonte de Poder', sheet.origin==='mitico' && sheet.mythicSource),
@@ -625,7 +637,6 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     (sheet.expansion ? row('Reputação do grupo', sign(sheet.scene.reputation)) : '') + '</div>') +
     block('Ataques e defesas',detail('Esquiva '+(stats.defense+stats.attrs.Agilidade)+' · Bloqueio físico '+(stats.defense+stats.attrs.Resistência),'Use uma Reação. Os totais já incluem a Defesa.') +
       attacks + sheet.attacks.map(item=>detail(item.name || 'Ataque', ['1d20 '+sign(stats.attack+item.attack),item.damage,item.damageType,item.reach,item.note].filter(Boolean).join(' · '))).join('')) +
-    block('Origem', (origin ? detail(origin.name+' · p. '+origin.page,origin.detail) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
     (base.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
     block('Poderes', [...base.powerRows,...stats.powerRows.filter(p=>p.id.startsWith('scene-') && !base.powerRows.some(b=>b.id===p.id))].map((item) => {
       const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade+
@@ -633,6 +644,7 @@ export function printableSheet(sheet, base = calculate(sheet)) {
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,attributeOptions(item).includes(item.damageAttribute) && attributeLabel(item)+' por '+item.damageAttribute,decisionText(item,sheet),item.note].filter(Boolean).join(' · '))+
         learned(sheet,item,stats).map(([name,text])=>detail(name,text)).join('')+'</div>';
     }).join('')) +
+    block('Origem', (origin ? detail(origin.name+' · p. '+origin.page,origin.detail) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
     block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name+' · '+(archetype?.source || '')+' p. '+(archetype?.page || ''),skillText(archetype,name))).join('') + extra) +
     block('Conhecimentos', (sheet.scene.techGadget && (stats.gifts.knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))?
       detail('Apetrecho da Edição · '+equipmentById[sheet.scene.techGadget].name,resourceText('equipment',equipmentById[sheet.scene.techGadget].name)):'')+[...stats.gifts.knowledge].filter((id) => !sheet.knowledge.some((item) => item.key === id)).map((id) => detail(knowledgeById[id].name, resourceText('knowledge',knowledgeById[id].name))).join('') + list('knowledge')) +
@@ -645,11 +657,11 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     }).join('')) +
     block('Limitações', (origin?.limit ? detail('Da Origem', origin.limit) : '') + (archetype ? detail(archetype.limit, guides[archetype.id]?.[0]) : '') +
       (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), [...new Set([sheet.limitNote,personalLimit(sheet).effect].filter(Boolean))].join(' — ')) : '')) +
-    block('Interlúdio',detail('Identidade '+sheet.identity+' · pp. 228–229',identityText(sheet.identity))) +
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
+    '<div class="sheet-reference">' + block('Interlúdio',detail('Identidade '+sheet.identity+' · pp. 228–229',identityText(sheet.identity))) +
     block('Consulta rápida',detail('Testes','Role 1d20 + Atributo. Iguale ou supere a Tensão. Com Vantagem, use o maior de 2d20. Com Desvantagem, o menor. Cada fonte extra soma +2 ou −2. DET é Determinação e RD é Redução de Dano.') +
       quick.map(([title,page,text])=>detail(title+' · p. '+page,text)).join('')) +
-    '<footer>Torre de Vigilância · Justice League Unlimited RPG · Ficha de jogo</footer></article>';
+    '<footer>Torre de Vigilância · Justice League Unlimited RPG · Ficha de jogo</footer></div></article>';
 }
 
 export function libraryRows(type, query, sheet) {
