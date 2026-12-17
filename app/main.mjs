@@ -1,3 +1,4 @@
+import { watchUpdates } from './updates.mjs';
 import { beginTransfer, hasWorkspaceData, mergeWorkspace, receiveTransfer } from './address-transfer.mjs';
 import { canonicalUrl, legacyOrigin, publicRoutes, siteName } from './site.mjs';
 import { categoryById, dcById } from './dc-data.mjs';
@@ -947,7 +948,9 @@ const actions = {
     persist();
     navigate('/fichas', true);
   },
-  print: () => {
+  print: async () => {
+    const id = currentSheet()?.id;
+    if (!(await checkVersion()) || route()!=='/fichas' || currentSheet()?.id!==id || dialog.open) return;
     const sheet = currentSheet();
     if (!sheet || sheetIssues(sheet).length) { showSheetStep('review'); return; }
     printArea.innerHTML = printableSheet(sheet);
@@ -1252,6 +1255,22 @@ main.addEventListener('error', (event) => {
   visual.remove();
 }, true);
 document.fonts?.ready.then(() => { if (route() === '/roletas' && !state.busy) redrawWheel(); });
+
+const resumeKey = 'torre:retomar-etapa';
+try {
+  const resume = JSON.parse(sessionStorage.getItem(resumeKey));
+  sessionStorage.removeItem(resumeKey);
+  if (resume && currentSheet()?.id === resume.id && tabs.some(([tab])=>tab===resume.tab))
+    state.tab = resume.tab === 'play' && sheetIssues(currentSheet()).length ? 'review' : resume.tab;
+} catch { /* O navegador pode bloquear armazenamento de sessão. */ }
+const checkVersion = watchUpdates({
+  ready: () => state.saved && !state.busy,
+  automatic: () => !currentSheet() && ['/', '/fontes', '/fichas'].includes(route()) && !location.hash,
+  beforeReload: () => {
+    const sheet=currentSheet();
+    if (sheet) try { sessionStorage.setItem(resumeKey,JSON.stringify({id:sheet.id,tab:state.tab})); } catch {}
+  },
+});
 
 if (location.origin === legacyOrigin && !hasWorkspaceData(workspace)) {
   location.replace(canonicalUrl(route() + location.search + location.hash));
