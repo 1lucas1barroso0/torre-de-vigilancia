@@ -63,8 +63,7 @@ export function combatDialog(kind, sheet, base) {
       '<div class="form-grid two">' +
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
-      numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) +
-      numeric('Penalidade por ataque anterior', 'penalty', sheet.scene.sceneUses.includes('feral') ? 4 : 5, 0, 5) + '</div>' +
+      numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) + '</div>' +
       '<p class="fine muted">A penalidade acumulada de −' + actionPenalty(sheet) + ' e os Status aplicáveis entram no cálculo.</p>' +
       '<p class="fine muted">Use 1 Ação para ataques de Poder com custo próprio. Conte alcance, cobertura e efeitos situacionais entre as Vantagens e Desvantagens. Para Tornado Escarlate, resolva o movimento alternativo e outros alvos com a mesma jogada na mesa.</p>' +
       (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Gasta mais 1 Ação e 1 DET para somar ' + stats.die + ' ao ataque.') : '') +
@@ -72,11 +71,11 @@ export function combatDialog(kind, sheet, base) {
       (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET no ataque corpo a corpo desarmado') : '');
   }
   if (kind === 'damage') {
-    const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',sheet.limitName],['marciano','Dano de fogo'],['velocista','Dano de frio'],['kryptoniano','Exposição à kryptonita verde']]).get(sheet.origin);
+    const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano de frio'],['kryptoniano','Exposição à kryptonita verde']]).get(sheet.origin);
     return '<div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
-      numeric('RD aplicável ao dano recebido', 'rd', stats.rd +
-        (sheet.scene.brace ? stats.powerGrade('resistencia-aprimorada') : 0), 0, 100000) + '</div>' +
-      '<p class="fine muted">Ajuste a RD se algum bônus não cobrir a fonte. Inclua Aguentar o Tranco somente para o próximo ataque recebido.</p>' +
+      select('Redução de Dano','rdMode',option('auto','Da ficha · '+stats.rd+(sheet.scene.brace?' + bônus contra Ataque':''))+
+        option('ignore','Ignora RD')+option('custom','Outro valor'))+'</div>'+
+      '<div data-rd-custom hidden>'+numeric('RD que vale contra esta fonte','rd',stats.rd,0,100000)+'</div>'+
       (trigger?check('trigger',esc(trigger)+' · aplicar Vulnerável neste ataque'):'')+
       check('isAttack', 'Dano de um Ataque', true) + check('critical', 'Foi uma Página Dupla de Ataque') +
       check('condition', 'Absorver todo o Dano do Ataque marcando uma Condição');
@@ -104,8 +103,9 @@ export function combatDialog(kind, sheet, base) {
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +
     (contexts.length?select('Situação', 'context',option('','Teste comum')+contexts.map(([id,label])=>option(id,label)).join('')):'')+
     (ia||senses.length?'<fieldset class="mind-options" disabled hidden><legend>Teste de Mente</legend>'+
-      (senses.length?select('Sentido usado','sense',option('','Sem sentido especial')+senses.map(p=>option(p.key,powerById[p.key].name+' +'+2*p.grade)).join(''))+check('paid','Já paguei a ativação deste sentido. Caso contrário, descontar o custo agora.'):'')+
-      (ia?numeric('IA Tática · DET para somar ao teste','tactical',0,tierNumber(sheet.tier)*2):'')+'</fieldset>':'')+
+      (senses.length?select('Sentido usado','sense',option('','Sem sentido especial')+senses.map(p=>option(p.key,powerById[p.key].name+' +'+2*p.grade+
+        (p.key==='olfato-especial'&&sheet.scene.sceneUses.includes('scent')?' · já ativado':' · '+detCost(sheet,1,0,true)+' DET'))).join('')):'')+
+      (ia?select('IA Tática','tactical',Array.from({length:1+Math.min(stats.currentDeterm,tierNumber(sheet.tier)*2)},(_,n)=>option(n,'+'+n+' · '+n+' DET')).join('')):'')+'</fieldset>':'')+
     check('opposed', 'Teste Oposto · compare os totais') +
     '<p class="fine muted">Escolha a Tensão com o Editor. Ferido e os Status ligados ao Atributo entram no cálculo.</p>';
 }

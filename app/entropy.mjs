@@ -1,5 +1,5 @@
 import { decisions } from './decisions.mjs';
-import { selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
+import { weaponModels, personalLimit, selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
 import {
   archetypeById, attributes, conditions, equipmentById, improvements, knowledgeById, limitationTypes, originElements,
   originById, slug, pereneKnowledge, powerById, tierNumber, tiers, traitById,
@@ -22,7 +22,7 @@ const takeList = (value, length = 100) => Array.isArray(value) ? value.slice(0, 
 const known = (value, index) => typeof value === 'string' && Object.hasOwn(index, value) ? value : '';
 const textFields = [
   'homebrewNote', 'name', 'civil', 'place', 'team', 'mission', 'concept', 'history', 'appearance', 'notes',
-  'limitName', 'limitType', 'limitNote', 'cloneMatrix', 'mythicSource', 'constructUpgrade', 'constructElement',
+  'limitChoice', 'limitName', 'limitType', 'limitNote', 'cloneMatrix', 'mythicSource', 'constructUpgrade', 'constructElement',
   'originGift', 'cloneExtra', 'exclusivePower', 'originKnowledge', 'humanTrait', 'freePower',
   'magicTradition', 'pereneKnowledge', 'detectiveCase', 'caseImpact', 'conductCode', 'manifesto', 'skillPower', 'labKnowledge', 'legacySkill', 'royalForm', 'royalPower', 'experimentAlly',
 ];
@@ -136,7 +136,29 @@ export function normalizeSheet(raw) {
   };
   for (const field of textFields) sheet[field] = clean(value[field], ['history', 'notes'].includes(field) ? 9000 : 1200);
   for (const field of listFields) sheet[field] = takeList(value[field]).map(normalizeRow);
-  if(sheet.origin==='mitico') sheet.limitType='Vulnerabilidade';
+  const limit=personalLimit(sheet);
+  sheet.limitChoice=limit.example?.name || (sheet.limitName || sheet.limitChoice==='custom' ? 'custom' : '');
+  if(limit.types?.length===1) sheet.limitType=limit.types[0];
+  else if(limit.types && !limit.types.includes(sheet.limitType)) sheet.limitType='';
+  const weapons=sheet.equipment.filter(w=>equipmentById[w.key]?.group==='Arma');
+  for(const weapon of weapons){
+    const models=weaponModels[weapon.key];
+    const model=weapon.answers.model;
+    if(models && Object.hasOwn(models,model)){
+      weapon.name=model;
+      weapon.weaponType=models[model];
+    } else if(!weapon.name.trim() && model!=='custom') weapon.name=equipmentById[weapon.key].name;
+  }
+  for(const trait of sheet.traits.filter(t=>t.key==='arma-iconica')){
+    const a=trait.answers;
+    if(a.weaponId==='custom') continue;
+    const matches=weapons.filter(w=>a.weaponId?w.id===a.weaponId:!a.subject||slug(w.name)===slug(a.subject));
+    if(matches.length===1){
+      a.weaponId=matches[0].id;
+      a.subject=matches[0].name;
+    } else if(a.weaponId || matches.length>1) a.subject='';
+    else if(a.subject) a.weaponId='custom';
+  }
   return sheet;
 }
 
@@ -348,7 +370,7 @@ export function calculate(sheet) {
       error('Revise as Habilidades de Arquétipo para o Arquétipo e Tier escolhidos.', 'archetype');
     } else if (sheet.skills.length < Math.min(allowed, archetype.skills.length)) warn('Complete as Habilidades de Arquétipo.', 'archetype');
   }
-  if (origin && !origin.limit && !sheet.limitName.trim()) warn(sheet.origin==='mitico'?'Qual elemento, cor ou palavra deixa você Vulnerável?':'Registre a Limitação pessoal do herói.', 'identity', undefined,'limitName');
+  if (((origin && !origin.limit) || sheet.limitChoice==='custom') && !sheet.limitName.trim()) warn(sheet.origin==='mitico'?'Qual elemento, cor ou palavra deixa você Vulnerável?':'Registre a Limitação pessoal do herói.', 'identity', undefined,sheet.limitChoice==='custom'?'limitName':'limitChoice');
   if (origin?.gift && !origin.gift.powers.includes(sheet.originGift)) warn('Escolha o benefício de ' + origin.gift.label + '.', 'origin');
   if (origin?.id === 'humano' && (!sheet.originKnowledge || !sheet.humanTrait)) warn('Escolha o Conhecimento e o Traço Simples de Versatilidade.', 'origin');
   if (origin?.id === 'construto' && (!sheet.constructElement || !sheet.constructUpgrade)) warn('Complete a Melhoria e a escolha elemental do Construto.', 'origin');
@@ -527,9 +549,9 @@ export function calculate(sheet) {
     costs.equipment += quoteResource(sheet, 'equipment', item, gifts);
     if (gear?.group === 'Arma' && item.key === 'arma-marcial' && !item.weaponType) warn('Escolha o tipo da arma marcial.', 'resources', item.id);
     if (gear?.group === 'Arma' && item.key === 'arma-a-distancia' && item.material === 'metal-enesimo') error('Metal Enésimo para armas se aplica às marciais.', 'resources', item.id);
-    if (!gear && !item.name.trim()) warn('Complete o nome de um Equipamento.', 'resources', item.id);
+    if ((!gear || gear.group==='Arma') && !item.name.trim()) warn('Complete o nome de um Equipamento.', 'resources', item.id);
     if(gear?.group==='Arma' && item.atlante && sheet.origin==='atlante') effects.push('Treinamento Atlante • Ataque com '+(item.name||gear.name)+' +'+number);
-    if(gear?.group==='Arma' && slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && slug(t.answers?.subject||'')===slug(item.name))) effects.push('Arma Icônica • Ataque e Dano com '+item.name+' +2');
+    if(gear?.group==='Arma' && slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && t.answers?.weaponId===item.id)) effects.push('Arma Icônica • Ataque e Dano com '+item.name+' +2');
     if (item.equipped && gear?.group === 'Armadura') {
       armorCount++;
       effects.push(gear.name+' • Defesa '+sign(gear.defense)+', RD '+sign(gear.rd)+', Agilidade '+sign(gear.agility));
@@ -608,8 +630,8 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
   }
   if (sheet.homebrew && !sheet.homebrewNote.trim()) add('Registre as regras combinadas com o Editor na etapa Tier.', 'tier');
   if (sheet.limitName.trim() &&
-      (!limitationTypes.includes(sheet.limitType) || !sheet.limitNote.trim())) {
-    add(!limitationTypes.includes(sheet.limitType)?'Escolha o tipo da Limitação.':'Explique quando a Limitação se aplica.', 'identity',undefined,!limitationTypes.includes(sheet.limitType)?'limitType':'limitNote');
+      (!limitationTypes.includes(sheet.limitType) || (personalLimit(sheet).question && !sheet.limitNote.trim()))) {
+    add(!limitationTypes.includes(sheet.limitType)?'Escolha o tipo da Limitação.':personalLimit(sheet).question, 'identity',undefined,!limitationTypes.includes(sheet.limitType)?'limitType':'limitNote');
   }
   if (sheet.origin === 'humano' &&
       (!knowledgeById[sheet.originKnowledge] || traitById[sheet.humanTrait]?.pax !== 4 ||

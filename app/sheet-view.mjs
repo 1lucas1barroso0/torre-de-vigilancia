@@ -1,6 +1,6 @@
 import { powerEffects } from './manual-catalog.mjs';
 import { decisions,decisionText } from './decisions.mjs';
-import { selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
+import { weaponModels, personalLimit, selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
 import {
   archetypes, archetypeById, attributes, conditions, equipment, equipmentById, improvements,
   knowledge, knowledgeById, limitationTypes, originById, originElements, origins, pereneKnowledge, powers, powerById,
@@ -34,8 +34,8 @@ export const tabs = [
 export const collections = {
   powers: { name: 'Poderes', singular: 'Poder', index: powerById, options: powers, glyph: 'zap' },
   knowledge: { name: 'Conhecimentos', singular: 'Conhecimento', index: knowledgeById, options: knowledge, glyph: 'book' },
-  traits: { name: 'Traços', singular: 'Traço', index: traitById, options: traits, glyph: 'gem' },
   equipment: { name: 'Equipamentos', singular: 'Equipamento', index: equipmentById, options: equipment.filter((item) => item.group !== 'Modificação'), glyph: 'shield' },
+  traits: { name: 'Traços', singular: 'Traço', index: traitById, options: traits, glyph: 'gem' },
   attacks: { name: 'Ataques', singular: 'Ataque', index: {}, options: [], glyph: 'sword' },
 };
 
@@ -94,15 +94,24 @@ function originBox(sheet) {
   return content;
 }
 
-export function sheetLimitReference(name) {
-  const example = limitationExamples.find((item) => slug(item.name) === slug(name));
-  return example ? '<p class="rule-hint">'+esc(example.detail)+'</p>'+manualLink(rulePath('limitação ' + example.name), 'Consultar ' + example.name + ' · p. ' + example.page) : '';
+function limitFields(sheet) {
+  const fixed=originById[sheet.origin]?.limit;
+  const {example,types,question,effect}=personalLimit(sheet);
+  const custom=sheet.limitChoice==='custom';
+  const entries=limitationExamples.filter(e=>sheet.origin!=='mitico'||e.types.includes('Vulnerabilidade'));
+  const fields=select('Limitação pessoal','limitChoice',[...entries.map(e=>e.name),{id:'custom',name:'Criar outra'}],sheet.limitChoice,'Escolha uma opção')+
+    (custom?input('Nome da Limitação','limitName',sheet.limitName,'placeholder="Ex. Prata lunar"'):'')+
+    (sheet.limitChoice?(types?.length===1?'<p class="rule-hint"><b>'+esc(types[0])+'</b></p>':
+      select('Tipo da Limitação','limitType',types||limitationTypes,sheet.limitType,'Escolha com o Editor'))+
+      (example?'<p>'+esc(effect)+'</p>'+manualLink(rulePath('limitação '+example.name),'Consultar no livro · p. '+example.page):'')+
+      (sheet.origin==='mitico'?'<p class="rule-hint">Qualquer Dano da fonte que passar pela RD marca uma Condição.</p>':'')+
+      (example?.name==='Dia/Noite'?select(question,'limitNote',[...new Set(['Luz','Escuridão',sheet.limitNote].filter(Boolean))],sheet.limitNote,'Escolha a exposição'):
+       question||sheet.limitNote?textarea(question||'Detalhe pessoal','limitNote',sheet.limitNote,'rows="2"'):'')+
+      button('Limpar Limitação pessoal','clear-personal-limit','x','btn compact'):'');
+  return fixed?'<p class="rule-hint"><b>Da Origem</b> · '+esc(fixed)+'</p><details class="learned"'+(sheet.limitChoice?' open':'')+'><summary>Limitação pessoal opcional</summary>'+fields+'</details>':fields;
 }
 
 function identityView(sheet) {
-  const mythic=sheet.origin==='mitico';
-  const limitList = '<datalist id="limit-examples">' + limitationExamples.filter(e=>!mythic||e.types.includes('Vulnerabilidade')).map((item) =>
-    '<option value="' + esc(item.name) + '">' + esc(item.types.join(' ou ')) + '</option>').join('') + '</datalist>';
   const referenceLinks = sheet.inspiration.filter((id) => dcById[id]).map((id) => {
     const item = dcById[id];
     return '<div class="button-row">' + manualLink(dcPath(item.id), item.name) +
@@ -118,12 +127,7 @@ function identityView(sheet) {
     select('Identidade', 'identity', ['Secreta', 'Pública'], sheet.identity) + '<p class="fine muted">' + esc(identityText(sheet.identity)) + '</p>' +
     input('Base de atuação', 'place', sheet.place) + input('Equipe ou afiliação', 'team', sheet.team) + '</div>' + artField, 'person') +
     section('Limitações e história', 'Registre o que está em jogo quando o personagem age.',
-      '<div class="form-grid two">' + input(mythic?'O que deixa você Vulnerável?':'Limitação pessoal', 'limitName', sheet.limitName, 'list="limit-examples" placeholder="Escolha um exemplo ou digite a sua"') + limitList +
-      (mythic?'<p class="rule-hint"><b>Vulnerabilidade · Mítico</b><br>Quando o gatilho ocorrer, qualquer Dano que passar pela RD marca uma Condição.</p>':select('Tipo da Limitação', 'limitType', limitationTypes, sheet.limitType, 'Definir com o Editor')) + '</div>' +
-      '<div id="sheet-limit-reference">' + sheetLimitReference(sheet.limitName) + '</div>' +
-      textarea('Como a Limitação se manifesta', 'limitNote', sheet.limitNote, 'rows="2"') +
-      (sheet.limitName || (!mythic && sheet.limitType) || sheet.limitNote ?
-        '<div class="button-row">' + button('Limpar Limitação pessoal', 'clear-personal-limit', 'x', 'btn compact') + '</div>' : '') +
+      limitFields(sheet) +
       input('Motivação', 'mission', sheet.mission) +
       select('Tipo de missão', 'missionType', missionTypes, sheet.missionType, 'Opcional') +
       (sheet.missionType ? '<p>' + manualLink(rulePath('missão ' + sheet.missionType), 'Consultar este tipo de missão') + '</p>' : '') +
@@ -165,10 +169,10 @@ function archetypeView(sheet) {
   const archetype = archetypeById[sheet.archetype];
   const options = archetypes.filter((item) => item.source !== 'Vanguard Bay' || sheet.expansion || item.id === sheet.archetype);
   return section('Arquétipo', '', select('Arquétipo', 'archetype', options, sheet.archetype, 'Selecione') +
-    (archetype ? '<div class="field-brief"><b>Escolha ' + archetypeSlots(sheet) + ' Habilidades</b><span>' +
+    (archetype ? '<div class="field-brief"><b>Escolha ' + archetypeSlots(sheet) + ' Habilidades · ' + sheet.skills.length + ' selecionadas</b><span>' +
       manualLink(catalogPath('archetypes', archetype.id), sourceLabel(archetype.source === 'Vanguard Bay' ? 'vanguard' : 'book', archetype.page)) + '</span><p><b>Limitação do Arquétipo</b> ' + esc(archetype.limit) + '</p><p>' + esc(guides[archetype.id]?.[0]) + '</p>' + specialFields(sheet) +
       '<div class="skill-grid">' + archetype.skills.map((item) => '<label class="checkbox"><input type="checkbox" data-skill="' +
-      esc(item) + '" ' + (sheet.skills.includes(item) ? 'checked' : '') + '> ' + '<span><b>' + esc(item) + '</b><small class="rule-hint">' + esc(skillText(archetype,item)) + '</small></span></label>').join('') + '</div></div>' : ''), 'shield');
+      esc(item) + '" ' + (sheet.skills.includes(item) ? 'checked' : sheet.skills.length>=archetypeSlots(sheet)?'disabled':'') + '> ' + '<span><b>' + esc(item) + '</b><small class="rule-hint">' + esc(skillText(archetype,item)) + '</small></span></label>').join('') + '</div></div>' : ''), 'shield');
 }
 
 const statLabels = {
@@ -180,28 +184,36 @@ function statStrip(stats) {
     '</span><strong data-stat="' + key + '">' + shownStat(key, stats[key]) + '</strong></div>').join('') + '</div>';
 }
 
+function purchases(current,max,step,cost) {
+  const values=Array.from({length:Math.floor(max/step)+1},(_,i)=>i*step);
+  if(!values.includes(current)) values.push(current);
+  return values.map(n=>({id:String(n),name:'+'+n+' · '+cost(n)+' PAX'}));
+}
+
 function statsView(sheet, stats) {
   const tier = tiers[sheet.tier];
   const costLabels = { attributes: 'Atributos', powers: 'Poderes', knowledge: 'Conhecimentos', traits: 'Traços', equipment: 'Equipamentos', determination: 'Determinação' };
   return section('Atributos', 'Escolha quanto comprar. O total inclui os modificadores da ficha.',
     '<div class="attribute-grid">' + attributes.map((attr) => '<article class="attribute"><div class="attribute-title"><h3>' + attr +
       '</h3><strong data-attr="' + attr + '">' + sign(stats.attrs[attr]) + '</strong></div>' +
-      (sheet.tier==='S'?numeric('Comprado','attrs.'+attr,sheet.attrs[attr],0,300,3):
-       select('Comprado','attrs.'+attr,[...new Set([...Array.from({length:tier.attribute/3+1},(_,i)=>String(i*3)),String(sheet.attrs[attr])])],String(sheet.attrs[attr]))) + '</article>').join('') + '</div>' +
+      select('Comprado','attrs.'+attr,purchases(sheet.attrs[attr],sheet.tier==='S'?300:tier.attribute,3,
+        n=>5*(n+Math.max(0,n-tier.attribute))/3),String(sheet.attrs[attr])) + '</article>').join('') + '</div>' +
       '<p class="fine muted">' + (sheet.tier === 'S' ? 'No Tier S, aumentos que ultrapassam +21 custam 10 PAX por +3.' : 'Limite de compra no Tier ' + sheet.tier + ' = +' + tier.attribute + '.') +
       '</p>', 'layers') +
     section('Pontos de Ascensão', 'Gastos de construção e PAX recebidos ao longo da campanha.',
       '<div class="pax-table">' + Object.entries(costLabels).map(([id, title]) => '<div><span>' + title +
         '</span><strong data-cost="' + id + '">' + countText(stats.costs[id]) + ' PAX</strong></div>').join('') + '</div>' +
-      '<div class="form-grid two">' + numeric('PAX adicionais', 'earned', sheet.earned) +
-      numeric('Pontos de Determinação comprados', 'determinationPax', sheet.determinationPax) + '</div>', 'gem') +
+      select('Comprar Determinação','determinationPax',purchases(sheet.determinationPax,
+        Math.max(0,Math.floor((stats.left+stats.costs.determination)/2)),1,n=>2*n),String(sheet.determinationPax))+
+      '<details class="learned"><summary>Evolução · '+sheet.earned+' PAX adicionais</summary>'+
+      numeric('Total recebido do Editor durante a campanha','earned',sheet.earned)+'</details>', 'gem') +
     section('Valores derivados', 'O ataque base soma o bônus do Tier, a Precisão e os ajustes permanentes. Registre modificadores de uma técnica na seção de ataques.',
       statStrip(stats) + (sheet.homebrew || Object.values(sheet.bonus).some(Boolean) ? '<div class="form-grid three">' + numeric('Ajuste de Determinação', 'bonus.determ', sheet.bonus.determ, -100, 100) +
       numeric('Ajuste de Defesa', 'bonus.defense', sheet.bonus.defense, -100, 100) +
       numeric('Ajuste de RD', 'bonus.rd', sheet.bonus.rd, -100, 100) +
       numeric('Ajuste de Iniciativa', 'bonus.initiative', sheet.bonus.initiative, -100, 100) +
       numeric('Ajuste de Ataque', 'bonus.attack', sheet.bonus.attack, -100, 100) + '</div>' : '') +
-      numeric('Caixas extras além das automáticas', 'manualBoxes', sheet.manualBoxes, 0, 20), 'target');
+      (sheet.homebrew||sheet.manualBoxes?numeric('Caixas extras além das automáticas', 'manualBoxes', sheet.manualBoxes, 0, 20):''), 'target');
 }
 
 function availableChoice(item, slot, sheet) {
@@ -247,7 +259,7 @@ function powerFields(item, sheet, stats, prefix, spec) {
   const unique = item.key === 'equipamento-unico';
   const key = item.key;
   const max = Math.max(maxPowerGrade(sheet, spec), stats.gifts.powers[key] ?? 0);
-  const allowedGrades = Array.from({ length: Math.max(1, Number.isFinite(max) ? max : 0) }, (_, index) => String(index + 1));
+  const allowedGrades = Array.from({ length: Math.max(1, Number.isFinite(max) ? max : 100) }, (_, index) => String(index + 1));
   if (Number.isFinite(max) && item.grade > max && !allowedGrades.includes(String(item.grade))) {
     allowedGrades.push({ id: String(item.grade), name: item.grade + ' · revisar' });
   }
@@ -282,9 +294,12 @@ function gearFields(item, prefix, spec,sheet) {
   const materials = ['kryptonita', 'metal-enesimo', 'promecio'].filter((key) => melee || key !== 'metal-enesimo').map((key) => ({
     id: key, name: equipmentById[key].name + ' · +' + equipmentById[key].pax + ' PAX',
   }));
-  return '<div class="form-grid two">' + input('Nome da arma', prefix + '.name', item.name) +
+  const model=item.answers.model || (item.name!==spec.name || item.weaponType?'custom':'');
+  return '<div class="form-grid two">' +
+    select('Modelo da arma',prefix+'.answers.model',[...Object.keys(weaponModels[item.key]||{}),{id:'custom',name:'Personalizar'}],model,spec.name)+
+    (model==='custom'?input('Nome da arma',prefix+'.name',item.name,'placeholder="Como ela se chama?"'):'')+
     select('Material especial', prefix + '.material', materials, item.material, 'Padrão') +
-    (melee ? select('Tipo de arma marcial', prefix + '.weaponType', weaponTypes, item.weaponType, 'Selecione') :
+    (melee ? model && model!=='custom'?'<p class="rule-hint">'+esc(item.weaponType)+'</p>':select('Tipo de arma marcial', prefix + '.weaponType', weaponTypes, item.weaponType, 'Selecione') :
       check('Alcance Afastado · +5 PAX', prefix + '.expandedReach', item.expandedReach)) + (sheet.origin==='atlante'?check('Arma atlante especializada · soma o Tier ao Ataque',prefix+'.atlante',item.atlante):'') + '</div>';
 }
 
@@ -321,9 +336,11 @@ function rowEditor(type, item, sheet, stats) {
   fields += decisions(item,sheet).map(f=>{
     if(item.key==='arma-iconica' && f.id==='subject'){
       const weapons=sheet.equipment.filter(w=>equipmentById[w.key]?.group==='Arma' && w.name.trim());
-      return input('Arma Icônica',prefix+'.answers.subject',f.value,'list="weapon-links" placeholder="Selecione ou dê um nome"')+
-        '<datalist id="weapon-links">'+weapons.map(w=>'<option value="'+esc(w.name)+'"></option>').join('')+'</datalist>'+
-        '<small class="rule-hint">Use o mesmo nome no equipamento para aplicar +2 no Ataque e no Dano.</small>';
+      const selected=item.answers.weaponId;
+      return select('Arma Icônica',prefix+'.answers.weaponId',
+        [...weapons.map((w,i)=>({id:w.id,name:(i+1)+' · '+w.name})),{id:'custom',name:'Outra arma'}],selected,'Escolha a arma')+
+        (selected==='custom'?input('Nome da arma',prefix+'.answers.subject',f.value,'placeholder="Arma fora do equipamento"'):
+         '<small class="rule-hint">'+(weapons.length?'A arma vinculada recebe +2 no Ataque e no Dano.':'Adicione uma arma em Equipamentos para calcular o bônus.')+'</small>');
     }
     return decisionInput([f.label,f.options],prefix+'.answers.'+f.id,f.value);
   }).join('');
@@ -590,7 +607,7 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
           spec?.group === 'Apetrecho' ? (sheet.scene.uses[item.id] ?? 3) + ' usos restantes' : '', item.note].filter(Boolean).join(' · '));
     }).join('')) +
     block('Limitações', (origin?.limit ? detail('Da Origem', origin.limit) : '') + (archetype ? detail(archetype.limit, guides[archetype.id]?.[0]) : '') +
-      (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), sheet.limitNote) : '')) +
+      (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), [...new Set([sheet.limitNote,personalLimit(sheet).effect].filter(Boolean))].join(' — ')) : '')) +
     block('Interlúdio',detail('Identidade '+sheet.identity+' · pp. 228–229',identityText(sheet.identity))) +
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
     block('Consulta rápida',detail('Testes','Role 1d20 + Atributo. Iguale ou supere a Tensão. Com Vantagem, use o maior de 2d20. Com Desvantagem, o menor. Cada fonte extra soma +2 ou −2. DET é Determinação e RD é Redução de Dano.') +

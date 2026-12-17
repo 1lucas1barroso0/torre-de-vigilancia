@@ -8,6 +8,10 @@ export const statuses = [
 
 export const reachOptions = ['Adjacente', 'Próximo', 'Afastado', 'Distante'];
 export const damageTypes = ['Elemental', 'Energético', 'Físico', 'Mágico', 'Psíquico'];
+export const weaponModels = {
+  'arma-marcial': {Espada:'Cortante',Machado:'Cortante',Bastão:'Contundente',Martelo:'Contundente',Lança:'Perfurante',Tridente:'Perfurante'},
+  'arma-a-distancia': {Arco:'',Besta:'',Pistola:'',Rifle:''}
+};
 export const weaponTypes = ['Cortante', 'Contundente', 'Perfurante'];
 export const uniqueEquipmentKinds = ['Arma', 'Armadura', 'Apetrecho'];
 export const uniqueEquipmentPowers = powers.filter((power) => !['Artefato', 'Magia'].includes(power.group) &&
@@ -149,3 +153,24 @@ export function linkedPowers(row){
   return rows;
 }
 export const selectionPower=row=>linkedPowers(row).find(p=>choicePowers.includes(p.key))||effectivePower(row);
+
+const limitQuestions = {
+  Elemento:'Qual elemento desencadeia o efeito?', Som:'Qual som ou frequência?', Cor:'Qual cor?',
+  'Código de Conduta':'Que regra você não pode quebrar?', Conectividade:'De qual conexão seus Poderes dependem?',
+  'Dia/Noite':'Qual exposição causa Cansado?', 'Palavra-Chave':'Qual palavra ativa ou desativa seus Poderes?',
+  Símbolo:'Qual símbolo?', 'Fonte de Energia':'Com qual fonte precisa manter contato?',
+  'Pessoa Importante':'Quem precisa estar em perigo?', 'Fisiologia Exótica':'Qual necessidade biológica?',
+  Fobia:'Do que o herói tem medo?'
+};
+export function personalLimit(sheet) {
+  const mythic=sheet.origin==='mitico';
+  const example=sheet.limitChoice==='custom'?null:limitationExamples.find(e=>e.name===sheet.limitName && (!mythic||e.types.includes('Vulnerabilidade')));
+  const types=mythic?['Vulnerabilidade']:example?.types;
+  const question=example?limitQuestions[example.name]:'Quando acontece e como afeta o herói?';
+  let effect=example?.detail;
+  if(example?.name==='Elemento' && types.includes(sheet.limitType))
+    effect=sheet.limitType==='Anulação'?'A exposição ao elemento anula seus Poderes.':'O elemento deixa o herói Vulnerável.';
+  if(example?.name==='Som' && types.includes(sheet.limitType))
+    effect=sheet.limitType==='Fraqueza'?'O som deixa o herói Enfraquecido.':'O som causa dano dobrado.';
+  return {example,types,question,effect};
+}

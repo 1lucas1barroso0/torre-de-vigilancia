@@ -109,11 +109,13 @@ export function rollAttribute(sheet, stats, { attribute, target, edge, modifier,
   if(tracking && sensory?.choices?.some(c=>c.key==='olfato-especial:faro-rastreador')) sources.push('Faro Rastreador');
   if(!Number.isInteger(tactical)||tactical<0||tactical>2*tierNumber(sheet.tier)||
      (tactical && (!mind||sheet.origin!=='construto'||sheet.constructUpgrade!=='IA Tática'))) return false;
-  const det=tactical+(sensory&&!paid?detCost(sheet,1,0,true):0);
+  const prepaid=sense==='olfato-especial' && sheet.scene.sceneUses.includes('scent');
+  const det=tactical+(sensory&&!paid&&!prepaid?detCost(sheet,1,0,true):0);
   if(det>stats.currentDeterm) return false;
   edge+=sources.length-Number(context==='social'&&sheet.scene.sceneUses.includes('case-active'));
   const bonus = stats.attrs[attribute] + modifier + 2*(sensory?.grade||0) + tactical;
   const roll = rollCheck({ modifier: bonus, target, edge: edge + attributeEdge(sheet, attribute) + Number(actions === 2), fixed: actions === 3 }, crypto);
+  if(prepaid) sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='scent');
   if (actions||det) payAction(sheet, stats, actions,det);
   sheet.scene.sensoryPenalty=false;
   if (opposed) roll.outcome = roll.total === target ? 'Empate · repita o Teste' : roll.total > target ? 'Vitória' : 'Derrota';
@@ -148,7 +150,7 @@ export function attackOptions(sheet, stats) {
     const ranged = item.key === 'arma-a-distancia';
     if (!ranged && item.key !== 'arma-marcial') continue;
     const atlante = sheet.origin==='atlante' && item.atlante ? tierNumber(sheet.tier) : 0;
-    const iconic = slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && slug(t.answers?.subject||'')===slug(item.name)) ? 2 : 0;
+    const iconic = slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && t.answers?.weaponId===item.id) ? 2 : 0;
     const reach = ranged ? ['Próximo','Afastado','Distante'][Number(item.expandedReach)+Number(!!stats.sniper)] : 'Adjacente';
     const pierce=!ranged && item.weaponType==='Perfurante'?stats.pierce:0;
     const impact=!ranged && item.weaponType==='Contundente'?stats.impact:0;
@@ -250,6 +252,7 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
 }
 
 export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false }) {
+  if(rd===undefined) rd=stats.rd+(isAttack && sheet.scene.brace?stats.powerGrade('resistencia-aprimorada'):0);
   if (!Number.isInteger(raw) || raw < 0 || !Number.isInteger(rd) || rd < 0) return false;
   const source=trigger?sheet.origin:'';
   const sensory=source==='meta-animal' && isAttack;

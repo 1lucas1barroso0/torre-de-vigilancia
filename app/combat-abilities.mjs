@@ -17,7 +17,7 @@ const abilities = [
   { id: 'deduce', name: 'Elementar!', skill: 'Elementar!', det: 3, note: 'Na cena do crime, faça uma das quatro perguntas ao Editor.' },
   { id: 'detect-lie', name: 'Só Mais Uma Coisa…', skill: 'Só Mais Uma Coisa…', use: 'editionUses', note: 'Detecte mentiras até o fim da Cena.' },
   { id: 'interrogate', name: 'Inquisidor', skill: 'Inquisidor', det: 2, note: 'Um capanga conta o que sabe.' },
-  { id: 'scent', name: 'Olfato Especial', power: 'olfato-especial', det: 1, note: 'Aplique a opção escolhida e +2 por Grau nos testes de Mente pelo olfato.' },
+  { id: 'scent', use:'sceneUses', name: 'Olfato Especial', power: 'olfato-especial', det: 1, note: 'O próximo teste de Mente pelo olfato nesta Cena recebe +2 por Grau sem pagar de novo.' },
   { id: 'bleed', name: 'Tudo Pode Ser Cortado', power: 'presas-garras', actions: 1, det: 1, note: 'Após acertar com armas naturais, dispute Potência contra Resistência. Se vencer, Sangramento por uma Rodada.' },
   { id: 'feral', name: 'Fúria Feral', power: 'presas-garras', grade: 2, actions: 1, det: 2, use: 'sceneUses', note: 'Penalidade por ataque anterior ajustada para 4 até o fim da Cena.' },
   { id: 'block', name: 'Bloquear', reaction: true, actions: 1, note: 'Contra um ataque físico.' },

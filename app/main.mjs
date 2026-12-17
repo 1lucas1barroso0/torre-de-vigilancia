@@ -8,7 +8,7 @@ import { chooseKitPower, archetypeSlots, blockedByOrigin, calculate, inOriginKit
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
-import { selectionPower, choiceCount, limitationExamples, referenceForPower, statuses } from './rule-options.mjs';
+import { selectionPower, choiceCount, referenceForPower, statuses } from './rule-options.mjs';
 import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
@@ -18,7 +18,7 @@ import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAb
 import { updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
-import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetLimitReference, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
+import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
 import { createBackup, loadCrisisEdition, loadWorkspace, parseBackup, saveWorkspace } from './storage.mjs';
 import { button, esc, icon } from './ui.mjs';
 import { dcReferenceView, footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
@@ -640,15 +640,15 @@ const combatOperations = {
   attack: (sheet, stats, data) => rollAttack(sheet, stats, {
     id: data.get('id'), actions: Number(data.get('actions')), target: Number(data.get('target')),
     edge: Number(data.get('edge')), modifier: Number(data.get('modifier')), reroll: data.has('reroll'),
-    precise: data.has('precise'), powerful: data.has('powerful'), penaltyStep: Number(data.get('penalty')),
+    precise: data.has('precise'), powerful: data.has('powerful'),
   }),
   test: (sheet, stats, data) => rollAttribute(sheet, stats, {
-    context:data.get('context'),sense:data.get('sense'),paid:data.has('paid'),tactical:Number(data.get('tactical')),
+    context:data.get('context'),sense:data.get('sense'),tactical:Number(data.get('tactical')),
     attribute: data.get('attribute'), target: Number(data.get('target')), edge: Number(data.get('edge')),
     modifier: Number(data.get('modifier')), opposed: data.has('opposed'), actions: Number(data.get('actions')),
   }),
   damage: (sheet, stats, data) => receiveDamage(sheet, stats, {
-    trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: Number(data.get('rd')), critical: data.has('critical'),
+    trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
     condition: data.has('condition'), isAttack: data.has('isAttack'),
   }),
   pocket: (sheet, stats, data) => obtainGadget(sheet, stats, data.get('id')),
@@ -914,6 +914,7 @@ const actions = {
     sheet.inspiration = sheet.inspiration.filter((item) => item !== id);
   }, true, true),
   'clear-personal-limit': () => updateSheet((sheet) => {
+    sheet.limitChoice = '';
     sheet.limitName = '';
     sheet.limitType = '';
     sheet.limitNote = '';
@@ -1040,6 +1041,12 @@ function updateField(control, fullRender) {
   const raw = control.type === 'checkbox' ? control.checked : control.multiple ?
     [...control.selectedOptions].map((item) => item.value) : control.value;
   updateSheet((next) => {
+    if(path[0]==='limitChoice'){
+      next.limitChoice=raw;
+      next.limitName=raw==='custom'?'':raw;
+      next.limitNote=next.limitType='';
+      return;
+    }
     if(path[0]==='freePower'){ chooseKitPower(next,raw); return; }
     if(['knowledge','traits'].includes(path[0]) && path[1]?.startsWith('grant-') && !next[path[0]].some(t=>t.id===path[1])){
       const key=path[1].slice(6);
@@ -1058,6 +1065,8 @@ function updateField(control, fullRender) {
     }
     if(target && path.length===4 && field==='answers' && /^[a-z][a-zA-Z0-9]{0,32}$/.test(path[3])){
       if(['magic','sense'].includes(path[3]) && target.answers[path[3]]!==raw) target.choices=[];
+      if(path[3]==='model' && raw!=='custom') target.name=target.weaponType='';
+      if(path[3]==='weaponId') target.answers.subject='';
       target.answers[path[3]]=raw;
       return;
     }
@@ -1080,18 +1089,10 @@ function updateField(control, fullRender) {
     if(field==='origin' && target.origin==='mitico' && raw!=='mitico' && !target.limitName) target.limitType='';
     target[field] = raw;
     if (field === 'equipped' && raw) makeEquipped(next, path[0], target);
-    if (field === 'limitName' && next.origin!=='mitico') {
-      const example = limitationExamples.find((item) => item.name === raw);
-      if (example && example.types.length === 1) next.limitType = example.types[0];
-    }
     if (field === 'origin' && !inOriginKit(next, powerById[next.freePower])) next.freePower = '';
   }, fullRender);
   if (fullRender) main.querySelector('[data-field="' + CSS.escape(control.dataset.field) + '"]')?.focus({ preventScroll: true });
-  else if (control.dataset.field === 'limitName') {
-    const sheet = currentSheet();
-    const type=main.querySelector('[data-field="limitType"]'); if(type) type.value=sheet.limitType;
-    main.querySelector('#sheet-limit-reference').innerHTML = sheetLimitReference(sheet.limitName);
-  }
+
 }
 
 function findManual(query) {
@@ -1176,6 +1177,13 @@ document.addEventListener('input', (event) => {
     refreshRecovery();
     return;
   }
+  if(control.name==='context' && control.form?.id==='combat-form' && ['track','search','wild'].includes(control.value)){
+    const attr=control.form.elements.attribute;
+    if(control.value==='search'||attr.value!=='Agilidade'||control.value==='track'&&currentSheet().origin!=='meta-animal'){
+      attr.value='Mente';
+      attr.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  }
   if(control.name==='attribute' && dialog.contains(control)){
     const group=dialog.querySelector('.mind-options');
     if(group) group.hidden=group.disabled=control.value!=='Mente';
@@ -1191,6 +1199,8 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('change', (event) => {
   const control = event.target;
+  if(control.name==='rdMode' && control.form?.id==='combat-form')
+    control.form.querySelector('[data-rd-custom]').hidden=control.value!=='custom';
   if(control.name==='preset' && control.form?.id==='combat-form') updateActionFields(control.form,currentSheet());
   if(control.name==='id' && control.form?.dataset.kind==='attack') {
     const form=control.form;
