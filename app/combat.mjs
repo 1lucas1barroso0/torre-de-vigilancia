@@ -232,13 +232,26 @@ export function useAlmost(sheet, stats) {
 }
 
 function checkText(roll) {
-  const signed = roll.modifier < 0 ? ' − ' + Math.abs(roll.modifier) : ' + ' + roll.modifier;
-  return 'd20 [' + roll.dice.join(', ') + '], valeu ' + roll.face + signed + ' = ' + roll.total + ' · ' + roll.outcome;
+  return 'd20 [' + roll.dice.join(', ') + '], valeu ' + sumText(roll.face,roll.modifier) + ' = ' + roll.total + ' · ' + roll.outcome;
+}
+
+// Modificadores isolados usam sign(). Em contas, o operador separa dois termos.
+export const sumText = (base,value) => String(base)+(value ? (value<0?' − ':' + ')+Math.abs(value) : '');
+export const diceText = text => text?.replace(/(\b\d*d\d+)\s*([+−-])\s*(\d+)/gi,(_,die,op,n)=>sumText(die,op==='+'?Number(n):-Number(n)));
+export function attackText(a) {
+  const damage=a.manualDamage || (a.fixedDamage ?? sumText(a.count+'d'+a.sides,a.bonus));
+  return ['Ataque '+sumText('1d20',a.attack),'Dano '+damage,a.type,a.ignore && 'Ignora '+a.ignore+' de RD',a.note].filter(Boolean).join(' · ');
+}
+export function defenseValues(sheet,stats){
+  const block=stats.defense+stats.attrs.Resistência;
+  return {block,projectile:sheet.equipment.some(t=>t.equipped&&t.key==='traje-reforcado-com-kevlar')?2:0,dodge:stats.defense+stats.attrs.Agilidade,
+    deflect:stats.defense+2*tierNumber(sheet.tier)+1,
+    sonic:block+stats.powerGrade('ataque-supersonico')+1};
 }
 
 export function attackOptions(sheet, stats) {
   const sides = Number(stats.die.slice(2));
-  const melee = { count: 1, sides, bonus: stats.attrs.Potência, type: 'Físico' };
+  const melee = { melee:true, count: 1, sides, bonus: stats.attrs.Potência, type: 'Físico' };
   const attack = stats.attack + stats.martialArtist + stats.naturalWeaponBonus;
   const bonus = melee.bonus + stats.pugilist;
   const attacks = [{ id: 'unarmed', label: 'Desarmado', attack, ...melee, bonus }];
@@ -246,18 +259,25 @@ export function attackOptions(sheet, stats) {
     attacks[0].sides=({4:6,6:8,8:10,10:12,12:20})[sides]||sides;
     attacks[0].type='Cortante ou Perfurante';
   }
-  if(sheet.origin==='meta-animal' && !stats.naturalWeaponBonus) attacks.push({id:'natural',label:'Armas naturais · presas, garras ou chifres',attack,...melee,bonus:bonus+1});
-  if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack, ...melee, bonus: bonus + Number(sheet.origin === 'meta-animal'), natural: true, ignore: stats.naturalWeaponBonus >= 3 ? stats.naturalWeaponBonus : 0 });
+  const natural={...melee,sides:attacks[0].sides,type:attacks[0].type};
+  if(sheet.origin==='meta-animal' && !stats.naturalWeaponBonus) attacks.push({id:'natural',label:'Armas naturais · presas, garras ou chifres',attack,...natural,bonus:bonus+1});
+  if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack, ...natural, bonus: bonus + Number(sheet.origin === 'meta-animal'), natural: true, ignore: stats.naturalWeaponBonus >= 3 ? stats.naturalWeaponBonus : 0 });
   for (const item of sheet.equipment) {
     const ranged = item.key === 'arma-a-distancia';
     if (!ranged && item.key !== 'arma-marcial') continue;
     const atlante = sheet.origin==='atlante' && (item.atlante||item.answers?.model==='Tridente') ? tierNumber(sheet.tier) : 0;
     const iconic = slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && t.answers?.weaponId===item.id) ? 2 : 0;
     const reach = ranged ? ['Próximo','Afastado','Distante'][Number(item.expandedReach)+Number(!!stats.sniper)] : 'Adjacente';
+    const marksman=ranged && sheet.traits.some(t=>t.key==='atirador-nato') ? Math.max(0,Math.min(3,stats.attrs.Precisão)) : 0;
     const pierce=!ranged && item.weaponType==='Perfurante'?stats.pierce:0;
     const impact=!ranged && item.weaponType==='Contundente'?stats.impact:0;
-    attacks.push({ id: 'gear-' + item.id, label: (item.name || (ranged ? 'Arma à distância' : 'Arma marcial')) + ' · ' + reach,
-      ...melee, ignore:impact, attack: stats.attack + Number(ranged) + atlante + iconic + pierce, bonus: (ranged ? stats.aim : melee.bonus + 1 + stats.rhythm) + iconic + pierce });
+    const weapon={ id: 'gear-' + item.id, label: (item.name || (ranged ? 'Arma à distância' : 'Arma marcial')) + ' · ' + reach,
+      ...melee, melee:!ranged, ignore:impact+(item.material==='promecio'?tierNumber(sheet.tier):0),
+      note:[item.weaponType,item.material==='kryptonita'?'Kryptonita · fraqueza kryptoniana (p. 70)':'',
+        ranged && ['promecio','kryptonita'].includes(item.material)?'Munição especial · no fim da Cena de uso, role '+stats.die+'. Com 1, ela acaba.':''].filter(Boolean).join(' · '),
+      attack: stats.attack + Number(ranged) + atlante + iconic + pierce, bonus: (ranged ? stats.aim : melee.bonus + 1 + stats.rhythm) + iconic + pierce };
+    attacks.push(weapon);
+    if(marksman) attacks.push({...weapon,id:'marksman-'+item.id,label:weapon.label+' · Atirador Nato · 1 DET',bonus:weapon.bonus+marksman,traitCost:1});
   }
   const claws=stats.powerRows.find(p=>p.key==='presas-garras'&&p.grade>=4)?.answers?.claws;
   if(claws) attacks.find(a=>a.id==='natural').type='Elemental ('+claws+')';
@@ -289,13 +309,32 @@ export function attackOptions(sheet, stats) {
         count: 1, sides, bonus: stats.attrs[arc.damageAttribute], type: 'Elemental (Elétrico)', det: 1, arc: true });
     }
   }
+  const fire=stats.powerRows.find(p=>p.key==='pirocinese');
+  const sound=stats.powerRows.find(p=>p.key==='ataque-supersonico');
+  if(fire?.damageAttribute) attacks.push({id:'fire',label:'Disparo de Fogo · Próximo · 2 DET',det:2,
+    attack:stats.attack+fire.grade,count:1,sides,bonus:stats.attrs[fire.damageAttribute],type:'Elemental (Fogo)'});
+  if(sound?.damageAttribute) attacks.push({id:'sonic',label:'Impacto Sônico · Próximo · 2 Ações · 1 DET',det:1,required:2,
+    attack:stats.attack,count:1,sides,bonus:stats.attrs[sound.damageAttribute],type:'Som',
+    note:'Ao acertar, dispute Espírito contra Resistência para empurrar o alvo (p. 83).'});
+  if(stats.powerGrade('aquamancia')>=4) attacks.push({id:'dehydrate',label:'Desidratação · 6 DET',det:6,
+    attack:stats.attack,count:1,sides,bonus:stats.attrs.Espírito,type:'Elemental (Água)',note:'Ignora RD física. Acerto deixa o alvo Enfraquecido por uma Rodada.'});
+  const strength=stats.powerGrade('superforca');
+  if(strength>=5) attacks.push({...melee,id:'super-punch',label:'Super-Soco · 8 DET',det:8,attack:stats.attack+2*strength,
+    bonus:melee.bonus+2*strength,note:'Ignora RD. Resolva o empurrão conforme a p. 129.'});
+  if(stats.powerGrade('velocidade-sobre-humana')>=3) attacks.push({...melee,id:'momentum',label:'Impacto de Momentum · Próximo · 4 DET',
+    attack:stats.attack,sides:({4:6,6:8,8:10,10:12,12:20})[sides]||sides,det:4});
+  const flight=stats.powerGrade('voo');
+  if(flight>=3) attacks.push({...melee,id:'dive',label:'Mergulho de Rapina · em voo · Próximo · 2 Ações · 4 DET',
+    attack:stats.attack+flight,det:4,required:2,criticalCount:3});
+  if(stats.giant>=4) attacks.push({...melee,melee:false,id:'hurl',label:'Arremesso Colossal · até Afastado · 6 DET',
+    attack:stats.attack,det:6,count:2,criticalCount:3,note:'Requer um objeto enorme.'});
   if(stats.attached) for(const option of attacks){
     if(option.fixedDamage!=null) option.fixedDamage+=stats.attached;
     else option.bonus+=stats.attached;
   }
   for (const item of sheet.attacks) {
     const damage = parseDamage(item.damage);
-    attacks.push({ id: 'custom-' + item.id, label: item.name + ' · ' + item.reach, attack: stats.attack + item.attack,
+    attacks.push({ id: 'custom-' + item.id, label: [item.name||'Ataque',item.reach].filter(Boolean).join(' · '), note:item.note, attack: stats.attack + item.attack,
       ...damage, type: item.damageType, manualDamage: damage ? '' : item.damage });
   }
   return attacks;
@@ -313,20 +352,19 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   if(stats.energyForm||stats.swarm) return false;
   const attack = attackOptions(sheet, stats).find((item) => item.id === id);
   if (!attack || ![1, 2, 3].includes(actions) || !Number.isInteger(target) || !Number.isInteger(modifier) ||
-      !Number.isInteger(edge) || (attack.det && actions !== 1)) return false;
-  const canPower = id === 'unarmed' || id === 'natural' || id === 'instant';
-  const extra = Boolean(powerful && canPower && stats.powerGrade('superforca'));
+      !Number.isInteger(edge) || (attack.det && actions !== (attack.required||1))) return false;
+  const extra = Boolean(powerful && attack.melee && stats.powerGrade('superforca'));
   if (!Number.isInteger(penaltyStep) || penaltyStep < 0 || penaltyStep > 5) return false;
   const unarmed = id === 'unarmed' || id === 'natural';
   if (precise && (!unarmed || !stats.precise)) return false;
   const costActions = actions + Number(extra) + Number(precise);
-  const costDet = detCost(sheet, (attack.det ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
+  const costDet = detCost(sheet, (attack.det ?? attack.traitCost ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
   if (!canPayAction(sheet, stats, costActions, costDet, false)) return false;
   const precisionDie = precise ? rollDie(attack.sides,crypto) : 0;
   if ((stats.naturalWeaponBonus>=2 && sheet.scene.sceneUses.includes('feral')) || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
   const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
   const roll = rollCheck({ modifier: attack.attack + modifier + precisionDie - penalty, target,
-    edge: edge + Number(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2),
+    edge: edge + Number(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2 && !attack.required),
     fixed: actions === 3, attack: true }, crypto);
   afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;
@@ -336,7 +374,7 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
     if (attack.manualDamage) message += ' · Dano a resolver na mesa: ' + attack.manualDamage;
     else if (attack.fixedDamage != null) message += ' · Dano fixo ' + attack.fixedDamage;
     else {
-      const dice = Array.from({ length: (attack.count + Number(extra)) * (critical ? 2 : 1) }, () => {
+      const dice = Array.from({ length: (critical ? (attack.criticalCount ?? attack.count*2) : attack.count) + Number(extra)*(critical?2:1) }, () => {
         const first = rollDie(attack.sides, crypto);
         const second = attack.natural && reroll && first === 1 ? rollDie(attack.sides, crypto) : null;
         return { value: second ?? first, text: second == null ? String(first) : '1→' + second };
@@ -345,6 +383,7 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
       message += ' · Dano ' + damage + ' ' + attack.type + ' antes de RD [' + dice.map((die) => die.text).join(', ') +
         ']' + (attack.bonus ? ' ' + (attack.bonus > 0 ? '+' : '−') + ' ' + Math.abs(attack.bonus) : '');
     }
+    if (attack.note) message += ' · '+attack.note;
     if (attack.ignore) message += ' · Ignora ' + attack.ignore + ' de RD';
     if (attack.arc && critical) message += ' · Alvo Atordoado por 1 Rodada';
   }
@@ -361,6 +400,7 @@ export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAt
     return true;
   }
   if(rd===undefined) rd=stats.rd+(isAttack && sheet.scene.brace?stats.powerGrade('resistencia-aprimorada'):0);
+  if(rd==='projectile') rd=stats.rd+defenseValues(sheet,stats).projectile+(isAttack && sheet.scene.brace?stats.powerGrade('resistencia-aprimorada'):0);
   if (!Number.isInteger(raw) || raw < 0 || !Number.isInteger(rd) || rd < 0) return false;
   if(physical&&stats.swarm) rd+=5;
   const source=trigger?sheet.origin:'';

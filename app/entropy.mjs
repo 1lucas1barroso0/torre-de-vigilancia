@@ -11,7 +11,7 @@ import {
 } from './rule-options.mjs';
 
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-export const sign = (value) => value >= 0 ? '+' + value : String(value);
+export const sign = (value) => value >= 0 ? '+' + value : '−' + Math.abs(value);
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value, size = 1000) => typeof value === 'string' ? value.slice(0, size) : '';
 export const integer = (value, min = 0, max = 100000) => {

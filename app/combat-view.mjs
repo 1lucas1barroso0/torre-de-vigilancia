@@ -2,7 +2,7 @@ import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import {manualLink,rulePath} from './jlu-reference.mjs';
-import { canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
+import { attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
 import { carriedGadgets, combatAbilities, hasTrait } from './combat-abilities.mjs';
 import { equipmentRules } from './manual-catalog.mjs';
 import { actionsForTurn } from './play.mjs';
@@ -78,21 +78,25 @@ export function combatDialog(kind, sheet, base) {
 
   if (kind === 'attack') {
     const attacks = attackOptions(sheet, stats);
-    return penalty+select('Ataque', 'id', attacks.map(({ id, label }) => option(id, label)).join('')) +
+    return penalty+select('Ataque', 'id', attacks.map(a => a.required>sheet.scene.actions ?
+      '<option disabled>'+esc(a.label)+' · faltam Ações</option>':option(a.id,a.label)).join('')) +
+      '<p class="rule-hint" data-attack-preview>'+esc(attackText(attacks[0]))+'</p>' +
       '<div class="form-grid two">' +
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
       numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) + '</div>' +
       '<p class="fine muted">A penalidade acumulada de −' + actionPenalty(sheet) + ' e os Status aplicáveis entram no cálculo.</p>' +
-      '<p class="fine muted">Use 1 Ação para ataques de Poder com custo próprio. Conte alcance, cobertura e efeitos situacionais entre as Vantagens e Desvantagens. Para Tornado Escarlate, resolva o movimento alternativo e outros alvos com a mesma jogada na mesa.</p>' +
+      '<p class="fine muted">Ataques com custo próprio já selecionam as Ações necessárias. Conte alcance, cobertura e efeitos situacionais entre as Vantagens e Desvantagens. </p>' +
+      (stats.powerGrade('forca-de-aceleracao')>=2?'<p class="fine muted">Tornado Escarlate usa a mesma jogada contra os demais alvos. Resolva o movimento alternativo na mesa.</p>':'') +
       (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Gasta mais 1 Ação e 1 DET para somar ' + stats.die + ' ao ataque.') : '') +
       (stats.naturalWeaponBonus ? check('reroll', 'Rerrolar resultados 1 no Dano de Presas / Garras', true) : '') +
-      (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET no ataque corpo a corpo desarmado') : '');
+      (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET para somar um dado de Dano no corpo a corpo') : '');
   }
   if (kind === 'damage') {
     const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano Elemental de frio']]).get(sheet.origin);
     return '<div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
       select('Redução de Dano','rdMode',option('auto','Da ficha · '+stats.rd+(sheet.scene.brace?' + bônus contra Ataque':''))+
+        (defenseValues(sheet,stats).projectile?option('projectile','Projétil físico · Kevlar · RD '+(stats.rd+2)):'')+
         option('ignore','Ignora RD')+option('custom','Outro valor'))+'</div>'+
       '<div data-rd-custom hidden>'+numeric('RD que vale contra esta fonte','rd',stats.rd,0,100000)+'</div>'+
       (stats.powerGrade('absorcao-de-energia')?select('Absorção Cinética · Reação por 1 DET','absorb',option('','Não absorver')+option('physical','Dano físico')+(stats.powerGrade('absorcao-de-energia')>=2?option('energy','Dano energético'):'')):'')+
@@ -175,13 +179,15 @@ export function combatPanel(sheet, base, reference = '') {
     button(name + (use && sheet.scene[use].includes(id) ? ' · usado' : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
       (disabled || !available ? ' disabled' : ''))).join('') +
     (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div></details>';
+  const defenses=defenseValues(sheet,stats);
   const initiative = stats.initiative + sheet.scene.initiativeBoost;
   const facts = (stats.energyForm||stats.swarm?'<p class="rule-hint">Ataques indisponíveis nesta forma.</p>':'')+
     '<dl class="combat-numbers">'+[
       ['Iniciativa',initiative],['Defesa',stats.defense],['Redução de Dano',stats.rd],
-      ['Bloqueio',stats.defense+stats.attrs.Resistência],['Esquiva',stats.defense+stats.attrs.Agilidade],
+      ['Bloqueio',defenses.block],['Esquiva',defenses.dodge],
       ['Penalidade de ataque',actionPenalty(sheet)?'−'+actionPenalty(sheet):'0']
     ].map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
+    choices.filter(a=>['sonic','deflect'].includes(a.id)).map(a=>'<p class="fine">'+esc(a.name)+' · Defesa '+defenses[a.id]+' contra ataques à distância · '+a.det+' DET'+(a.disabled?' · indisponível agora':'')+'</p>').join('')+
     '<p class="fine muted">'+(sheet.scene.reacted?'Você já reagiu. A Reação volta na próxima Rodada.':canReact(sheet)?'Guarde 1 Ação para reagir com Bloqueio ou Esquiva.':'Você não pode reagir agora. Confira suas Ações e Condições.')+'</p>'+
     '<details class="learned" data-disclosure="combat-help"><summary>Como usar estes valores?</summary>'+
     '<p>Iniciativa define quem age primeiro. Para acertar você, o ataque precisa alcançar sua Defesa. A Redução de Dano (RD) diminui o dano recebido.</p>'+

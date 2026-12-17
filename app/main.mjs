@@ -14,7 +14,7 @@ import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
 } from './play.mjs';
-import { situationAttribute,cloneTest,cloneResolve,payAction,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
+import { situationAttribute,cloneTest,cloneResolve,payAction,attackText,diceText,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
 import { technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
@@ -286,7 +286,7 @@ function updateInline(sheet) {
   for (const cell of main.querySelectorAll('[data-cost]')) cell.textContent = number(stats.costs[cell.dataset.cost]) + ' PAX';
   for (const cell of main.querySelectorAll('[data-attr]')) {
     const value = stats.attrs[cell.dataset.attr];
-    cell.textContent = value >= 0 ? '+' + value : String(value);
+    cell.textContent = sign(value);
   }
   document.querySelector('#pax-balance')?.classList.toggle('over', stats.left < 0);
   for (const heading of main.querySelectorAll('[data-row-title]')) {
@@ -305,7 +305,7 @@ function updateInline(sheet) {
       const price = quotePower(sheet, row, stats.gifts.powers);
       label.textContent = (price == null ? 'Definir custo' : price + ' PAX') + ' · Grau ' + row.grade;
     } else if (type === 'attacks') {
-      label.textContent = [sign(stats.attack + row.attack), row.damage].filter(Boolean).join(' · ');
+      label.textContent = [sign(stats.attack + row.attack), diceText(row.damage)].filter(Boolean).join(' · ');
     } else {
       label.textContent = quoteResource(sheet, type, row, stats.gifts) + ' PAX';
     }
@@ -702,7 +702,7 @@ const combatOperations = {
     modifier: Number(data.get('modifier')), opposed: data.has('opposed'), actions: Number(data.get('actions')),
   }),
   damage: (sheet, stats, data) => receiveDamage(sheet, stats, {
-    absorb:data.get('absorb'),physical:data.has('physical'),immune:data.has('immune'),trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
+    absorb:data.get('absorb'),physical:data.has('physical'),immune:data.has('immune'),trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='projectile'?'projectile':data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
     condition: data.has('condition'), isAttack: data.has('isAttack'),
   }),
   pocket: (sheet, stats, data) => obtainGadget(sheet, stats, data.get('id')),
@@ -1347,11 +1347,18 @@ document.addEventListener('change', (event) => {
   if(control.name==='id' && control.form?.dataset.kind==='attack') {
     const form=control.form;
     const attack=attackOptions(currentSheet(),combatValues(currentSheet())).find(a=>a.id===control.value);
-    for(const opt of form.elements.actions.options) opt.disabled=!!attack?.det && opt.value!=='1';
-    if(attack?.det) form.elements.actions.value='1';
+    if (!attack) return;
+    form.querySelector('[data-attack-preview]').textContent=attackText(attack);
+    const required=attack.required||1;
+    for(const opt of form.elements.actions.options) {
+      opt.disabled=!!attack.det && Number(opt.value)!==required;
+      if(opt.value==='2') opt.textContent=attack.required?'2 · Custo do Poder':'2 · Concentrado';
+    }
+    if(attack.det || form.elements.actions.dataset.fixed) form.elements.actions.value=String(required);
+    form.elements.actions.dataset.fixed=attack.required?'yes':'';
     for(const [key,ids] of [['precise',['natural','unarmed']],['powerful',['natural','unarmed','instant']],['reroll',['natural']]]){
       const input=form.elements.namedItem(key);
-      if(input) input.disabled=!ids.includes(control.value);
+      if(input) input.disabled=key==='powerful'?!attack.melee:!ids.includes(control.value);
     }
   }
   if (control.name === 'kind' && ['editor-scene-form', 'editor-scene-edit'].includes(control.form?.id)) {

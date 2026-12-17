@@ -1,4 +1,4 @@
-import {powerState} from './power-play.mjs';
+import {powerEnabled,powerState} from './power-play.mjs';
 import {originPanel} from './origin-view.mjs';
 import {originEffects} from './origin-play.mjs';
 import { powerEffects } from './manual-catalog.mjs';
@@ -10,7 +10,8 @@ import {
   slug, tierOrder, tiers, traits, traitById,
 } from './entropy-data.mjs';
 import { guides, skillText, resourceText, identityText, learned, quick } from './hero-guide.mjs';
-import { attackOptions, combatValues, canReact } from './combat.mjs';
+import {combatAbilities} from './combat-abilities.mjs';
+import { attackText,diceText,defenseValues,attackOptions, combatValues, canReact } from './combat.mjs';
 import { catalogPlan, kitChoices, originBenefits, grantedOptions, royalOptions, labOptions, archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
 import {
   additionalTrainingOptions, maxChoiceRank, needsAttribute, choiceCount, choicesForPower, damageTypes, limitationExamples, martialPowers, missionTypes,
@@ -330,7 +331,7 @@ function rowEditor(type, item, sheet, stats) {
       input('Dano', prefix + '.damage', item.damage, 'placeholder="Ex. 1d6 + 3"') +
       select('Tipo de Dano', prefix + '.damageType', damageTypes, item.damageType, 'Selecione') +
       input('Alcance', prefix + '.reach', item.reach, 'list="attack-reaches" placeholder="Escolha ou digite o alcance"') + '</div>';
-    currency = sign(stats.attack + item.attack) + (item.damage ? ' · ' + item.damage : '');
+    currency = sign(stats.attack + item.attack) + (item.damage ? ' · ' + diceText(item.damage) : '');
   } else {
     currency = quoteResource(sheet, type, item, stats.gifts) + ' PAX';
     if (spec) fields += '<p class="fine muted">' + manualLink(catalogPath(type, spec.id), 'Consultar ' + spec.name) + '</p>';
@@ -412,7 +413,7 @@ function tracker(label, key, value, description, min = 0, max = 100000) {
   const plus = 'data-key="' + key + '" data-delta="1" aria-label="Aumentar ' + label + '"' + (Number(value) >= max ? ' disabled' : '');
   return '<div class="tracker"><span>' + esc(label) + '</span><div class="track-number">' +
     button('Diminuir ' + label, 'track', 'minus', 'icon-btn icon-only', minus) +
-    '<button type="button" class="track-value" data-action="edit-counter" data-key="'+esc(key)+'" data-min="'+min+'" data-max="'+max+'" data-value="'+Number(value)+'" aria-label="Editar '+esc(label)+', '+esc(value)+'">'+esc(value)+'</button>' +
+    '<button type="button" class="track-value" data-action="edit-counter" data-key="'+esc(key)+'" data-min="'+min+'" data-max="'+max+'" data-value="'+Number(String(value).replace('−','-'))+'" aria-label="Editar '+esc(label)+', '+esc(value)+'">'+esc(value)+'</button>' +
     button('Aumentar ' + label, 'track', 'plus', 'icon-btn icon-only', plus) +
     '</div><small>' + esc(description) + '</small></div>';
 }
@@ -489,10 +490,8 @@ function playView(sheet, base, crisisLocked, undo) {
       ].map(([action,hint])=>'<div>'+action+'<p class="fine muted">'+hint+'</p></div>').join('')+'</div>' +
       (undo ? button('Desfazer última alteração', 'undo', 'history', 'btn', 'data-scope="sheet:' + esc(sheet.id) + '"') : ''),'settings') +
     section('Ataques e anotações', '', statStrip(stats) +
-      (stats.naturalWeaponBonus ? '<p class="fine">Armas Naturais · Ataque desarmado ' +
-        sign(stats.attack + stats.naturalWeaponBonus) + ' antes de outros ajustes. Você pode rerrolar cada 1 nos dados de Dano das armas naturais e deve manter o novo resultado.</p>' : '') +
-      (sheet.attacks.length ? '<ul class="attack-list">' + sheet.attacks.map((item) => '<li><b>' + esc(item.name || 'Ataque') +
-        '</b><span>' + [sign(stats.attack + item.attack), item.damage, item.damageType, item.reach].filter(Boolean).map(esc).join(' · ') + '</span></li>').join('') + '</ul>' : '') +
+      (stats.swarm||stats.energyForm?'<p>Saia da forma atual para atacar.</p>':
+        '<ul class="attack-list">'+attackOptions(sheet,stats).map(a=>'<li><b>'+esc(a.label)+'</b><span>'+esc(attackText(a))+'</span></li>').join('')+'</ul>') +
       textarea('Anotações', 'notes', sheet.notes, 'rows="6" placeholder="Pistas, nomes e planos para lembrar depois"') +
       button('Limpar anotações','clear-notes','trash','btn subtle'), 'book');
 }
@@ -598,9 +597,40 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     return detail(item.name || name || collections[type].singular, [decisionText(item,sheet),resourceText(type,name),item.note].filter(Boolean).join('\n'));
   }).join('');
   const has = name => sheet.skills.includes(name);
-  const attacks = attackOptions(sheet, combatValues(sheet, stats)).filter(a=>!a.id.startsWith('custom-')).map(a =>
-    detail(a.label, 'Ataque 1d20 ' + sign(a.attack) + ' · Dano ' + (a.fixedDamage ?? (a.count+'d'+a.sides+(a.bonus ? sign(a.bonus) : ''))) +
-      (a.type?' · '+a.type:'') + (a.ignore ? ' · Ignora '+a.ignore+' de RD' : ''))).join('');
+  const defenses=defenseValues(sheet,stats);
+  const abilities=combatAbilities(sheet,stats);
+  const defensive=abilities.filter(a=>(a.reaction && !['block','dodge'].includes(a.id)) || a.id==='brace');
+  const defensesText=defensive
+    .map(a=>detail([a.name,a.reaction?'Reação':a.actions+' Ações',a.det+' DET',a.disabled?'indisponível agora':''].filter(Boolean).join(' · '),
+      defenses[a.id]?'Defesa '+defenses[a.id]+' contra ataques à distância.':a.note)).join('');
+  const rolls=attackOptions(sheet,stats);
+  const attacks=stats.swarm||stats.energyForm ? detail('Ataques suspensos','Saia da forma atual para voltar a atacar.') :
+    rolls.map(a=>detail(a.label,attackText(a))).join('');
+  const techniques=new Set();
+  const covered=new Set(['Armas Naturais','Disparo Amplificado','Pugilista','Artista Marcial','Rasgar Armadura',...defensive.map(a=>a.name)]);
+  if(stats.powerGrade('superforca')) covered.add('Golpe Poderoso');
+  if(stats.precise) covered.add('Golpe Preciso');
+  for(const item of stats.powerRows){
+    if(!powerEnabled(sheet,item)) continue;
+    for(const [,text,rule] of learned(sheet,item,stats)){
+      if(!rule || covered.has(rule.title) || !/acert|ataqu|atac|dano|defesa|bloque|esquiv|\bRD\b|golpe|contra-at|projétil|protej|proteç|barreira|reação/i.test(rule.title+' '+text)) continue;
+      if(rolls.some(a=>a.label.split(' · ').includes(rule.title))) continue;
+      techniques.add(rule.title+' (p. '+rule.page+')');
+    }
+  }
+  const combatExtras=[];
+  for(const skill of sheet.skills){
+    const spec=archetypeById[sheet.archetype];
+    if(/ataque|dano|defesa|bloqueio|esquiva/i.test(skillText(spec,skill))) combatExtras.push(skill+' (p. '+spec.page+')');
+  }
+  for(const [group,byId] of [['knowledge',knowledgeById],['traits',traitById]]){
+    for(const key of new Set([...stats.gifts[group],...sheet[group].map(t=>t.key)])){
+      const name=byId[key]?.name;
+      if(!name||['arma-iconica','atirador-nato'].includes(key)) continue;
+      const text=resourceText(group,name);
+      if(/ataque|dano|defesa|bloqueio|esquiva/i.test(text)) combatExtras.push(name+' '+(text.match(/\(p\. [^)]+\)$/)?.[0]||''));
+    }
+  }
   const extra = [
     sheet.archetype==='detetive' && row('Caso em aberto',sheet.detectiveCase),
     sheet.archetype==='detetive' && row('Como afeta o herói',sheet.caseImpact),
@@ -641,8 +671,14 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     row('Status', [...activeStatuses, sheet.scene.status].filter(Boolean).join(' · ')) +
     (sheet.extraConditions ? row('Caixas adicionais', sheet.scene.extraMarked + ' / ' + sheet.extraConditions) : '') +
     (sheet.expansion ? row('Reputação do grupo', sign(sheet.scene.reputation)) : '') + '</div>') +
-    block('Ataques e defesas',detail('Esquiva '+(stats.defense+stats.attrs.Agilidade)+' · Bloqueio físico '+(stats.defense+stats.attrs.Resistência),'Use uma Reação. Os totais já incluem a Defesa.') +
-      attacks + sheet.attacks.map(item=>detail(item.name || 'Ataque', ['1d20 '+sign(stats.attack+item.attack),item.damage,item.damageType,item.reach,item.note].filter(Boolean).join(' · '))).join('')) +
+    block('Ataques e defesas',detail('Esquiva '+defenses.dodge+' · Bloqueio físico '+defenses.block,
+      'Use uma Reação. Os totais já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
+      (defenses.projectile?detail('Kevlar · RD '+(stats.rd+defenses.projectile),'Só contra projéteis físicos. Escolha essa opção em Receber Dano.'):'') +
+      defensesText + attacks +
+      (stats.precise ? detail('Golpe Preciso · 1 Ação e 1 DET','Some '+stats.die+' ao teste de ataque desarmado ou com armas naturais.'):'') +
+      (stats.powerGrade('superforca')?detail('Golpe Poderoso · 1 Ação e 1 DET','Some um dado de Dano ao acertar um ataque corpo a corpo.'):'') +
+      (techniques.size?detail('Outras técnicas · veja os efeitos em Poderes',[...techniques].join(' · ')) : '') +
+      (combatExtras.length?detail('Efeitos de combate · consulte na ficha',combatExtras.join(' · ')) : '')) +
     (base.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
     block('Poderes', [...base.powerRows,...stats.powerRows.filter(p=>p.id.startsWith('scene-') && !base.powerRows.some(b=>b.id===p.id))].map((item) => {
       const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade+

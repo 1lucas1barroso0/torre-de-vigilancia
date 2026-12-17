@@ -2,7 +2,7 @@ import {decisionText} from './decisions.mjs';
 import {originBenefits} from './entropy.mjs';
 import {conditionCount,markConditions} from './play.mjs';
 import { tierNumber,equipmentById } from './entropy-data.mjs';
-import { canReact, detCost, payAction, recordPlay } from './combat.mjs';
+import { defenseValues,canReact, detCost, payAction, recordPlay } from './combat.mjs';
 import {skillText} from './hero-guide.mjs';
 import {archetypes} from './entropy-data.mjs';
 
@@ -54,6 +54,7 @@ const abilities = [
   {id:'car',name:'Carro Tunado',trait:'bandoleiro',use:'sceneUses',det:2,note:'Seu veículo chegou à sua Zona.'},
   {id:'style',name:'Cara Descolado',trait:'bandoleiro',use:'editionUses',note:'Repita com estilo o Teste que falhou.'},
   {id:'news',name:'Faro para Notícias',trait:'reporter-da-vbn',use:'editionUses',note:'Peça ao Editor o furo para cobertura imediata.'},
+  {id:'sonic',name:'Barreira Sônica',power:'ataque-supersonico',grade:2,reaction:true,actions:1,det:2},
   {id:'deflect',name:'Defletir',power:'braceletes-da-submissao',requires:'velocidade-sobre-humana',use:'roundUses',actions:1,reaction:true,det:2},
   {id:'shock',name:'Onda de Choque',power:'braceletes-da-submissao',requires:'superforca',det:3,actions:1,note:'Alvos Adjacentes opõem Resistência à sua Potência. Na falha, sofrem um Dado de Dano e ficam Caídos.'},
   {id:'hour',name:'A Hora Dourada',power:'ampulheta-do-homem-hora',actions:1,use:'editionUses',note:'Superforça, Resistência Aprimorada e Velocidade Sobre-Humana até o fim da Cena. Depois, 1 DET, Cansado e Ferido.'},
@@ -135,7 +136,8 @@ export function useCombatAbility(sheet, stats, id) {
   if (!ability || ability.disabled || !payAction(sheet, stats, ability.actions, ability.det, ability.reaction)) return false;
   if (ability.use) sheet.scene[ability.use].push(id);
   if(['hour','scarab','jet'].includes(id)) sheet.scene.sceneUses.push(id);
-  if(id==='deflect') ability.note='Defesa contra o Ataque à Distância · '+(stats.defense+2*tierNumber(sheet.tier)+1);
+  const defenses=defenseValues(sheet,stats);
+  if(id==='deflect'||id==='sonic') ability.note='Defesa contra o Ataque à Distância · '+defenses[id];
   if(['recover-energy','memory'].includes(id)) markConditions(sheet,conditionCount(sheet)-1);
   if(id==='memory'&&!sheet.scene.sceneUses.includes('memory')) sheet.scene.sceneUses.push('memory');
   if(id==='case') sheet.scene.sceneUses.push('case-active');
@@ -147,7 +149,7 @@ export function useCombatAbility(sheet, stats, id) {
   if (ability.points || id === "notes"||id==='corporate') sheet.scene.points++;
   if (id === 'giant') sheet.scene.giant = true;
   if (id === 'brace') sheet.scene.brace = true;
-  const defense = id === 'block' ? stats.defense + stats.attrs.Resistência : stats.defense + stats.attrs.Agilidade;
+  const defense = defenses[id];
   const result = id === 'block' || id === 'dodge' ? 'Defesa ' + defense : ability.note;
   recordPlay(sheet, [ability.name, ability.actions ? ability.actions + (ability.actions===1?' Ação':' Ações') : '', ability.det ? ability.det + ' DET' : '', result].filter(Boolean).join(' · '));
   return true;

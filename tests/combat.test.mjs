@@ -186,3 +186,56 @@ test('Concessões e descontos de Perene, Homo Magi e Intelecto Brilhante entram 
   assert.ok(stats.gifts.knowledge.has('sobrevivencia'));
   assert.equal(normalizeSheet({}).scene.reacted, false);
 });
+
+import {attackText,defenseValues} from '../app/combat.mjs';
+import {printableSheet} from '../app/sheet-view.mjs';
+
+test('Ataques da ficha e da mesa usam a mesma notação, inclusive armas e ataques personalizados',()=>{
+  const s=newSheet({tier:'C',equipment:[{key:'arma-a-distancia',name:'Arco',material:'promecio'}],
+    attacks:[{name:'Eco',damage:'2d6-3',attack:-4,reach:'Próximo',damageType:'Físico',note:'Só no escuro'}]});
+  const list=attackOptions(s,combatValues(s));
+  const pdf=printableSheet(s);
+  for(const attack of list) assert.ok(pdf.includes(attackText(attack)));
+  assert.match(pdf,/Ataque 1d20 − 2 · Dano 2d6 − 3/);
+  assert.match(pdf,/Ignora 2 de RD/);
+  assert.match(pdf,/Só no escuro/);
+});
+
+test('Impacto Sônico paga duas Ações sem Vantagem automática e Barreira Sônica usa o Bloqueio',()=>{
+  const s=newSheet({tier:'C',attrs:{Resistência:3,Espírito:6},powers:[{key:'ataque-supersonico',grade:2,damageAttribute:'Espírito'}]});
+  const stats=combatValues(s);
+  assert.equal(defenseValues(s,stats).sonic,24);
+  assert.match(printableSheet(s),/Barreira Sônica.*Defesa 24/);
+  assert.equal(rollAttack(s,stats,hit({id:'sonic'})),false);
+  assert.ok(rollAttack(s,stats,hit({id:'sonic',actions:2}),rng(14,3)));
+  assert.equal(s.scene.actions,1);
+  assert.match(s.scene.log[0],/Dano 9/);
+  assert.ok(useCombatAbility(s,combatValues(s),'sonic'));
+  assert.match(s.scene.log[0],/Distância · 24/);
+  assert.equal(s.scene.current,stats.currentDeterm-3);
+});
+
+test('Ataques específicos dependem do Grau, da forma e da Fonte de Poder',()=>{
+  const s=newSheet({origin:'mitico',tier:'A',powers:[{key:'voo',grade:3},{key:'superforca',grade:5},
+    {key:'forma-gigante',grade:4},{key:'pirocinese',grade:1,damageAttribute:'Espírito'}]});
+  const ids=()=>attackOptions(s,combatValues(s)).map(a=>a.id);
+  assert.deepEqual(ids(),['unarmed','fire','super-punch','dive']);
+  s.scene.giant=true;
+  assert.ok(ids().includes('hurl'));
+  s.powers[0].grade=2;
+  assert.ok(!ids().includes('dive'));
+  s.scene.environment.lost=true;
+  assert.deepEqual(ids(),['unarmed']);
+});
+
+test('Atirador Nato respeita Precisão e o Kevlar só reforça a proteção contra projéteis',()=>{
+  const s=newSheet({tier:'C',attrs:{Precisão:3},traits:[{key:'atirador-nato'}],
+    equipment:[{key:'arma-a-distancia',name:'Arco'},{key:'traje-reforcado-com-kevlar',equipped:true}]});
+  const stats=combatValues(s);
+  const [base,extra]=attackOptions(s,stats).slice(1);
+  assert.equal(extra.bonus,base.bonus+3);
+  assert.ok(rollAttack(s,stats,hit({id:extra.id,target:14}),rng(10,3)));
+  assert.equal(s.scene.current,stats.currentDeterm-1);
+  assert.ok(receiveDamage(s,combatValues(s),{raw:5,rd:'projectile',isAttack:true}));
+  assert.equal(s.scene.current,stats.currentDeterm-1-(5-stats.rd-2));
+});
