@@ -57,7 +57,7 @@ function crisisView(rolls, edition, undo) {
     '<div data-manual-record="Dado de Crise"><p>No fim de uma Cena em que houve gasto de Pontos de Roteiro, role 1d6. Se sair um valor igual ou menor que o total de Pontos de Roteiro gastos na Edição, role o Dado de Crise.</p>' +
     '<p>Depois que a crise é ativada, novos Pontos de Roteiro só podem ser usados na próxima Edição. Zere a contagem no início dela.</p></div>',
     '<div class="context-rules">' + sourceLink('book', '43–44 e 287') + '</div>',
-    '<h3>Checagem de fim de Cena</h3><p>Edição ' + edition.edition + ' · ' + edition.total + ' pontos gastos que contam para a Crise.</p>' +
+    '<h3>Checagem de fim de Cena</h3><p>Edição ' + edition.edition + ' · ' + edition.total + (edition.total===1?' ponto gasto que conta para a Crise.':' pontos gastos que contam para a Crise.') + '</p>' +
     (edition.locked ? '<p><strong>Crise ativa.</strong> O uso de Pontos de Roteiro fica suspenso até a próxima Edição.</p>' : '') +
     (edition.locked?'':edition.pending ? '<p>Já incluímos '+edition.pending+(edition.pending===1?' ponto':' pontos')+' das fichas. Informe só os gastos que faltam. Se já estiver tudo contado, toque em Checar Crise.</p>' :
       '<p>Informe quantos Pontos de Roteiro contam para a Crise nesta Cena. Se ninguém gastou pontos que contam, pule a checagem.</p>') +
@@ -75,7 +75,7 @@ function crisisView(rolls, edition, undo) {
       '<p>d6: ' + latest.d6 + ' · ' + (latest.rolls.length ? 'Crise ativada.' : 'Sem Crise.') + '</p>' + crisisResult(latest.rolls) : '') + '</div>' +
     (edition.log.length ? '<details class="crisis-table" data-disclosure="crisis-history"><summary>Histórico de checagens</summary><ol>' +
       edition.log.map(({ edition: number, total, d6, rolls: faces }, index) => '<li>Edição ' + number + ' · ' + total +
-        ' pontos acumulados · d6: ' + d6 + (faces.length ? ' · ' + esc(faces.map((face) => crisisTable[face - 1][0]).join(' · ')) : ' · Sem Crise') +
+        (total===1?' ponto acumulado':' pontos acumulados')+' · d6: ' + d6 + (faces.length ? ' · ' + esc(faces.map((face) => crisisTable[face - 1][0]).join(' · ')) : ' · Sem Crise') +
         ' ' + button('Excluir registro', 'remove-crisis-log', 'x', 'btn subtle compact', 'data-index="' + index + '"') +
         '</li>').join('') + '</ol>' + button('Limpar histórico da Crise', 'clear-crisis-log', 'trash', 'btn') +
       '<p class="fine muted">Apagar registros preserva a contagem e o estado atuais da Crise.</p></details>' : '') +

@@ -71,7 +71,7 @@ export function powerState(sheet,stats){
   const scene=sheet.scene, active=scene.sceneUses;
   return [
     stats.powerGrade('absorcao-de-energia') && 'Carga Energética · '+scene.charge+' / '+5*stats.powerGrade('absorcao-de-energia'),
-    stats.energyForm && 'Forma de Energia · '+scene.energyRounds+' Rodadas restantes · intangível, sem interação física',
+    stats.energyForm && 'Forma de Energia · '+scene.energyRounds+(scene.energyRounds===1?' Rodada restante':' Rodadas restantes')+' · intangível, sem interação física',
     stats.powerGrade('absorcao-de-energia')>=3 && scene.energyBoost && 'Aumento Físico · '+scene.energyBoost,
     stats.mimic && scene.adaptations.length && 'Adaptações · '+scene.adaptations.join(', '),
     active.includes('hour') && 'Hora Dourada · ao fim da Cena, 1 DET, Cansado e Ferido',

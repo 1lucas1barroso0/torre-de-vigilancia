@@ -466,7 +466,7 @@ function playView(sheet, base, crisisLocked, undo) {
     (undo ? '<div class="button-row">' +
       button('Desfazer alteração da ficha', 'undo', 'history', 'btn', 'data-scope="sheet:' + esc(sheet.id) + '"') + '</div>' : '') +
     '<p class="fine muted">Quando chegar sua vez, Novo turno repõe as Ações e aplica efeitos como Sangrando. '+manualLink(rulePath('Iniciativa, Turno e Rodada'),'Turnos e rodadas')+'</p>' +
-    (!sheet.scene.points || crisisLocked ? '<p class="fine muted">'+(crisisLocked?'Os Pontos de Roteiro estão bloqueados pela Crise. Peça ao Editor que confira o Dado de Crise antes de gastar.':'Você precisa de 1 Ponto de Roteiro para gastar.')+' '+manualLink(rulePath('Pontos de Roteiro'),'Como ganhar e usar')+'</p>':'') +
+    (!sheet.scene.points || crisisLocked ? '<p class="fine muted">'+(crisisLocked?'A Crise está ativa. Você poderá voltar a gastar Pontos de Roteiro quando o Editor iniciar a próxima Edição no Dado de Crise.':'Você precisa de 1 Ponto de Roteiro para gastar.')+' '+manualLink(rulePath('Pontos de Roteiro'),'Como ganhar e usar')+'</p>':'') +
     (recoveryHint ? '<p class="fine muted">' + recoveryHint + '</p>' : '') +
     (recoveryPenalty ? '<p class="fine muted">Recuperar-se acrescentou −' + recoveryPenalty +
       ' à penalidade dos ataques restantes neste Turno.</p>' :
@@ -607,7 +607,8 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
 export function printableSheet(sheet, base = calculate(sheet)) {
   const stats=combatValues(sheet,base);
   const row = (key, value) => value ? '<div class="print-fact"><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
-  const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
+  let sectionNumber=0;
+  const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3><span class="folio" aria-hidden="true">'+String(++sectionNumber).padStart(2,'0')+'</span>' + esc(name) + '</h3>' + body + '</section>' : '';
   const detail = (title, text) => '<div class="printed-detail"><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
   const list = type => sheet[type].map(item => {
     const name = collections[type].index[item.key]?.name;
@@ -618,11 +619,11 @@ export function printableSheet(sheet, base = calculate(sheet)) {
   const abilities=combatAbilities(sheet,stats);
   const defensive=abilities.filter(a=>(a.reaction && !['block','dodge'].includes(a.id)) || a.id==='brace');
   const defensesText=defensive
-    .map(a=>detail([a.name,a.reaction?'Reação':a.actions+' Ações',a.det+' DET',a.disabled?'indisponível agora':''].filter(Boolean).join(' · '),
+    .map(a=>detail([a.name,a.reaction?'Reação':a.actions+(a.actions===1?' Ação':' Ações'),a.det+' DET',a.disabled?'indisponível agora':''].filter(Boolean).join(' · '),
       defenses[a.id]?'Defesa '+defenses[a.id]+' contra ataques à distância.':a.note)).join('');
   const rolls=attackOptions(sheet,stats);
   const attacks=stats.swarm||stats.energyForm ? detail('Ataques suspensos','Saia da forma atual para voltar a atacar.') :
-    rolls.map(a=>detail(a.label,attackText(a))).join('');
+    rolls.length ? '<div class="attack-cards">'+rolls.map(a=>detail(a.label,attackText(a))).join('')+'</div>' : '';
   const techniques=new Set();
   const covered=new Set(['Armas Naturais','Disparo Amplificado','Pugilista','Artista Marcial','Rasgar Armadura',...defensive.map(a=>a.name)]);
   if(stats.powerGrade('superforca')) covered.add('Golpe Poderoso');
@@ -677,19 +678,19 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     esc(sheet.name || 'Herói sem nome') + '</h2><p>' + esc([sheet.civil, 'Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, sheet.homebrew ? 'Homebrew' : '', sheetIssues(sheet, base).length ? 'Rascunho' : ''].filter(Boolean).join(' / ')) +
     '</p></div>' + (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : '') + '</header>' +
     '<div class="print-facts">' + row('Origem', origin?.name) + row('Arquétipo', archetype?.name) + row('Identidade', sheet.identity) +
-    row('Base', sheet.place) + row('Afiliação', sheet.team) + row('PAX gastos', countText(stats.spent) + ' / ' + stats.budget) + row('PAX restantes',String(stats.left)) + '</div>' +
+    row('Base', sheet.place) + row('Afiliação', sheet.team) + '</div><div class="pax-strip">' + row('PAX gastos', countText(stats.spent) + ' / ' + stats.budget) + row('PAX restantes',String(stats.left)) + '</div>' +
     (sheet.homebrew ? block('Regras da mesa', detail('Homebrew', sheet.homebrewNote)) : '') +
     (sheetIssues(sheet,base).length ? block('Pendências',sheetIssues(sheet,base).map(msg=>detail(msg,'')).join('')) : '') +
     block('Atributos', '<div class="print-attributes">' + attributes.map((attr) => row(attr, sign(stats.attrs[attr]))).join('') + '</div>') +
     block('Valores de jogo', '<div class="print-attributes">' + Object.entries(statLabels).map(([key, label]) => row(label, String(shownStat(key, stats[key])))).join('') + '</div>') +
-    (stats.effects?.length?block('Já incluído nos totais',stats.effects.map(line=>detail(line,'')).join('')):'') +
+    (stats.effects?.length?block('Bônus já aplicados',stats.effects.map(line=>detail(line,'')).join('')):'') +
     block('Condições e cena', '<div class="print-facts">' + row('Determinação atual', stats.currentDeterm+' / '+stats.maxDeterm) + row('Pontos de Roteiro', String(sheet.scene.points)) +
-    row('Ações',sheet.scene.actions+' / '+actionsForTurn(sheet)) + row('Reação',canReact(sheet)?'Disponível':'Indisponível') + row('Recuperar-se',sheet.scene.recovered?'Já usado nesta Cena':'□ Uma vez por Cena') + row('Condições', conditions.map((item) => (sheet.scene.conditions.includes(item) ? '☑ ' : '□ ') + item).join('  ')) +
+    row('Ações',sheet.scene.actions+' / '+actionsForTurn(sheet)) + row('Reação',canReact(sheet)?'Disponível':'Indisponível') + row('Recuperar-se',sheet.scene.recovered?'Já usado nesta Cena':'□ Uma vez por Cena') + row('Condições', conditions.map((item) => (sheet.scene.conditions.includes(item) ? '☑\u00a0' : '□\u00a0') + item).join('  ')) +
     row('Status', [...activeStatuses, sheet.scene.status].filter(Boolean).join(' · ')) +
     (sheet.extraConditions ? row('Caixas adicionais', sheet.scene.extraMarked + ' / ' + sheet.extraConditions) : '') +
     (sheet.expansion ? row('Reputação do grupo', sign(sheet.scene.reputation)) : '') + '</div>') +
     block('Ataques e defesas',detail('Esquiva '+defenses.dodge+' · Bloqueio físico '+defenses.block,
-      'Use uma Reação. Os totais já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
+      'Para esquivar ou bloquear, use uma Reação. Os dois valores já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
       (defenses.projectile?detail('Kevlar · RD '+(stats.rd+defenses.projectile),'Só contra projéteis físicos. Escolha essa opção em Receber Dano.'):'') +
       defensesText + attacks +
       (stats.precise ? detail('Golpe Preciso · 1 Ação e 1 DET','Some '+stats.die+' ao teste de ataque desarmado ou com armas naturais.'):'') +
@@ -712,13 +713,13 @@ export function printableSheet(sheet, base = calculate(sheet)) {
       const spec = equipmentById[item.key];
       return detail([item.name, spec?.name].filter(Boolean).join(' · ') || 'Equipamento',
         [item.weaponType, item.expandedReach ? '+1 no Ataque. Alcance Afastado. Desvantagem fora do alcance efetivo.' : resourceText('equipment',spec?.name),equipmentById[item.material]?.name,resourceText('equipment',equipmentById[item.material]?.name), item.expandedReach ? 'Alcance Afastado' : '', item.equipped ? 'Em uso' : '',
-          spec?.group === 'Apetrecho' ? (sheet.scene.uses[item.id] ?? 3) + ' usos restantes' : '', item.note].filter(Boolean).join(' · '));
+          spec?.group === 'Apetrecho' ? sheet.scene.uses[item.id]===1 ? '1 uso restante' : (sheet.scene.uses[item.id] ?? 3) + ' usos restantes' : '', item.note].filter(Boolean).join(' · '));
     }).join('')) +
     block('Limitações', (origin?.limit ? detail('Da Origem', origin.limit) : '') + (archetype ? detail(archetype.limit, guides[archetype.id]?.[0]) : '') +
       (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), [...new Set([sheet.limitNote,personalLimit(sheet).effect].filter(Boolean))].join(' — ')) : '')) +
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
     '<div class="sheet-reference">' + block('Interlúdio',detail('Identidade '+sheet.identity+' · pp. 228–229',identityText(sheet.identity))) +
-    block('Consulta rápida',detail('Testes','Role 1d20 + Atributo. Iguale ou supere a Tensão. Com Vantagem, use o maior de 2d20. Com Desvantagem, o menor. Cada fonte extra soma +2 ou −2. DET é Determinação e RD é Redução de Dano.') +
+    block('Consulta rápida',detail('Testes','Role 1d20 + Atributo. Iguale ou supere a Tensão. Com Vantagem, use o maior de 2d20. Com Desvantagem, o menor. Cancele as fontes opostas em pares. Cada Vantagem extra dá +2 e cada Desvantagem extra dá −2. DET é Determinação e RD é Redução de Dano.') +
       quick.map(([title,page,text])=>detail(title+' · p. '+page,text)).join('')) +
     '<footer>Torre de Vigilância · Justice League Unlimited RPG · Ficha de jogo</footer></div></article>';
 }

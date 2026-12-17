@@ -637,7 +637,7 @@ export function calculate(sheet, activeRows) {
   if(hasTrait('forca-interior')) effects.push('Força Interior • Mente e Espírito +2');
   if(intellect) effects.push('Intelecto Brilhante • Mente +3 e desconto em Conhecimentos');
   if(sheet.archetype==='genio') effects.push('Gênio • Iniciativa −'+activeAttrs.Mente);
-  if(pugilist) effects.push('Pugilista • Potência +'+pugilist+' e mais '+pugilist+' de Dano desarmado');
+  if(pugilist) effects.push('Pugilista · +'+pugilist+' em Potência e +'+pugilist+' no Dano de ataques desarmados');
   if(martialArtist) effects.push('Artista Marcial • Espírito e Ataque desarmado +'+martialArtist);
   if(trained('lutador-acrobata')) effects.push('Lutador Acrobata • Defesa +'+trained('lutador-acrobata'));
   const maxDeterm = Math.max(0, tier.determ + fortification + activeAttrs.Resistência + activeAttrs.Espírito + sheet.determinationPax + sheet.bonus.determ);
