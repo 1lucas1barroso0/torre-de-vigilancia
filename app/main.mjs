@@ -72,6 +72,32 @@ function currentSheet() {
   return workspace.characters.find((sheet) => sheet.id === id);
 }
 
+const stepKey = id => 'torre:etapa:' + id;
+
+function restoredStep(sheet) {
+  let step;
+  try { step = sessionStorage.getItem(stepKey(sheet.id)); } catch {}
+  return tabs.some(([id]) => id === step) ? step : suggestedSheetStep(sheet);
+}
+
+// O histórico pode repor controles depois de pageshow e popstate, sem disparar change.
+function reconcileSheet() {
+  if (route() !== '/fichas' || !currentSheet()) return;
+  requestAnimationFrame(() => {
+    const editor = main.querySelector('[data-stage]');
+    if (!editor) return;
+    for (const select of main.querySelectorAll('#sheet-step, .editor-layout select')) {
+      const expected = [...select.options].findIndex(option => option.defaultSelected);
+      select.selectedIndex = expected < 0 && select.options.length ? 0 : expected;
+    }
+    for (const input of editor.querySelectorAll('input, textarea')) {
+      if (input === document.activeElement && input.matches('textarea,input:not([type=checkbox],[type=radio])')) continue;
+      if (input.matches('[type=checkbox],[type=radio]')) input.checked = input.defaultChecked;
+      else if (input.type !== 'file') input.value = input.defaultValue;
+    }
+  });
+}
+
 function render() {
   const path = route();
   const referenceId = new URLSearchParams(location.search).get('referencia');
@@ -96,7 +122,13 @@ function render() {
     const sheet = currentSheet();
     main.innerHTML = sheet ? sheetView(sheet, state.tab, workspace.crisisEdition.locked, canUndo('sheet:' + sheet.id)) :
       archiveView(workspace, canUndo('deletedSheet'));
-    if (sheet && !state.saved) saveLabel();
+    if (sheet) {
+      state.tab = main.querySelector('[data-stage]').dataset.stage;
+      try { sessionStorage.setItem(stepKey(sheet.id), state.tab); } catch {}
+      for (const field of main.querySelectorAll('#sheet-step, .editor-layout :is(select,input,textarea)'))
+        field.setAttribute('autocomplete', 'off');
+      if (!state.saved) saveLabel();
+    }
   } else if (path === '/manual') {
     const full = new URLSearchParams(location.search).get('leitura') === 'completa';
     main.innerHTML = manualView(state.crisis, workspace.crisisEdition, full ? masterManual : null, workspace.editorScenes, {
@@ -204,7 +236,7 @@ function openSheet(id) {
   const sheet = workspace.characters.find((item) => item.id === id);
   if (!sheet) return;
   workspace.activeId = id;
-  state.tab = suggestedSheetStep(sheet);
+  state.tab = restoredStep(sheet);
   persist();
   navigate('/fichas?heroi=' + encodeURIComponent(id));
 }
@@ -1342,9 +1374,24 @@ document.addEventListener('reset', (event) => {
   form.querySelector('[data-template-source]').hidden = true;
 });
 
+window.addEventListener('pageshow', event => {
+  if (event.persisted && state.saved && route() === '/fichas' && currentSheet()) {
+    const latest = loadWorkspace();
+    const id = currentSheet().id;
+    if (latest.characters.some(sheet => sheet.id === id)) {
+      workspace.characters = latest.characters;
+      workspace.crisisEdition = latest.crisisEdition ?? loadCrisisEdition();
+      state.tab = restoredStep(currentSheet());
+      render();
+    }
+  }
+  reconcileSheet();
+});
 window.addEventListener('popstate', () => {
   cancelSpin();
+  if (route() === '/fichas' && currentSheet()) state.tab = restoredStep(currentSheet());
   render();
+  reconcileSheet();
   if (location.hash) scrollToSection();
 });
 window.addEventListener('beforeprint', () => {
@@ -1361,6 +1408,7 @@ main.addEventListener('error', (event) => {
 }, true);
 document.fonts?.ready.then(() => { if (route() === '/roletas' && !state.busy) redrawWheel(); });
 
+if (route() === '/fichas' && currentSheet()) state.tab = restoredStep(currentSheet());
 const resumeKey = 'torre:retomar-etapa';
 try {
   const resume = JSON.parse(sessionStorage.getItem(resumeKey));
