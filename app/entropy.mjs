@@ -1,3 +1,4 @@
+import {originState} from './origin-play.mjs';
 import { decisions } from './decisions.mjs';
 import { weaponModels, personalLimit, selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
 import {
@@ -73,7 +74,8 @@ export function normalizeSheet(raw) {
   const value = record(raw);
   const tracked = record(value.scene);
   const manualBoxes = integer(value.manualBoxes ?? value.extraConditions ?? 0, 0, 20);
-  const perfectBody=takeList(value.powers).some(p=>p?.key==='artes-marciais') &&
+  const suspended=value.origin==='mitico' && tracked.environment?.owner==='mitico' && tracked.environment.lost===true;
+  const perfectBody=!suspended && takeList(value.powers).some(p=>p?.key==='artes-marciais') &&
     takeList(value.powers).some(p=>['artes-marciais','treinamento-adicional'].includes(p?.key) &&
       takeList(p.choices,15).some(c=>c?.key==='artes-marciais:corpo-perfeito'));
   const extraConditions=manualBoxes+Number(perfectBody);
@@ -100,6 +102,7 @@ export function normalizeSheet(raw) {
     attrs: Object.fromEntries(attributes.map((attr) => [attr, integer(record(value.attrs)[attr], 0, 300)])),
     bonus: Object.fromEntries(bonusFields.map((field) => [field, integer(record(value.bonus)[field] ?? 0, -100, 100)])),
     scene: {
+      environment: originState(known(value.origin,originById),tracked.environment),
       current: tracked.current == null ? null : integer(tracked.current, 0, 100000),
       actions: integer(tracked.actions ?? 3, 0, 3),
       mode: tracked.mode === 'resgate' ? 'resgate' : 'combate',
@@ -135,6 +138,14 @@ export function normalizeSheet(raw) {
       uses: Object.fromEntries(Object.entries(record(tracked.uses)).slice(0, 120).map(([id, count]) => [clean(id, 95), integer(count, 0, 3)])),
     },
   };
+  if(sheet.origin==='clone' && tracked.environment?.owner==='clone'){
+    const seen=new Set();
+    for(const row of takeList(tracked.environment.temporary).map(normalizeRow)){
+      if(row.key==='forca-de-aceleracao'||powerById[row.key]?.group!=='Superpoder'||seen.has(row.key)) continue;
+      seen.add(row.key);
+      sheet.scene.environment.temporary.push({...row,id:'scene-'+row.key,grade:Math.min(row.grade,powerById[row.key].max??100)});
+    }
+  }
   for (const field of textFields) sheet[field] = clean(value[field], ['history', 'notes'].includes(field) ? 9000 : 1200);
   for (const field of listFields) sheet[field] = takeList(value[field]).map(normalizeRow);
   // Guarde respostas de benefícios inativos sem convertê-los em compras.
@@ -342,11 +353,11 @@ export function quoteResource(sheet, type, item, gifts = originBenefits(sheet)) 
   return discounted ? Math.max(1, base - 3) : base;
 }
 
-export function calculate(sheet) {
+export function calculate(sheet, activeRows) {
   const tier = tiers[sheet.tier];
   const number = tierNumber(sheet.tier);
   const gifts = originBenefits(sheet);
-  const powerRows = resolvedPowers(sheet, gifts.powers);
+  const powerRows = activeRows ?? resolvedPowers(sheet, gifts.powers);
   const warnings = [];
   const errors = [];
   const review = [];
@@ -515,7 +526,7 @@ export function calculate(sheet) {
   activeAttrs.Potência+=rhythm;
   activeAttrs.Precisão+=aim;
   if(fortification) effects.push('Fortificação Corporal • RD e Determinação +'+fortification);
-  if(sheet.perfectBody) effects.push('Corpo Perfeito • RD +'+martial+', uma caixa adicional e sem penalidade de Ferido');
+  if(trained('corpo-perfeito')) effects.push('Corpo Perfeito • RD +'+martial+', uma caixa adicional e sem penalidade de Ferido');
   if(quickDraw) effects.push('Saque Rápido • Iniciativa +'+quickDraw+' e Vantagem no primeiro ataque da Cena');
   if(rhythm) effects.push('Ritmo Afiado • Potência e Dano com armas brancas +'+rhythm);
   if(aim) effects.push('Mira Mortífera • Precisão e Dano com armas à distância +'+aim);
@@ -575,7 +586,7 @@ export function calculate(sheet) {
     if (gear?.group === 'Arma' && item.key === 'arma-marcial' && !item.weaponType) warn('Escolha o tipo da arma marcial.', 'resources', item.id);
     if (gear?.group === 'Arma' && item.key === 'arma-a-distancia' && item.material === 'metal-enesimo') error('Metal Enésimo para armas se aplica às marciais.', 'resources', item.id);
     if ((!gear || gear.group==='Arma') && !item.name.trim()) warn('Complete o nome de um Equipamento.', 'resources', item.id);
-    if(gear?.group==='Arma' && item.atlante && sheet.origin==='atlante') effects.push('Treinamento Atlante • Ataque com '+(item.name||gear.name)+' +'+number);
+    if(gear?.group==='Arma' && (item.atlante||item.answers.model==='Tridente') && sheet.origin==='atlante') effects.push('Treinamento Atlante • Ataque com '+(item.name||gear.name)+' +'+number);
     if(gear?.group==='Arma' && slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && t.answers?.weaponId===item.id)) effects.push('Arma Icônica • Ataque e Dano com '+item.name+' +2');
     if (item.equipped && gear?.group === 'Armadura') {
       armorCount++;
@@ -659,9 +670,12 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
     if (sheet.originKnowledge && sheet.humanTrait) add('Use um Conhecimento do catálogo e um Traço Simples disponível para Versatilidade.', 'origin');
   }
   if (sheet.origin === 'clone' &&
-      (!knowledgeById[sheet.originKnowledge] || powerById[sheet.cloneExtra]?.group !== 'Superpoder')) {
+      (!knowledgeById[sheet.originKnowledge] || powerById[sheet.cloneExtra]?.group !== 'Superpoder' || sheet.cloneExtra==='forca-de-aceleracao' || sheet.cloneKit.includes('forca-de-aceleracao'))) {
     if (sheet.originKnowledge && sheet.cloneExtra) add('Escolha o Conhecimento herdado e o Superpoder de Algo Mais.', 'origin');
   }
+  if(sheet.origin==='novo-deus' && ['A','S'].includes(sheet.tier) && sheet.exclusivePower &&
+    (!powerById[sheet.exclusivePower] || inOriginKit(sheet,powerById[sheet.exclusivePower]) || sheet.exclusivePower==='forca-de-aceleracao'))
+    add('Escolha um Poder exclusivo disponível fora do kit ou deixe em branco.','origin',undefined,'exclusivePower');
   if (sheet.origin === 'construto' && (!originElements.includes(sheet.constructElement) || !improvements.includes(sheet.constructUpgrade))) {
     if (sheet.constructElement && sheet.constructUpgrade) add('Escolha um elemento e uma Melhoria do catálogo do Construto.', 'origin');
   }

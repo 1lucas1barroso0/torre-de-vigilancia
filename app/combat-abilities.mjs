@@ -104,6 +104,7 @@ export function useGadget(sheet, stats, id) {
 }
 
 export function startSheetEdition(sheet) {
+  sheet.scene.environment.languages=[];
   sheet.scene.uses = {};
   sheet.scene.editionUses = [];
   sheet.scene.immortalUsed = false;

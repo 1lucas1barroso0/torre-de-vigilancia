@@ -55,7 +55,8 @@ export function updateActionFields(form,sheet){
 
 export function combatDialog(kind, sheet, base) {
   const stats = combatValues(sheet, base);
-  const penalty=sheet.scene.sensoryPenalty?'<p class="rule-hint">Estímulo intenso · Desvantagem automática nesta rolagem.</p>':'';
+  const fear=sheet.scene.statuses.includes('Assustado')||sheet.origin==='marciano'&&sheet.scene.environment.fire;
+  const penalty=(fear?check('fear','Contra a fonte do medo · Desvantagem'):'')+(sheet.scene.sensoryPenalty?'<p class="rule-hint">Estímulo intenso · Desvantagem automática nesta rolagem.</p>':'');
 
   if (kind === 'attack') {
     const attacks = attackOptions(sheet, stats);
@@ -71,12 +72,14 @@ export function combatDialog(kind, sheet, base) {
       (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET no ataque corpo a corpo desarmado') : '');
   }
   if (kind === 'damage') {
-    const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano de frio'],['kryptoniano','Exposição à kryptonita verde']]).get(sheet.origin);
+    const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano Elemental de frio']]).get(sheet.origin);
     return '<div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
       select('Redução de Dano','rdMode',option('auto','Da ficha · '+stats.rd+(sheet.scene.brace?' + bônus contra Ataque':''))+
         option('ignore','Ignora RD')+option('custom','Outro valor'))+'</div>'+
       '<div data-rd-custom hidden>'+numeric('RD que vale contra esta fonte','rd',stats.rd,0,100000)+'</div>'+
-      (trigger?check('trigger',esc(trigger)+' · aplicar Vulnerável neste ataque'):'')+
+      (trigger?check('trigger',esc(trigger)+(sheet.origin==='marciano'?' · Vulnerável se houver Dano':sheet.origin==='meta-animal'?' · Vulnerável neste ataque e Desvantagem na próxima rolagem':' · Vulnerável')):'')+
+      (sheet.origin==='novo-deus'?check('immune','Doença não mágica, toxina ou perigo ambiental · imune, exceto Rádion'):
+       sheet.origin==='tamaraneano'?check('immune','Vácuo espacial · imune a Dano ambiental e asfixia'):'')+
       check('isAttack', 'Dano de um Ataque', true) + check('critical', 'Foi uma Página Dupla de Ataque') +
       check('condition', 'Absorver todo o Dano do Ataque marcando uma Condição');
   }
@@ -86,7 +89,7 @@ export function combatDialog(kind, sheet, base) {
       '<p class="rule-hint action-guide" aria-live="polite"></p>':'')+'<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
       '<div class="form-grid two">' + numeric('Ações', 'actions', 1, 0, sheet.scene.actions) +
       numeric('Custo base em DET', 'det', 0, 0, 100000) + '</div>' +
-      check('attack', 'Conta como um Ataque') + check('reaction', 'É uma Reação') + check('power', 'Ativação de um Poder');
+      check('attack', 'Conta como um Ataque') + check('reaction', 'É uma Reação') + (sheet.origin==='mitico'&&sheet.scene.environment.lost?'<p>Reconecte-se à Fonte para ativar Poderes.</p>':check('power', 'Ativação de um Poder'));
   }
   if (kind === 'initiative') {
     return '<p>Iniciativa base ' + stats.initiative + '. Cada DET gasta no início do combate soma +1.</p>' +

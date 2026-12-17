@@ -1,3 +1,5 @@
+import {originPanel} from './origin-view.mjs';
+import {originEffects} from './origin-play.mjs';
 import { powerEffects } from './manual-catalog.mjs';
 import { decisions,decisionText } from './decisions.mjs';
 import { weaponModels, personalLimit, selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
@@ -81,15 +83,15 @@ function originBox(sheet) {
   if (sheet.origin === 'clone') {
     content += '<div class="form-grid two">' + input('Matriz original', 'cloneMatrix', sheet.cloneMatrix, 'placeholder="Herói Legado ou Vilão"') +
       select('Conhecimento herdado', 'originKnowledge', knowledge, sheet.originKnowledge, 'Selecione') +
-      select('Poder de Algo Mais', 'cloneExtra', powers.filter((item) => item.group === 'Superpoder'), sheet.cloneExtra, 'Selecione') +
+      select('Poder de Algo Mais', 'cloneExtra', powers.filter((item) => item.group === 'Superpoder' && item.id!=='forca-de-aceleracao'), sheet.cloneExtra, 'Selecione') +
       '<label class="field">Kit de Poderes da matriz<select multiple size="5" data-field="cloneKit">' +
-      powers.map((item) => '<option value="' + item.id + '"' + (sheet.cloneKit.includes(item.id) ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') + '</select></label></div>';
+      powers.filter(p=>p.id!=='forca-de-aceleracao'||sheet.cloneKit.includes(p.id)).map((item) => '<option value="' + item.id + '"' + (sheet.cloneKit.includes(item.id) ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') + '</select></label></div>';
   }
-  if (sheet.origin === 'mitico') content += input('Fonte de Poder', 'mythicSource', sheet.mythicSource);
+  if (sheet.origin === 'mitico') content += input('Fonte de Poder', 'mythicSource', sheet.mythicSource,'placeholder="Ex. um pacto, um objeto ou a natureza"');
   if (sheet.origin === 'homo-magi') content += select('Tradição com desconto de 1 PAX por Grau', 'magicTradition',
     powers.filter((item) => item.group === 'Magia'), sheet.magicTradition, 'Escolha na criação');
   if (sheet.origin === 'novo-deus' && ['A', 'S'].includes(sheet.tier)) {
-    content += select('Poder exclusivo de Ascensão Divina', 'exclusivePower', powers.filter((item) => !inOriginKit(sheet, item)), sheet.exclusivePower, 'Opcional');
+    content += select('Poder exclusivo de Ascensão Divina', 'exclusivePower', powers.filter((item) => !inOriginKit(sheet, item) && !blockedByOrigin(sheet,item)), sheet.exclusivePower, 'Opcional');
   }
   return content;
 }
@@ -300,7 +302,7 @@ function gearFields(item, prefix, spec,sheet) {
     (model==='custom'?input('Nome da arma',prefix+'.name',item.name,'placeholder="Como ela se chama?"'):'')+
     select('Material especial', prefix + '.material', materials, item.material, 'Padrão') +
     (melee ? model && model!=='custom'?'<p class="rule-hint">'+esc(item.weaponType)+'</p>':select('Tipo de arma marcial', prefix + '.weaponType', weaponTypes, item.weaponType, 'Selecione') :
-      check('Alcance Afastado · +5 PAX', prefix + '.expandedReach', item.expandedReach)) + (sheet.origin==='atlante'?check('Arma atlante especializada · soma o Tier ao Ataque',prefix+'.atlante',item.atlante):'') + '</div>';
+      check('Alcance Afastado · +5 PAX', prefix + '.expandedReach', item.expandedReach)) + (sheet.origin==='atlante'&&model!=='Tridente'?check('Arma atlante especializada · soma o Tier ao Ataque',prefix+'.atlante',item.atlante):'') + '</div>';
 }
 
 function rowEditor(type, item, sheet, stats) {
@@ -411,7 +413,8 @@ function tracker(label, key, value, description, min = 0, max = 100000) {
     '</div><small>' + esc(description) + '</small></div>';
 }
 
-function playView(sheet, stats, crisisLocked, undo) {
+function playView(sheet, base, crisisLocked, undo) {
+  const stats=combatValues(sheet,base);
   const choices = recoverChoices(sheet, stats);
   let recoveryHint = '';
   if (sheet.scene.recovered) recoveryHint = 'Recuperação já usada nesta cena.';
@@ -422,7 +425,13 @@ function playView(sheet, stats, crisisLocked, undo) {
   const automatic = stats.currentDeterm === 0 && !sheet.scene.statuses.includes('Vulnerável');
   const active = [...sheet.scene.statuses,...(stats.quickDraw&&!sheet.scene.firstAttackDone?['Saque Rápido · primeiro ataque com Vantagem']:[]),...(sheet.scene.sensoryPenalty?['Desvantagem na próxima rolagem']:[]), ...(automatic ? ['Vulnerável'] : [])];
   const recoveryPenalty = sheet.scene.recoveryActions * 5;
-  return '<details class="panel hero-help"><summary>Consultar minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,stats)+'</div></details>' + section('Painel de mesa', 'Registre os recursos do turno e as mudanças de cena.', '<div class="track-grid">' +
+  const temporary=sheet.scene.environment.temporary.map(item=>{
+    const path='temporary.'+item.id;
+    const fields=(attributeOptions(item).length?select('Atributo de '+attributeLabel(item),path+'.damageAttribute',attributeOptions(item),item.damageAttribute,'Escolha o Atributo'):'')+
+      decisions(item,sheet).map(f=>decisionInput([f.label,f.options],path+'.answers.'+f.id,f.value)).join('')+powerChoices(item,sheet,path);
+    return fields?section(powerById[item.key].name,'Escolhas válidas até o fim da Cena.',fields,'zap'):'';
+  }).join('');
+  return originPanel(sheet,stats)+temporary+'<details class="panel hero-help"><summary>Consultar minha ficha e efeitos</summary><div class="visual-sheet">'+printableSheet(sheet,base)+'</div></details>' + section('Painel de mesa', 'Registre os recursos do turno e as mudanças de cena.', '<div class="track-grid">' +
     tracker('Determinação atual', 'current', stats.currentDeterm, 'Máximo da ficha · ' + stats.maxDeterm) +
     tracker('Pontos de Roteiro', 'points', sheet.scene.points, 'Registro da Edição', 0, 999) +
     tracker('Ações', 'actions', sheet.scene.actions, 'Ações base no turno', 0, actionsForTurn(sheet)) + '</div>' +
@@ -557,7 +566,8 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
     button('Exportar JSON', 'export-one', 'download', 'btn') + button('Excluir ficha', 'delete-sheet', 'trash', 'btn subtle danger') + '</div></section></aside></div>';
 }
 
-export function printableSheet(sheet, stats = calculate(sheet)) {
+export function printableSheet(sheet, base = calculate(sheet)) {
+  const stats=combatValues(sheet,base);
   const row = (key, value) => value ? '<div class="print-fact"><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
   const block = (name, body) => body ? '<section class="print-block"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
   const detail = (title, text) => '<div class="printed-detail"><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
@@ -582,7 +592,7 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
   ].filter(Boolean).join('');
   const origin = originById[sheet.origin];
   const archetype = archetypeById[sheet.archetype];
-  const activeStatuses = new Set(sheet.scene.statuses);
+  const activeStatuses = new Set([...sheet.scene.statuses,...originEffects(sheet)]);
   if(sheet.scene.sensoryPenalty) activeStatuses.add('Desvantagem na próxima rolagem');
   if (sheet.scene.sceneUses.includes('feral')) activeStatuses.add('Fúria Feral até o fim da Cena');
   if (stats.currentDeterm === 0) activeStatuses.add('Vulnerável');
@@ -593,14 +603,14 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
     row('Elemento do Construto', sheet.origin==='construto' && powerById[sheet.constructElement]?.name), row('Matriz do Clone', sheet.origin==='clone' && sheet.cloneMatrix),
     row('Kit da matriz', sheet.origin==='clone' && sheet.cloneKit.map((id) => powerById[id]?.name).filter(Boolean).join(' · ')),
     row('Algo Mais', sheet.origin==='clone' && powerById[sheet.cloneExtra]?.name), row('Fonte de Poder', sheet.origin==='mitico' && sheet.mythicSource),
-    row('Ascensão Divina', sheet.origin==='novo-deus' && powerById[sheet.exclusivePower]?.name)].filter(Boolean).join('');
+    row('Ascensão Divina', sheet.origin==='novo-deus' && ['A','S'].includes(sheet.tier) && powerById[sheet.exclusivePower]?.name)].filter(Boolean).join('');
   return '<article class="print-sheet"><header class="printed-head"><div><p>JUSTICE LEAGUE UNLIMITED RPG · FICHA DE HERÓI</p><h2>' +
-    esc(sheet.name || 'Herói sem nome') + '</h2><p>' + esc([sheet.civil, 'Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, sheet.homebrew ? 'Homebrew' : '', sheetIssues(sheet, stats).length ? 'Rascunho' : ''].filter(Boolean).join(' / ')) +
+    esc(sheet.name || 'Herói sem nome') + '</h2><p>' + esc([sheet.civil, 'Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, sheet.homebrew ? 'Homebrew' : '', sheetIssues(sheet, base).length ? 'Rascunho' : ''].filter(Boolean).join(' / ')) +
     '</p></div>' + (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : '') + '</header>' +
     '<div class="print-facts">' + row('Origem', origin?.name) + row('Arquétipo', archetype?.name) + row('Identidade', sheet.identity) +
     row('Base', sheet.place) + row('Afiliação', sheet.team) + row('PAX gastos', countText(stats.spent) + ' / ' + stats.budget) + row('PAX restantes',String(stats.left)) + '</div>' +
     (sheet.homebrew ? block('Regras da mesa', detail('Homebrew', sheet.homebrewNote)) : '') +
-    (sheetIssues(sheet,stats).length ? block('Pendências',sheetIssues(sheet,stats).map(msg=>detail(msg,'')).join('')) : '') +
+    (sheetIssues(sheet,base).length ? block('Pendências',sheetIssues(sheet,base).map(msg=>detail(msg,'')).join('')) : '') +
     block('Atributos', '<div class="print-attributes">' + attributes.map((attr) => row(attr, sign(stats.attrs[attr]))).join('') + '</div>') +
     block('Valores de jogo', '<div class="print-attributes">' + Object.entries(statLabels).map(([key, label]) => row(label, String(shownStat(key, stats[key])))).join('') + '</div>') +
     (stats.effects?.length?block('Já incluído nos totais',stats.effects.map(line=>detail(line,'')).join('')):'') +
@@ -612,9 +622,10 @@ export function printableSheet(sheet, stats = calculate(sheet)) {
     block('Ataques e defesas',detail('Esquiva '+(stats.defense+stats.attrs.Agilidade)+' · Bloqueio físico '+(stats.defense+stats.attrs.Resistência),'Use uma Reação. Os totais já incluem a Defesa.') +
       attacks + sheet.attacks.map(item=>detail(item.name || 'Ataque', ['1d20 '+sign(stats.attack+item.attack),item.damage,item.damageType,item.reach,item.note].filter(Boolean).join(' · '))).join('')) +
     block('Origem', (origin ? detail(origin.name+' · p. '+origin.page,origin.detail) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
-    (stats.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
-    block('Poderes', stats.powerRows.map((item) => {
-      const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade;
+    (base.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
+    block('Poderes', [...base.powerRows,...stats.powerRows.filter(p=>p.id.startsWith('scene-') && !base.powerRows.some(b=>b.id===p.id))].map((item) => {
+      const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade+
+        (!stats.powerGrade(item.key)?' · suspenso':stats.powerGrade(item.key)!==item.grade?' · Grau atual '+stats.powerGrade(item.key):'');
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,attributeOptions(item).includes(item.damageAttribute) && attributeLabel(item)+' por '+item.damageAttribute,decisionText(item,sheet),item.note].filter(Boolean).join(' · '))+
         learned(sheet,item,stats).map(([name,text])=>detail(name,text)).join('')+'</div>';
     }).join('')) +

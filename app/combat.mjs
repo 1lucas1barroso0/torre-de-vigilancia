@@ -1,6 +1,7 @@
-import { attributes, tierNumber, slug } from './entropy-data.mjs';
+import {activePowers} from './origin-play.mjs';
+import { attributes, powerById, tierNumber, slug } from './entropy-data.mjs';
 import { energyGrant, energyRank } from './rule-options.mjs';
-import { calculate } from './entropy.mjs';
+import { calculate,normalizeRow } from './entropy.mjs';
 import { conditionCount, actionsForTurn, markConditions, newTurn, setCurrentDetermination } from './play.mjs';
 import { randomIndex } from './randomness.mjs';
 
@@ -29,10 +30,21 @@ export function attributeEdge(sheet, attribute, attack = false) {
 }
 
 export function combatValues(sheet, stats = calculate(sheet)) {
+  if(stats.inCombat) return stats;
+  const rows=activePowers(sheet,stats.powerRows);
+  const env=sheet.scene.environment;
+  if(rows!==stats.powerRows){
+    const active=calculate(sheet,rows);
+    stats={...active,spent:stats.spent,left:stats.left,costs:stats.costs,review:stats.review,errors:stats.errors,warnings:stats.warnings};
+  }
+  if(sheet.origin==='amazona' && env.sister){
+    const bonus=Math.max(tierNumber(sheet.tier),tierNumber(env.sister));
+    stats={...stats,maxDeterm:stats.maxDeterm+bonus,currentDeterm:sheet.scene.current??stats.maxDeterm+bonus};
+  }
   const powerGrade = (key) => stats.powerRows.find((power) => power.key === key)?.grade ?? 0;
   const giant = sheet.scene.giant && stats.currentDeterm > 0 && !sheet.scene.conditions.includes('K.O.') ? powerGrade('forma-gigante') : 0;
   return {
-    ...stats, giant, powerGrade, rd: stats.rd + giant,
+    ...stats, inCombat:true, giant, powerGrade, rd: stats.rd + giant,
     attrs: { ...stats.attrs, Potência: stats.attrs.Potência + 2 * giant, Resistência: stats.attrs.Resistência + 2 * giant },
   };
 }
@@ -71,6 +83,7 @@ export function recordPlay(sheet, text) {
 }
 
 export function recordAction(sheet, stats, { label, actions, det, attack, reaction, power }) {
+  if(power && sheet.origin==='mitico' && sheet.scene.environment.lost) return false;
   const cost = detCost(sheet, det, actions, power);
   if (!label || !payAction(sheet, stats, actions, cost, reaction)) return false;
   if (attack) {sheet.scene.attackCount++;sheet.scene.firstAttackDone=true;}
@@ -112,11 +125,13 @@ export function rollAttribute(sheet, stats, { attribute, target, edge, modifier,
   const prepaid=sense==='olfato-especial' && sheet.scene.sceneUses.includes('scent');
   const det=tactical+(sensory&&!paid&&!prepaid?detCost(sheet,1,0,true):0);
   if(det>stats.currentDeterm) return false;
+  if(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) sources.push('Empatia Volátil');
   edge+=sources.length-Number(context==='social'&&sheet.scene.sceneUses.includes('case-active'));
   const bonus = stats.attrs[attribute] + modifier + 2*(sensory?.grade||0) + tactical;
   const roll = rollCheck({ modifier: bonus, target, edge: edge + attributeEdge(sheet, attribute) + Number(actions === 2), fixed: actions === 3 }, crypto);
   if(prepaid) sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='scent');
   if (actions||det) payAction(sheet, stats, actions,det);
+  afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;
   if (opposed) roll.outcome = roll.total === target ? 'Empate · repita o Teste' : roll.total > target ? 'Vitória' : 'Derrota';
   sheet.scene.lastTest = !opposed && roll.outcome === 'Fracasso' ? target - roll.total : 0;
@@ -149,7 +164,7 @@ export function attackOptions(sheet, stats) {
   for (const item of sheet.equipment) {
     const ranged = item.key === 'arma-a-distancia';
     if (!ranged && item.key !== 'arma-marcial') continue;
-    const atlante = sheet.origin==='atlante' && item.atlante ? tierNumber(sheet.tier) : 0;
+    const atlante = sheet.origin==='atlante' && (item.atlante||item.answers?.model==='Tridente') ? tierNumber(sheet.tier) : 0;
     const iconic = slug(item.name||'') && sheet.traits.some(t=>t.key==='arma-iconica' && t.answers?.weaponId===item.id) ? 2 : 0;
     const reach = ranged ? ['Próximo','Afastado','Distante'][Number(item.expandedReach)+Number(!!stats.sniper)] : 'Adjacente';
     const pierce=!ranged && item.weaponType==='Perfurante'?stats.pierce:0;
@@ -220,11 +235,12 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   const costDet = detCost(sheet, (attack.det ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
   if (!canPayAction(sheet, stats, costActions, costDet, false)) return false;
   const precisionDie = precise ? rollDie(attack.sides,crypto) : 0;
-  if (sheet.scene.sceneUses.includes('feral') || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
+  if ((stats.naturalWeaponBonus>=2 && sheet.scene.sceneUses.includes('feral')) || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
   const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
   const roll = rollCheck({ modifier: attack.attack + modifier + precisionDie - penalty, target,
-    edge: edge + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2),
+    edge: edge + Number(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2),
     fixed: actions === 3, attack: true }, crypto);
+  afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;
   let message = attack.label + (precise ? ' · Golpe Preciso +' + precisionDie : '') + ' · ' + checkText(roll) + ' · Defesa ' + target;
   const critical = roll.outcome === 'Página Dupla';
@@ -251,7 +267,11 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   return roll;
 }
 
-export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false }) {
+export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false, immune=false }) {
+  if(immune && !trigger && ['novo-deus','tamaraneano'].includes(sheet.origin)){
+    recordPlay(sheet,'Imunidade da Origem · nenhum Dano');
+    return true;
+  }
   if(rd===undefined) rd=stats.rd+(isAttack && sheet.scene.brace?stats.powerGrade('resistencia-aprimorada'):0);
   if (!Number.isInteger(raw) || raw < 0 || !Number.isInteger(rd) || rd < 0) return false;
   const source=trigger?sheet.origin:'';
@@ -259,7 +279,10 @@ export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAt
   if(sensory) sheet.scene.sensoryPenalty=true;
   if(source==='novo-deus'){rd=0;raw*=2;}
   const net = Math.max(0, raw - rd);
-  const vulnerable=sensory||source==='novo-deus'||source==='velocista'||source==='mitico'||source==='kryptoniano'||(source==='marciano'&&net>0);
+  if((source==='marciano'&&net>0)||source==='velocista'||source==='novo-deus'){
+    if(!sheet.scene.statuses.includes('Vulnerável')) sheet.scene.statuses.push('Vulnerável');
+  }
+  const vulnerable=(sheet.origin==='kryptoniano'&&sheet.scene.environment.green)||sensory||source==='novo-deus'||source==='velocista'||source==='mitico'||source==='kryptoniano'||(source==='marciano'&&net>0);
   if (isAttack) sheet.scene.brace = false;
   const before = conditionCount(sheet);
   const hadDeterm = stats.currentDeterm > 0;
@@ -283,7 +306,7 @@ export function beginCombatTurn(sheet, crypto) {
   if (sheet.scene.current === 0 || sheet.scene.conditions.includes('K.O.')) sheet.scene.giant = false;
   newTurn(sheet);
   if (sheet.scene.statuses.includes('Sangrando') && !sheet.scene.conditions.includes('K.O.')) {
-    const current = calculate(sheet).currentDeterm;
+    const current = combatValues(sheet).currentDeterm;
     const loss = Math.min(current, tierNumber(sheet.tier));
     setCurrentDetermination(sheet, current, current - loss);
     if (loss) recordPlay(sheet, 'Sangrando · perdeu ' + loss + ' DET no início do Turno');
@@ -296,6 +319,8 @@ export function beginCombatTurn(sheet, crypto) {
 }
 
 export function beginCombatRound(sheet) {
+  const env=sheet.scene.environment;
+  if(sheet.origin==='tamaraneano' && env.deprived && env.rounds<3) env.rounds++;
   const stats = combatValues(sheet);
   sheet.scene.reacted = false;
   sheet.scene.roundUses = [];
@@ -307,4 +332,37 @@ export function beginCombatRound(sheet) {
   if (sheet.scene.immortalOffered) sheet.scene.immortalUsed = true;
   sheet.scene.immortalOffered = false;
   sheet.scene.immortalPending = false;
+}
+
+function afterOriginRoll(sheet,roll){
+  const env=sheet.scene.environment;
+  if(sheet.origin==='clone' && roll.face===1) env.tests++;
+  if(sheet.origin==='tamaraneano' && env.emotion){
+    env.emotion=false;
+    sheet.scene.sceneUses.push('emotion');
+  }
+}
+
+export function cloneTest(sheet,stats,target,crypto){
+  const env=sheet.scene.environment;
+  if(sheet.origin!=='clone'||!env.tests||env.damage||!Number.isInteger(target)) return false;
+  const roll=rollCheck({modifier:stats.attrs.Resistência,target,edge:attributeEdge(sheet,'Resistência')},crypto);
+  env.tests--;
+  afterOriginRoll(sheet,roll);
+  if(roll.face===1||roll.total<target) env.damage=rollDie(Number(stats.die.slice(2)),crypto);
+  recordPlay(sheet,'Matriz Imperfeita · Resistência · '+checkText(roll)+(env.damage?' · Dano '+env.damage:''));
+  return roll;
+}
+
+export function cloneResolve(sheet,stats,key='',grade=0){
+  const env=sheet.scene.environment;
+  if(sheet.origin!=='clone'||!env.damage) return false;
+  if(key){
+    if(key==='forca-de-aceleracao'||stats.powerGrade(key)||powerById[key]?.group!=='Superpoder'||!Number.isInteger(grade)||grade<1||grade>(powerById[key].max??100)) return false;
+    markConditions(sheet,conditionCount(sheet)+1);
+    env.temporary.push(normalizeRow({key,grade,id:'scene-'+key}));
+    recordPlay(sheet,'Condição marcada · '+powerById[key].name+' até o fim da Cena');
+  }else receiveDamage(sheet,stats,{raw:env.damage,rd:0,isAttack:false});
+  env.damage=0;
+  return true;
 }

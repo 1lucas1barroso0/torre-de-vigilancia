@@ -1,3 +1,4 @@
+import {changeEnvironment} from './origin-play.mjs';
 import { watchUpdates } from './updates.mjs';
 import { beginTransfer, hasWorkspaceData, mergeWorkspace, receiveTransfer } from './address-transfer.mjs';
 import { canonicalUrl, legacyOrigin, publicRoutes, siteName } from './site.mjs';
@@ -13,7 +14,7 @@ import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
 } from './play.mjs';
-import { attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
+import { cloneTest,cloneResolve,payAction,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
 import { updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
@@ -522,7 +523,7 @@ function stepTracker(data) {
       const id = key.slice(4);
       sheet.scene.uses[id] = integer((sheet.scene.uses[id] ?? 3) + delta, 0, 3);
     } else if (key === 'current') {
-      const stats = calculate(sheet);
+      const stats = combatValues(sheet);
       setCurrentDetermination(sheet, stats.currentDeterm, integer(stats.currentDeterm + delta, 0, 100000));
     } else if (key === 'extra') markConditions(sheet, integer(sheet.scene.extraMarked + delta, 0, sheet.extraConditions));
     else if (key === 'reputation') sheet.scene.reputation = integer(sheet.scene.reputation + delta, -3, 3);
@@ -537,7 +538,7 @@ function stepTracker(data) {
 function openRecovery() {
   const sheet = currentSheet();
   if (!sheet) return;
-  const stats = calculate(sheet);
+  const stats = combatValues(sheet);
   const choices = recoverChoices(sheet, stats);
   if (!choices.length) return;
   const options = choices.map((count) => '<option value="' + count + '">' + count + (count === 1 ? ' Ação' : ' Ações') + ' · ' +
@@ -555,7 +556,7 @@ function recoveryForm() {
   const cost = dialog.querySelector('#recovery-cost');
   const field = dialog.querySelector('#recovery-total');
   if (!sheet || !cost || !field) return null;
-  const stats = calculate(sheet);
+  const stats = combatValues(sheet);
   const count = Number(cost.value);
   const die = damageDieSize(stats);
   return { sheet, stats, field, count, die, total: Number(field.value) };
@@ -575,7 +576,8 @@ function openInterlude() {
   const sheet = currentSheet();
   if (!sheet) return;
   openDialog('Recuperação do interlúdio', '<p class="fine muted">Registre como o interlúdio terminou. ' +
-    manualLink(rulePath('Recuperação de Cena'), 'Recuperação de Cena') + '</p><div class="dialog-options">' +
+    manualLink(rulePath('Recuperação de Cena'), 'Recuperação de Cena') + '</p>' +
+    (sheet.origin==='tamaraneano'&&sheet.scene.environment.rounds===3?'<label class="checkbox"><input type="checkbox" id="interlude-uv">Descansei sob sol direto ou luz UV artificial</label>':'')+'<div class="dialog-options">' +
     '<div>' + button('Concluído', 'apply-interlude', 'check', 'btn primary', 'data-id="completo"') + '<p>Recupera a Determinação e desmarca uma Condição.</p></div>' +
     '<div>' + button('Interrompido', 'apply-interlude', 'alert', 'btn', 'data-id="interrompido"') + '<p>Recupera metade da Determinação que falta, arredondada para baixo, e mantém a trilha marcada.</p></div>' +
     '<div>' + button('Tratar suas feridas', 'apply-interlude', 'shield', 'btn', 'data-id="cura"') + '<p>Interlúdio completo dedicado à cura. Limpa toda a trilha.</p></div></div>');
@@ -641,16 +643,16 @@ function openCombatDialog({ id }) {
 const combatOperations = {
   attack: (sheet, stats, data) => rollAttack(sheet, stats, {
     id: data.get('id'), actions: Number(data.get('actions')), target: Number(data.get('target')),
-    edge: Number(data.get('edge')), modifier: Number(data.get('modifier')), reroll: data.has('reroll'),
+    edge: Number(data.get('edge'))-Number(data.has('fear')), modifier: Number(data.get('modifier')), reroll: data.has('reroll'),
     precise: data.has('precise'), powerful: data.has('powerful'),
   }),
   test: (sheet, stats, data) => rollAttribute(sheet, stats, {
     context:data.get('context'),sense:data.get('sense'),tactical:Number(data.get('tactical')),
-    attribute: data.get('attribute'), target: Number(data.get('target')), edge: Number(data.get('edge')),
+    attribute: data.get('attribute'), target: Number(data.get('target')), edge: Number(data.get('edge'))-Number(data.has('fear')),
     modifier: Number(data.get('modifier')), opposed: data.has('opposed'), actions: Number(data.get('actions')),
   }),
   damage: (sheet, stats, data) => receiveDamage(sheet, stats, {
-    trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
+    immune:data.has('immune'),trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
     condition: data.has('condition'), isAttack: data.has('isAttack'),
   }),
   pocket: (sheet, stats, data) => obtainGadget(sheet, stats, data.get('id')),
@@ -697,6 +699,21 @@ const combatOperations = {
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
+  if(form.dataset.originForm){
+    event.preventDefault();
+    const data=new FormData(form);
+    const ok=applyPlay((sheet,stats)=>{
+      const env=sheet.scene.environment;
+      if(form.dataset.originForm==='resist') return cloneTest(sheet,stats,Number(data.get('target')));
+      if(form.dataset.originForm==='power') return cloneResolve(sheet,stats,data.get('key'),Number(data.get('grade')));
+      const language=data.get('language')?.trim();
+      if(!language||env.languages.includes(language)||!payAction(sheet,stats,1,0)) return false;
+      env.languages.push(language);
+      recordPlay(sheet,'Assimilação Tátil · '+language+' · 1 Ação');
+    });
+    if(!ok) toast('Confira a escolha, o Grau e as Ações disponíveis.');
+    return;
+  }
   const formId = form.getAttribute('id');
   if (['editor-scene-form', 'editor-scene-edit'].includes(formId)) {
     event.preventDefault();
@@ -963,6 +980,11 @@ const actions = {
   track: stepTracker,
   turn: () => applyPlay((sheet) => beginCombatTurn(sheet)),
   'combat-dialog': openCombatDialog,
+  'origin-action': ({id})=>applyPlay((sheet,stats)=>{
+    if(id==='damage') return cloneResolve(sheet,stats);
+    if(id==='external') sheet.scene.environment.tests++;
+    if(id==='restore') changeEnvironment(sheet,id);
+  }),
   'combat-round': () => applyPlay(beginCombatRound),
   'combat-ability': ({ id }) => applyPlay((sheet, stats) => useCombatAbility(sheet, stats, id)),
   'combat-gadget': ({ id }) => applyPlay((sheet, stats) => useGadget(sheet, stats, id)),
@@ -1004,8 +1026,9 @@ const actions = {
   interlude: openInterlude,
   'apply-interlude': ({ id }) => {
     if (!['completo', 'interrompido', 'cura'].includes(id)) return;
+    const uv=dialog.querySelector('#interlude-uv')?.checked;
     dialog.close();
-    applyPlay((sheet) => applyInterlude(sheet, calculate(sheet), id));
+    applyPlay((sheet,stats) => applyInterlude(sheet,stats,id,uv));
     toast('Interlúdio registrado.');
   },
 };
@@ -1062,7 +1085,7 @@ function updateField(control, fullRender) {
     let field = path[0];
     if (path.length === 2) [target, field] = [next[path[0]], path[1]];
     if (path.length >= 3) {
-      target = next[path[0]].find((item) => item.id === path[1]);
+      target = (path[0]==='temporary'?next.scene.environment.temporary:next[path[0]]).find((item) => item.id === path[1]);
       field = path[2];
     }
     if(target && path.length===4 && field==='answers' && /^[a-z][a-zA-Z0-9]{0,32}$/.test(path[3])){
@@ -1201,6 +1224,23 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('change', (event) => {
   const control = event.target;
+  if(control.form?.dataset.originForm==='power' && control.name==='key'){
+    const grade=control.form.elements.grade;
+    grade.disabled=!control.value;
+    const max=powerById[control.value]?.max??100;
+    grade.replaceChildren(...Array.from({length:max},(_,i)=>new Option(String(i+1),String(i+1))));
+    if(max>1) grade.prepend(new Option('Escolha o Grau','',false,true));
+    return;
+  }
+  if(control.dataset.environment){
+    applyPlay((sheet,stats)=>{
+      const key=control.dataset.environment;
+      if(!changeEnvironment(sheet,key,control.value)) return false;
+      if(key==='sister' && sheet.scene.current!=null && sheet.scene.current>0)
+        setCurrentDetermination(sheet,stats.currentDeterm,Math.max(0,sheet.scene.current+combatValues(sheet).maxDeterm-stats.maxDeterm));
+    });
+    return;
+  }
   if(control.name==='rdMode' && control.form?.id==='combat-form')
     control.form.querySelector('[data-rd-custom]').hidden=control.value!=='custom';
   if(control.name==='preset' && control.form?.id==='combat-form') updateActionFields(control.form,currentSheet());

@@ -80,6 +80,10 @@ export function newTurn(sheet) {
 }
 
 function resetScene(sheet) {
+  const env=sheet.scene.environment;
+  env.temporary=[];
+  env.emotion=false;
+  if(env.rounds<3) env.rounds=0;
   sheet.scene.firstAttackDone=false;
   if (sheet.scene.immortalOffered) sheet.scene.immortalUsed = true;
   sheet.scene.immortalOffered = false;
@@ -95,11 +99,17 @@ function resetScene(sheet) {
 }
 
 export function finishScene(sheet) {
+  const env=sheet.scene.environment;
+  if(sheet.origin==='kryptoniano'&&env.dark) env.drain=Math.min(100,env.drain+1);
   markConditions(sheet, conditionCount(sheet) - 1);
   resetScene(sheet);
 }
 
-export function applyInterlude(sheet, stats, kind) {
+export function applyInterlude(sheet, stats, kind, uv=false) {
+  if(sheet.origin==='tamaraneano' && uv && kind!=='interrompido'){
+    sheet.scene.environment.rounds=0;
+    sheet.scene.environment.deprived=false;
+  }
   if (kind === 'cura') markConditions(sheet, 0);
   else if (kind === 'completo') markConditions(sheet, conditionCount(sheet) - 1);
   if (!sheet.scene.statuses.includes('Exausto')) {

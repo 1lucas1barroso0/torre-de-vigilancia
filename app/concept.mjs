@@ -33,16 +33,16 @@ teams.aurora = dcById['teams:aurora-dourada'];
 const jobs = Object.fromEntries(missionTypes.map((item) => [item.id, item]));
 const coreLimits = {
   kryptoniano: 'krypt', velocista: 'frio', marciano: 'fogo', 'novo-deus': 'radion',
-  tamaraneano: 'sombra', 'meta-animal': 'estimulo',
+  clone:'matriz', tamaraneano: 'sombra', 'meta-animal': 'estimulo',
 };
 const inherentNames = {
   krypt: 'Kryptonita verde, Sol Vermelho e privação de Sol Amarelo', frio: 'Vulnerabilidade a dano de frio',
   fogo: 'Pirofobia', radion: 'Vulnerabilidade a Rádion', sombra: 'Privação de ultravioleta',
-  estimulo: 'Estímulos físicos súbitos e intensos',
+  matriz:'Limitação da Matriz Imperfeita', estimulo: 'Estímulos físicos súbitos e intensos',
 };
 const limits = Object.fromEntries(limitationExamples.map((example) => [slug(example.name), example]));
 for (const [origin, id] of Object.entries(coreLimits)) {
-  limits[id] = { name: inherentNames[id], page: originById[origin].page, inherent: true, origin };
+  limits[id] = { name: inherentNames[id], page: origin==='clone'?55:originById[origin].page, inherent: true, origin };
 }
 const legacyTeams = Object.fromEntries(Object.entries(teamIds).map(([key, id]) => ['teams:' + id, key]));
 
