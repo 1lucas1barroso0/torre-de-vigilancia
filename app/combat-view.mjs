@@ -1,3 +1,4 @@
+import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.mjs';
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import { detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
@@ -17,42 +18,58 @@ const edge = numeric('Vantagens menos Desvantagens da situação', 'edge', 0, -1
 // Use as mesmas opções da ficha. Custos variáveis continuam visíveis para decisão da mesa.
 export function guidedActions(sheet,stats){
   const dedicated=new Set(combatAbilities(sheet,stats).map(a=>a.name));
-  const entries=[];
+  const entries=new Map();
   for(const item of stats.powerRows){
-    if(['equipamento-unico','exoesqueleto'].includes(item.key)&&!item.equipped) continue;
+    if(!powerEnabled(sheet,item) || item.source) continue;
     for(const [,text,rule] of learned(sheet,item,stats)){
-      if(!rule?.activation || /Passiva|Cena|Ativar sentido/.test(rule.activation) || dedicated.has(rule.title) ||
-         ['Golpe Preciso','Disparo Básico','Raio Místico','Descarga em Arco'].includes(rule.title)) continue;
-      const cost=rule.cost?.match(/^(\d+) DET$/);
-      const actions=rule.activation.startsWith('Ação Livre')?0:Number(rule.activation.match(/(\d+) Aç/)?.[1]||1);
-      const reaction=/Reação/i.test(rule.activation);
-      const label=rule.title+' · '+(item.name||powerById[item.key]?.name);
-      const entry={label,text,actions,det:cost?Number(cost[1]):null};
-      if(!reaction||/ou reação/i.test(rule.activation)) entries.push(entry);
-      if(reaction) entries.push({...entry,reaction:true,label:label+' · Reação'});
+      if(!rule?.activation || /Passiva|Ativar sentido/.test(rule.activation) || dedicated.has(rule.title) ||
+         ['Golpe Preciso','Disparo Básico','Raio Místico','Descarga em Arco','Propulsão a Jato','Absorção Cinética'].includes(rule.title)) continue;
+      const {activation,title,effect}=rule;
+      const actions=/^Ação Livre|Cena/.test(activation)?0:Number(activation.match(/(\d+) Aç/)?.[1]||1);
+      const reaction=/Reação/i.test(activation);
+      const label=title+' · '+(item.name||powerById[item.key]?.name);
+      const id='p'+rule.page+'-'+title.slice(0,52);
+      const use=usageWindow(effect);
+      const adaptation=activation==='Pela Cena';
+      const charge=Number(rule.cost?.match(/^(\d+) de Carga/)?.[1]||0);
+      const used=use && sheet.scene[use].includes(id);
+      const blocked=used?'Já usada':adaptation&&(sheet.scene.adaptations.includes(title)||sheet.scene.adaptations.length>=stats.powerGrade('mimetismo-animal'))?'Limite de adaptações':
+        charge>sheet.scene.charge||title==='Detonação Total'&&!sheet.scene.charge?'Carga insuficiente':'';
+      const entry={label,text,title,actions,det:activationCost(rule),use,id,blocked,adaptation,charge,condition:rule.cost==='1 Condição'};
+      if(!reaction||/ou reação/i.test(activation)) entries.set(id,entry);
+      if(reaction) entries.set(id+'-reaction',{...entry,reaction:true,label:label+' · Reação'});
     }
   }
-  return entries;
+  return [...entries.values()];
 }
 
-export function updateActionFields(form,sheet){
+export function updateActionFields(form,sheet,reset=true){
   const stats=combatValues(sheet);
   const choice=guidedActions(sheet,stats)[Number(form.elements.preset.value)];
   const {label,actions,det,power,reaction,attack}=form.elements;
+  const extra=form.querySelector('.action-extra');
+  const title=choice?.title;
+  if(reset){
+    extra.innerHTML=title==='Respiração Aquática'?numeric('Quantos alvos?', 'quantity',1,1,10000):
+      title==='Detonação Total'?numeric('Cargas a gastar · disponíveis '+sheet.scene.charge,'quantity',1,1,sheet.scene.charge):
+      title==='Rajada Energética'?select('Aumentar o dado de Dano','quantity',option(0,'Manter o dado')+(sheet.scene.charge?option(1,'Gastar 1 Carga'):'')):
+      title==='Aumento Físico'?select('Atributo até o fim da Cena','boost',['Potência','Agilidade','Resistência'].map(a=>option(a,a)).join('')):
+      title==='Absorver a Dor'?select('O que você assume?', 'quantity',option(0,'Uma Condição até Ferido')+Array.from({length:10},(_,i)=>option(i+1,(i+1)+' DET')).join('')):'';
+  }
+  const quote=actionQuote(choice,form.elements.quantity?.value);
   label.value=choice?.label||'';
   actions.value=choice?.actions??1;
-  det.value=choice?.det??0;
+  det.value=quote.det??0;
   label.readOnly=actions.readOnly=!!choice;
-  det.readOnly=choice?.det!=null;
-  power.checked=!!choice;
+  det.readOnly=quote.det!=null;
+  if(power) power.checked=!!choice;
   reaction.checked=!!choice?.reaction;
   attack.checked=false;
-  for(const input of [power,reaction]) input.closest('label').hidden=!!choice;
+  for(const input of [power,reaction].filter(Boolean)) input.closest('label').hidden=!!choice;
   const guide=form.querySelector('.action-guide');
-  guide.textContent=choice?[choice.text,choice.det==null?'Confira o custo indicado e informe a DET necessária.':
-    'Custo nesta Cena · '+detCost(sheet,choice.det,choice.actions,true)+' DET.'].join(' '):'';
+  guide.textContent=choice?[choice.text,quote.det==null?'Informe a DET definida pela regra.':
+    'Custo nesta Cena · '+detCost(sheet,quote.det,choice.actions,true)+' DET.'].join(' '):'';
 }
-
 export function combatDialog(kind, sheet, base) {
   const stats = combatValues(sheet, base);
   const fear=sheet.scene.statuses.includes('Assustado')||sheet.origin==='marciano'&&sheet.scene.environment.fire;
@@ -77,6 +94,8 @@ export function combatDialog(kind, sheet, base) {
       select('Redução de Dano','rdMode',option('auto','Da ficha · '+stats.rd+(sheet.scene.brace?' + bônus contra Ataque':''))+
         option('ignore','Ignora RD')+option('custom','Outro valor'))+'</div>'+
       '<div data-rd-custom hidden>'+numeric('RD que vale contra esta fonte','rd',stats.rd,0,100000)+'</div>'+
+      (stats.powerGrade('absorcao-de-energia')?select('Absorção Cinética · Reação por 1 DET','absorb',option('','Não absorver')+option('physical','Dano físico')+(stats.powerGrade('absorcao-de-energia')>=2?option('energy','Dano energético'):'')):'')+
+      (stats.swarm?check('physical','Dano físico · RD 5 da Forma de Enxame'):'')+
       (trigger?check('trigger',esc(trigger)+(sheet.origin==='marciano'?' · Vulnerável se houver Dano':sheet.origin==='meta-animal'?' · Vulnerável neste ataque e Desvantagem na próxima rolagem':' · Vulnerável')):'')+
       (sheet.origin==='novo-deus'?check('immune','Doença não mágica, toxina ou perigo ambiental · imune, exceto Rádion'):
        sheet.origin==='tamaraneano'?check('immune','Vácuo espacial · imune a Dano ambiental e asfixia'):'')+
@@ -85,8 +104,8 @@ export function combatDialog(kind, sheet, base) {
   }
   if (kind === 'action') {
     const presets=guidedActions(sheet,stats);
-    return (presets.length?select('Usar uma habilidade','preset',option(-1,'Outra ação')+presets.map((p,i)=>option(i,p.label)).join(''))+
-      '<p class="rule-hint action-guide" aria-live="polite"></p>':'')+'<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
+    return (presets.length?select('Usar uma habilidade','preset',option(-1,'Outra ação')+presets.map((p,i)=>p.blocked?'<option disabled>'+esc(p.label+' · '+p.blocked)+'</option>':option(i,p.label)).join(''))+
+      '<p class="rule-hint action-guide" aria-live="polite"></p><div class="action-extra"></div>':'')+'<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
       '<div class="form-grid two">' + numeric('Ações', 'actions', 1, 0, sheet.scene.actions) +
       numeric('Custo base em DET', 'det', 0, 0, 100000) + '</div>' +
       check('attack', 'Conta como um Ataque') + check('reaction', 'É uma Reação') + (sheet.origin==='mitico'&&sheet.scene.environment.lost?'<p>Reconecte-se à Fonte para ativar Poderes.</p>':check('power', 'Ativação de um Poder'));
@@ -103,6 +122,7 @@ export function combatDialog(kind, sheet, base) {
   const ia=sheet.origin==='construto'&&sheet.constructUpgrade==='IA Tática';
   return penalty+'<div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
     numeric('Tensão ou total do oponente', 'target', 15, -500, 500) + edge +
+    (stats.predator?check('predator','Teste de visão ou olfato · Vantagem'):'')+
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +
     (contexts.length?select('Situação', 'context',option('','Teste comum')+contexts.map(([id,label])=>option(id,label)).join('')):'')+
     (ia||senses.length?'<fieldset class="mind-options" disabled hidden><legend>Teste de Mente</legend>'+
@@ -141,7 +161,7 @@ export function playCorrectionFields(sheet, stats) {
 export function combatPanel(sheet, base) {
   const stats = combatValues(sheet, base);
   const available = actionsForTurn(sheet) > 0;
-  const actions = available && sheet.scene.actions > 0;
+  const actions = available && sheet.scene.actions > 0 && !stats.swarm && !stats.energyForm;
   const choices = combatAbilities(sheet, stats);
   const statuses = sheet.scene.statuses;
   const turns = '<div class="button-row">' +
@@ -155,7 +175,7 @@ export function combatPanel(sheet, base) {
       (disabled || !available ? ' disabled' : ''))).join('') +
     (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div></details>';
   const initiative = stats.initiative + sheet.scene.initiativeBoost;
-  const facts = '<p>Iniciativa ' + initiative + ' · Defesa ' + stats.defense + ' · Bloqueio ' + (stats.defense + stats.attrs.Resistência) +
+  const facts = (stats.energyForm||stats.swarm?'<p class="rule-hint">Ataques indisponíveis nesta forma.</p>':'')+'<p>Iniciativa ' + initiative + ' · Defesa ' + stats.defense + ' · Bloqueio ' + (stats.defense + stats.attrs.Resistência) +
     ' · Esquiva ' + (stats.defense + stats.attrs.Agilidade) + ' · RD ' + stats.rd + '</p><p class="fine muted">' +
     (sheet.scene.reacted ? 'Reação usada nesta Rodada.' : 'Reação disponível com uma Ação em reserva.') +
     ' Penalidade do próximo Ataque: ' + (actionPenalty(sheet) ? '−' + actionPenalty(sheet) : '0') + '.</p>' +
@@ -205,4 +225,11 @@ export function gadgetPanel(sheet, stats, tracker) {
       esc(equipmentRules[equipmentById[key].name]?.[1] || '') + '</p></details></div>';
   }).join('');
   return section('Apetrechos', 'Recarregam no início da Edição.', add + '<div class="track-grid">' + rows + '</div>', 'gem');
+}
+
+export function technologyChoice(sheet){
+  const stats=combatValues(sheet);
+  if(!stats.gifts.knowledge.has('tecnologia')&&!sheet.knowledge.some(t=>t.key==='tecnologia')) return '';
+  return select('Tecnologia · escolha o Apetrecho para a nova Edição','gadget',equipment.filter(e=>e.group==='Apetrecho')
+    .map(e=>'<option value="'+e.id+'"'+(sheet.scene.techGadget===e.id?' selected':'')+'>'+esc(e.name)+'</option>').join(''));
 }

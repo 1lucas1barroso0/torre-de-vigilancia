@@ -61,7 +61,7 @@ test('compras adicionais de Pet e veículo concedem uma escolha cada',()=>{
  }
 });
 test('Grau do kit precisa ser aplicado ou recusado conscientemente',()=>{
- const hero={name:'Aurora',origin:'novo-deus',archetype:'viajante',skills:['Olhar do Forasteiro','Lá Na Minha Terra…'],pereneKnowledge:'ocultismo'};
+ const hero={name:'Aurora',origin:'novo-deus',archetype:'viajante',skills:['Olhar do Forasteiro','Lá Na Minha Terra…'],knowledge:[{key:'ocultismo',answers:{amulet:'Tranca Mística'}}],pereneKnowledge:'ocultismo'};
  const pending=newSheet(hero);
  assert.match(issues(pending),/Grau gratuito/);
  assert.doesNotMatch(sheetView(pending,'review'),/data-action="print"/);

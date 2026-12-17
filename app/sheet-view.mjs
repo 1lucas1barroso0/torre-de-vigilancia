@@ -1,3 +1,4 @@
+import {powerState} from './power-play.mjs';
 import {originPanel} from './origin-view.mjs';
 import {originEffects} from './origin-play.mjs';
 import { powerEffects } from './manual-catalog.mjs';
@@ -69,7 +70,7 @@ function originBox(sheet) {
   let content = '<div class="field-brief"><b>' + esc(origin.name) + '</b><span>' +
     manualLink(catalogPath('origins', origin.id), sourceLabel('book', origin.page)) + '</span>' +
     (origin.detail ? '<p>' + esc(origin.detail) + '</p>' : '') +
-    '<details class="learned"><summary>Ver Poderes do kit</summary><p>'+esc(powers.filter(p=>inOriginKit(sheet,p)).map(p=>p.name).join(' · '))+'</p></details>'+
+    '<details class="learned"><summary>Ver Poderes do kit</summary><p>'+esc(powers.filter(p=>inOriginKit(sheet,p)&&!blockedByOrigin(sheet,p)).map(p=>p.name).join(' · '))+'</p></details>'+
     (origin.limit ? '<p><b>Limitação da Origem</b> ' + esc(origin.limit) + '</p>' : '') + '</div>';
   if (origin.gift) content += select(origin.gift.label, 'originGift', byPowers(origin.gift.powers), sheet.originGift, 'Escolha um benefício');
   if (sheet.origin === 'humano') {
@@ -281,6 +282,7 @@ function powerFields(item, sheet, stats, prefix, spec) {
       select('Poder incorporado', prefix + '.embeddedPower', uniqueEquipmentPowers, item.embeddedPower, 'Selecione') + '</div>' +
       check('Equipamento portado', prefix + '.equipped', item.equipped);
   }
+  if(['armadura-egide','garra-de-horus'].includes(key)) content+=check('Em uso',prefix+'.equipped',item.equipped);
   if (key === 'exoesqueleto') content += check('Exoesqueleto em uso', prefix + '.equipped', item.equipped);
   if(attributeOptions(item).length) content+=select('Atributo de '+attributeLabel(item),prefix+'.damageAttribute',attributeOptions(item),item.damageAttribute,'Escolha para este Poder');
   if (spec) content += '<p class="fine muted">' + manualLink(catalogPath('powers', spec.id), sourceLabel('book', spec.page)) +
@@ -388,6 +390,8 @@ function resourcesView(sheet, stats, powersOnly = false) {
     return section(config.name, '',
       (type === 'powers' ? '<p class="fine">O Grau gratuito se soma aos que você já recebeu.</p>' + free : '') +
       (type === 'attacks' ? '<p class="fine">Desarmado, Presas / Garras e armas cadastradas já entram nos ataques. Adicione aqui somente ataques extras.</p><datalist id="attack-reaches">' + reachOptions.map((value) => '<option>' + value + '</option>').join('') + '</datalist>' : '') +
+      (type==='knowledge'&&(talents.has('tecnologia')||rows.some(k=>k.key==='tecnologia'))?
+        select('Tecnologia · Apetrecho desta Edição','scene.techGadget',equipment.filter(k=>k.group==='Apetrecho'),sheet.scene.techGadget,'Escolha sem gastar PAX'):'')+
       (perene ? select('Conhecimento gratuito de Perene', 'pereneKnowledge', pereneKnowledge.map((id) => knowledgeById[id]),
         sheet.pereneKnowledge, 'Escolha um Conhecimento') : '') +
       gifted.map(key=>{
@@ -423,7 +427,7 @@ function playView(sheet, base, crisisLocked, undo) {
   else if (stats.currentDeterm >= stats.maxDeterm) recoveryHint = 'Determinação já está no máximo.';
   else if (!choices.length) recoveryHint = 'Recuperar-se exige pelo menos uma Ação disponível.';
   const automatic = stats.currentDeterm === 0 && !sheet.scene.statuses.includes('Vulnerável');
-  const active = [...sheet.scene.statuses,...(stats.quickDraw&&!sheet.scene.firstAttackDone?['Saque Rápido · primeiro ataque com Vantagem']:[]),...(sheet.scene.sensoryPenalty?['Desvantagem na próxima rolagem']:[]), ...(automatic ? ['Vulnerável'] : [])];
+  const active = [...sheet.scene.statuses,...powerState(sheet,stats),...(stats.quickDraw&&!sheet.scene.firstAttackDone?['Saque Rápido · primeiro ataque com Vantagem']:[]),...(sheet.scene.sensoryPenalty?['Desvantagem na próxima rolagem']:[]), ...(automatic ? ['Vulnerável'] : [])];
   const recoveryPenalty = sheet.scene.recoveryActions * 5;
   const temporary=sheet.scene.environment.temporary.map(item=>{
     const path='temporary.'+item.id;
@@ -592,7 +596,7 @@ export function printableSheet(sheet, base = calculate(sheet)) {
   ].filter(Boolean).join('');
   const origin = originById[sheet.origin];
   const archetype = archetypeById[sheet.archetype];
-  const activeStatuses = new Set([...sheet.scene.statuses,...originEffects(sheet)]);
+  const activeStatuses = new Set([...sheet.scene.statuses,...originEffects(sheet),...powerState(sheet,stats)]);
   if(sheet.scene.sensoryPenalty) activeStatuses.add('Desvantagem na próxima rolagem');
   if (sheet.scene.sceneUses.includes('feral')) activeStatuses.add('Fúria Feral até o fim da Cena');
   if (stats.currentDeterm === 0) activeStatuses.add('Vulnerável');
@@ -630,7 +634,8 @@ export function printableSheet(sheet, base = calculate(sheet)) {
         learned(sheet,item,stats).map(([name,text])=>detail(name,text)).join('')+'</div>';
     }).join('')) +
     block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name+' · '+(archetype?.source || '')+' p. '+(archetype?.page || ''),skillText(archetype,name))).join('') + extra) +
-    block('Conhecimentos', [...stats.gifts.knowledge].filter((id) => !sheet.knowledge.some((item) => item.key === id)).map((id) => detail(knowledgeById[id].name, resourceText('knowledge',knowledgeById[id].name))).join('') + list('knowledge')) +
+    block('Conhecimentos', (sheet.scene.techGadget && (stats.gifts.knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))?
+      detail('Apetrecho da Edição · '+equipmentById[sheet.scene.techGadget].name,resourceText('equipment',equipmentById[sheet.scene.techGadget].name)):'')+[...stats.gifts.knowledge].filter((id) => !sheet.knowledge.some((item) => item.key === id)).map((id) => detail(knowledgeById[id].name, resourceText('knowledge',knowledgeById[id].name))).join('') + list('knowledge')) +
     block('Traços', [...stats.gifts.traits].filter((id) => !sheet.traits.some((item) => item.key === id)).map((id) => detail(traitById[id].name, resourceText('traits',traitById[id].name))).join('') + list('traits')) +
     block('Equipamentos', sheet.equipment.map((item) => {
       const spec = equipmentById[item.key];

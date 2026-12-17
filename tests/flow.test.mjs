@@ -6,7 +6,7 @@ import {sheetView,libraryRows,printableSheet} from '../app/sheet-view.mjs';
 import {origins,tierOrder} from '../app/entropy-data.mjs';
 const rng={getRandomValues(a){a[0]=10;return a;}};
 test('Mítico e Campeão do Amanhã · Feitiçaria é concedida uma vez e a Vulnerabilidade já vem definida',()=>{
- const s=newSheet({tier:'C',origin:'mitico',name:'Aurora',mythicSource:'Sol',archetype:'campeao-do-amanha',skills:['Heroísmo Clássico','Verdade e Justiça'],conductCode:'Proteção',limitName:'Prata',limitNote:'Por contato'});
+ const s=newSheet({knowledge:[{key:'ocultismo',answers:{amulet:'Tranca Mística'}}],tier:'C',origin:'mitico',name:'Aurora',mythicSource:'Sol',archetype:'campeao-do-amanha',skills:['Heroísmo Clássico','Verdade e Justiça'],conductCode:'Proteção',limitName:'Prata',limitNote:'Por contato'});
  chooseKitPower(s,'feiticaria');
  assert.deepEqual(sheetIssues(s),[]);
  assert.equal(calculate(s).spent,0);

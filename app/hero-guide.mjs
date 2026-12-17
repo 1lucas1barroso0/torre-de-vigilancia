@@ -155,7 +155,7 @@ export function learned(sheet, item, stats) {
     const hint = name === 'Tudo Pode Ser Cortado' ? 'Envolto causa 2 de Dano por Rodada.' :
       title === 'Golpe Preciso' ? 'Bônus no teste +' + stats.die + '.' : '';
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
-      [...facts,effect,hint,note].filter(Boolean).join(' · '),{name,title,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
+      [...facts,effect,hint,note].filter(Boolean).join(' · '),{name,title,effect,page,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
   }
   for(const child of linkedPowers(item)){
     lines.push([powerById[child.key].name+' · Grau '+child.grade,'Concedido por '+powerById[item.key].name+'. Use nas condições descritas acima.']);

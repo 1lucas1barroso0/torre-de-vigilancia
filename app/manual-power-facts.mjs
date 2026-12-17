@@ -109,3 +109,5 @@ Object.assign(powerFacts[117],{'Âncora de Deslocamento':['Reação','4 DET']});
 powerFacts[83]['Horizonte dos Ventos']=['2 Ações','8 DET'];
 powerFacts[115]['Corpo Fechado']=['Reação reservando 2 Ações','6 DET'];
 powerFacts[148]['Memória Muscular']=['Passiva durante Usurpar'];
+
+powerFacts[106]['Contração Biométrica']=['Ação Livre no seu Turno','1 DET','Até desativar ou encerrar a Cena'];

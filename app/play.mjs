@@ -39,6 +39,7 @@ export function setCurrentDetermination(sheet, previous, amount) {
   if (amount < previous) wake(sheet);
   if (previous > 0 && amount === 0) {
     sheet.scene.giant = false;
+    sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>!['scarab','green-flight'].includes(id));
     markConditions(sheet, conditionCount(sheet) + 1);
   }
 }
@@ -82,6 +83,10 @@ export function newTurn(sheet) {
 function resetScene(sheet) {
   const env=sheet.scene.environment;
   env.temporary=[];
+  sheet.scene.charge=sheet.scene.energyRounds=0;
+  sheet.scene.energyBoost='';
+  sheet.scene.adaptations=[];
+  if(sheet.scene.sceneUses.includes('exhaustion')) sheet.scene.statuses=sheet.scene.statuses.filter(s=>s!=='Exausto');
   env.emotion=false;
   if(env.rounds<3) env.rounds=0;
   sheet.scene.firstAttackDone=false;
@@ -102,6 +107,10 @@ export function finishScene(sheet) {
   const env=sheet.scene.environment;
   if(sheet.origin==='kryptoniano'&&env.dark) env.drain=Math.min(100,env.drain+1);
   markConditions(sheet, conditionCount(sheet) - 1);
+  if(sheet.scene.sceneUses.includes('hour')){
+    sheet.scene.current=1;
+    markConditions(sheet,Math.max(conditionCount(sheet),sheet.extraConditions+2));
+  }
   resetScene(sheet);
 }
 
@@ -119,6 +128,10 @@ export function applyInterlude(sheet, stats, kind, uv=false) {
     } else {
       sheet.scene.current = stats.currentDeterm <= stats.maxDeterm ? null : stats.currentDeterm;
     }
+  }
+  if(sheet.scene.sceneUses.includes('hour')){
+    sheet.scene.current=1;
+    markConditions(sheet,Math.max(conditionCount(sheet),sheet.extraConditions+2));
   }
   resetScene(sheet);
 }

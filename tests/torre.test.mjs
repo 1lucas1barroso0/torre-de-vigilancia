@@ -472,7 +472,7 @@ test('a Origem muda o catálogo e o peso dos Poderes sem excluir combinações p
 
 test('a revisão bloqueia escolhas faltantes e exige registro das regras de Homebrew', () => {
   const hero = {
-    freePower: 'sem-beneficio', pereneKnowledge: 'ocultismo', name: 'Aurora', origin: 'novo-deus', archetype: 'viajante', skills: ['Olhar do Forasteiro', 'Lá Na Minha Terra…'],
+    freePower: 'sem-beneficio', knowledge:[{key:'ocultismo',answers:{amulet:'Tranca Mística'}}],pereneKnowledge: 'ocultismo', name: 'Aurora', origin: 'novo-deus', archetype: 'viajante', skills: ['Olhar do Forasteiro', 'Lá Na Minha Terra…'],
   };
   assert.deepEqual(sheetIssues(newSheet(hero)), []);
   const custom = { ...hero, powers: [{ name: 'Eco', pax: 3, note: 'Escuta sons do outro lado de portas.' }] };

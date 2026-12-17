@@ -103,6 +103,10 @@ export function normalizeSheet(raw) {
     bonus: Object.fromEntries(bonusFields.map((field) => [field, integer(record(value.bonus)[field] ?? 0, -100, 100)])),
     scene: {
       environment: originState(known(value.origin,originById),tracked.environment),
+      charge: integer(tracked.charge,0,500),
+      energyRounds: integer(tracked.energyRounds,0,100),
+      energyBoost: ['Potência','Agilidade','Resistência'].includes(tracked.energyBoost)?tracked.energyBoost:'',
+      adaptations: [...new Set(takeList(tracked.adaptations,8).filter(x=>typeof x==='string').map(x=>clean(x,60)))],
       current: tracked.current == null ? null : integer(tracked.current, 0, 100000),
       actions: integer(tracked.actions ?? 3, 0, 3),
       mode: tracked.mode === 'resgate' ? 'resgate' : 'combate',
@@ -128,8 +132,9 @@ export function normalizeSheet(raw) {
       immortalUsed: tracked.immortalUsed === true,
       roundUses: takeList(tracked.roundUses, 20).map((id) => clean(id, 60)),
       turnUses: takeList(tracked.turnUses, 20).map((id) => clean(id, 60)),
-      sceneUses: takeList(tracked.sceneUses, 20).map((id) => clean(id, 60)),
-      editionUses: takeList(tracked.editionUses, 20).map((id) => clean(id, 60)),
+      sceneUses: takeList(tracked.sceneUses, 150).map((id) => clean(id, 60)),
+      editionUses: takeList(tracked.editionUses, 150).map((id) => clean(id, 60)),
+      techGadget:equipmentById[tracked.techGadget]?.group==='Apetrecho'?tracked.techGadget:'',
       pocket: [...new Set(takeList(tracked.pocket, 20).filter((id) =>
         Object.hasOwn(equipmentById, id) && equipmentById[id].group === 'Apetrecho'))],
       log: takeList(tracked.log, 20).map((entry) => clean(entry, 1500)).filter(Boolean),
@@ -209,7 +214,9 @@ export function inOriginKit(sheet, power) {
 }
 
 export function blockedByOrigin(sheet, power) {
-  if (!power || inOriginKit(sheet, power) || originBenefits(sheet).powers[power.id]) return false;
+  if (!power) return false;
+  if(['braceletes-da-submissao','laco-da-verdade'].includes(power.id)&&sheet.origin!=='amazona') return true;
+  if(inOriginKit(sheet,power)||originBenefits(sheet).powers[power.id]) return false;
   if (power.id === 'forca-de-aceleracao' && sheet.origin) return true;
   return originById[sheet.origin]?.strict === true || (sheet.origin === 'velocista' && power.group === 'Superpoder');
 }
@@ -275,7 +282,7 @@ export function resolvedPowers(sheet, gifts = originBenefits(sheet).powers) {
 }
 
 export function kitChoices(sheet, gifts=originBenefits(sheet).powers) {
-  return Object.values(powerById).filter(p=>inOriginKit(sheet,p) &&
+  return Object.values(powerById).filter(p=>inOriginKit(sheet,p) && !blockedByOrigin(sheet,p) &&
     !['treinamento-adicional','equipamento-unico'].includes(p.id) &&
     maxPowerGrade(sheet,p)>(gifts[p.id]||0) && !sheet.powers.some(t=>t.key===p.id && t.pax!=null));
 }
@@ -495,6 +502,10 @@ export function calculate(sheet, activeRows) {
       activeAttrs.Agilidade += 3 * item.grade;
       effects.push('Força de Aceleração • Agilidade +'+3*item.grade);
     }
+    if(item.key==='armadura-egide' && item.equipped){
+      rd+=item.grade;
+      effects.push('Ressonador Defletor • RD +'+item.grade);
+    }
     if (item.key === 'invulnerabilidade') {
       effects.push('Invulnerabilidade • Defesa e RD +'+item.grade);
       defense += item.grade;
@@ -646,6 +657,8 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
         add('Configure '+index[key].name+' — '+f.label,step,'grant-'+key,type+'.grant-'+key+'.answers.'+f.id);
     }
   }
+  if((stats.gifts.knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))&&!sheet.scene.techGadget)
+    add('Tecnologia — escolha o Apetrecho gratuito desta Edição.','resources',undefined,'scene.techGadget');
   if((stats.gifts.traits.has('perene')||sheet.traits.some(t=>t.key==='perene'))&&!pereneKnowledge.includes(sheet.pereneKnowledge)) add('Perene — escolha o Conhecimento gratuito.','resources',undefined,'pereneKnowledge');
   if(sheet.origin==='homo-magi' && powerById[sheet.magicTradition]?.group!=='Magia') add('Escolha a tradição mágica com desconto.','origin');
   const grants = grantedOptions(sheet);

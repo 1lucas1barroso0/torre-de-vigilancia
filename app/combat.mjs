@@ -1,5 +1,6 @@
+import {withGrants,powerEnabled,actionQuote} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
-import { attributes, powerById, tierNumber, slug } from './entropy-data.mjs';
+import { attributes, knowledgeById, powerById, tierNumber, slug } from './entropy-data.mjs';
 import { energyGrant, energyRank } from './rule-options.mjs';
 import { calculate,normalizeRow } from './entropy.mjs';
 import { conditionCount, actionsForTurn, markConditions, newTurn, setCurrentDetermination } from './play.mjs';
@@ -31,7 +32,7 @@ export function attributeEdge(sheet, attribute, attack = false) {
 
 export function combatValues(sheet, stats = calculate(sheet)) {
   if(stats.inCombat) return stats;
-  const rows=activePowers(sheet,stats.powerRows);
+  const rows=activePowers(sheet,withGrants(sheet,stats.powerRows));
   const env=sheet.scene.environment;
   if(rows!==stats.powerRows){
     const active=calculate(sheet,rows);
@@ -42,10 +43,25 @@ export function combatValues(sheet, stats = calculate(sheet)) {
     stats={...stats,maxDeterm:stats.maxDeterm+bonus,currentDeterm:sheet.scene.current??stats.maxDeterm+bonus};
   }
   const powerGrade = (key) => stats.powerRows.find((power) => power.key === key)?.grade ?? 0;
+  const mimic=powerGrade('mimetismo-animal');
+  const adapted=name=>!!mimic&&sheet.scene.adaptations.includes(name);
+  const energy=powerGrade('absorcao-de-energia');
+  const charged=energy>=3?sheet.scene.energyBoost:'';
+  const energyForm=energy>=4 && sheet.scene.energyRounds>0;
+  const swarm=mimic>=3 && adapted('Forma de Enxame');
+  const predator=mimic>=2 && adapted('Sentidos de Predador');
   const giant = sheet.scene.giant && stats.currentDeterm > 0 && !sheet.scene.conditions.includes('K.O.') ? powerGrade('forma-gigante') : 0;
   return {
     ...stats, inCombat:true, giant, powerGrade, rd: stats.rd + giant,
-    attrs: { ...stats.attrs, Potência: stats.attrs.Potência + 2 * giant, Resistência: stats.attrs.Resistência + 2 * giant },
+    swarm,predator,energyForm,adapted,mimic,
+    defense:stats.defense+(adapted('Couro Reforçado')?mimic:0),
+    die:sheet.scene.sceneUses.includes('skill-mundo-de-papelao')?({'1d6':'1d8','1d8':'1d10','1d10':'1d12','1d12':'1d20'}[stats.die]??stats.die):stats.die,
+    initiative:stats.initiative+(sheet.scene.sceneUses.includes('skill-entrada-triunfal')?tierNumber(sheet.tier)+1:0)+(charged==='Agilidade'?energy:0),
+    maxDeterm:stats.maxDeterm+(charged==='Resistência'?energy:0),
+    currentDeterm:stats.currentDeterm+(charged==='Resistência'&&sheet.scene.current==null?energy:0),
+    attrs: { ...stats.attrs, Potência: stats.attrs.Potência + 2 * giant+(charged==='Potência'?energy:0),
+      Agilidade:stats.attrs.Agilidade+(charged==='Agilidade'?energy:0),
+      Resistência: stats.attrs.Resistência + 2 * giant+(charged==='Resistência'?energy:0) },
   };
 }
 
@@ -82,10 +98,42 @@ export function recordPlay(sheet, text) {
   sheet.scene.log = [text, ...sheet.scene.log].slice(0, 20);
 }
 
-export function recordAction(sheet, stats, { label, actions, det, attack, reaction, power }) {
+export function recordAction(sheet, stats, { label, actions, det, attack, reaction, power,choice,quantity,boost }) {
+  const scene=sheet.scene;
+  const quote=actionQuote(choice,quantity);
+  const title=choice?.title;
+  if(attack && (stats.swarm||stats.energyForm)) return false;
+  if(choice){
+    if(choice.blocked || (choice.adaptation && (scene.adaptations.includes(title)||scene.adaptations.length>=stats.mimic)) || (choice.use&&scene[choice.use].includes(choice.id))||
+      !Number.isInteger(quote.charge)||quote.charge<0||quote.charge>scene.charge||
+      (title==='Detonação Total'&&quote.charge<1)||(title==='Rajada Energética'&&quote.charge>1)||
+      (title==='Respiração Aquática'&&quote.det<1)||(title==='Absorver a Dor'&&quote.det>10)||
+      (title==='Aumento Físico'&&!['Potência','Agilidade','Resistência'].includes(boost))) return false;
+    actions=choice.actions;
+    label=choice.label;
+    reaction=!!choice.reaction;
+    power=true;
+    det=quote.det??det;
+  }
   if(power && sheet.origin==='mitico' && sheet.scene.environment.lost) return false;
   const cost = detCost(sheet, det, actions, power);
   if (!label || !payAction(sheet, stats, actions, cost, reaction)) return false;
+  if(choice){
+    scene.charge-=quote.charge;
+    if(choice.use) scene[choice.use].push(choice.id);
+    if(choice.adaptation) scene.adaptations.push(title);
+    if(quote.condition) markConditions(sheet,conditionCount(sheet)+1);
+    if(title==='Aumento Físico') scene.energyBoost=boost;
+    if(title==='Forma de Energia') scene.energyRounds=stats.powerGrade('absorcao-de-energia');
+    if(title==='Rajada Energética'&&quote.charge) label+=' · dado aumentado em um passo';
+    if(title==='Detonação Total'){
+      label+=' · '+quote.charge+' Dados de Dano no Local, inclusive em você';
+      if(!scene.statuses.includes('Exausto')){
+        scene.statuses.push('Exausto');
+        scene.sceneUses.push('exhaustion');
+      }
+    }
+  }
   if (attack) {sheet.scene.attackCount++;sheet.scene.firstAttackDone=true;}
   recordPlay(sheet, label + ' · ' + actions + (actions===1?' Ação · ':' Ações · ') + cost + ' DET' + (reaction ? ' · Reação' : ''));
   return true;
@@ -98,22 +146,56 @@ export function boostInitiative(sheet, stats, amount) {
   return true;
 }
 
+const knowledgeSituations=[
+  ['investigacao','clues','Procurar pistas'],
+  ['espionagem','disguise','Disfarçar-se'],
+  ['subterfugio','stealth','Esgueirar-se · Agilidade','Agilidade'],
+  ['ocultismo','arcana','Investigar magia ou preparar ritual · Mente','Mente'],
+  ['tecnologia','tech','Hackear ou decifrar com ferramentas'],
+  ['acrobacia','acrobat','Escalar, saltar ou fazer acrobacias'],
+  ['acrobacia','obstacles','Cruzar obstáculos depressa',null,5],
+  ['diplomacia','authority','Interação com autoridade',null,5],
+  ['mundo-do-crime','crime','Interação com criminosos ou informantes',null,5],
+  ['ciencias-biologicas','bio','Análise biológica · Mente','Mente'],
+  ['pilotagem','drive','Conduzir veículo'],
+  ['artes','art','Teste artístico'],
+  ['academico','research','Pesquisar na especialidade'],
+  ['academico','peer','Interação com colegas da área',null,5],
+  ['medicina','medical','Atendimento médico em resgate']
+];
+const knows=(sheet,stats,key)=>stats.gifts.knowledge.has(key)||sheet.knowledge.some(t=>t.key===key);
+export function situationAttribute(context){
+  return knowledgeSituations.find(row=>row[1]===context)?.[3];
+}
+
 export function testContexts(sheet,stats){
-  const options=[];
+  const options=knowledgeSituations.filter(([key,id])=>knows(sheet,stats,key)&&(id!=='medical'||sheet.scene.mode==='resgate'))
+    .map(([,id,label,,discount])=>[id,label+(discount?' · −5 Tensão':' · Vantagem')]);
   if(sheet.origin==='meta-animal') options.push(['wild','Orientação ou emboscada · Mente ou Agilidade']);
-  if(sheet.origin==='meta-animal'||stats.powerGrade('hiperosmia')||stats.powerGrade('olfato-especial'))
+  if(knows(sheet,stats,'investigacao')||knows(sheet,stats,'sobrevivencia')||sheet.origin==='meta-animal'||stats.powerGrade('hiperosmia')||stats.powerGrade('olfato-especial'))
     options.push(['track','Rastrear · Investigação ou Sobrevivência']);
   if(sheet.archetype==='detetive' && sheet.scene.sceneUses.includes('case-active')) options.push(['social','Interação social · Caso Arquivado']);
   if(sheet.skills.includes('Olhar do Forasteiro')) options.push(['search','Procurar ou perceber · Mente']);
   return options;
 }
-export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0, context='',sense='', paid=false, tactical=0 }, crypto) {
+export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0, context='',sense='',predator=false, paid=false, tactical=0 }, crypto) {
   if (!attributes.includes(attribute) || !Number.isInteger(target) || !Number.isInteger(edge) ||
       !Number.isInteger(modifier) || actionsForTurn(sheet) === 0) return false;
   if (actions && (sheet.scene.mode !== 'resgate' || opposed || !canPayAction(sheet, stats, actions, 0, false))) return false;
   const mind=attribute==='Mente';
   const tracking=context==='track';
   const sources=[];
+  const situation=knowledgeSituations.find(([key,id])=>id===context&&knows(sheet,stats,key));
+  if(situation){
+    const [key,id,,attr,discount]=situation;
+    if(attr&&attribute!==attr || id==='medical'&&sheet.scene.mode!=='resgate') return false;
+    if(discount){if(!opposed) target-=discount;}
+    else sources.push(knowledgeById[key].name);
+  }
+  if(tracking) for(const key of ['investigacao','sobrevivencia']) if(knows(sheet,stats,key)) sources.push(knowledgeById[key].name);
+  if(predator&&stats.predator) sources.push('Sentidos de Predador');
+  if(attribute==='Potência'&&stats.adapted('Força do Urso')||attribute==='Agilidade'&&stats.adapted('Agilidade Felina')) modifier+=stats.mimic;
+  if(sheet.scene.sceneUses.includes('memory')) sources.push('Absorção de Memória');
   if(sheet.origin==='meta-animal' && (mind||attribute==='Agilidade') && (tracking||context==='wild')) sources.push('Sobrevivência Selvagem');
   if(mind && context==='search' && sheet.skills.includes('Olhar do Forasteiro')) sources.push('Olhar do Forasteiro');
   if(mind && tracking && stats.powerGrade('hiperosmia')) sources.push('Rastreador Supremo');
@@ -126,9 +208,10 @@ export function rollAttribute(sheet, stats, { attribute, target, edge, modifier,
   const det=tactical+(sensory&&!paid&&!prepaid?detCost(sheet,1,0,true):0);
   if(det>stats.currentDeterm) return false;
   if(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) sources.push('Empatia Volátil');
-  edge+=sources.length-Number(context==='social'&&sheet.scene.sceneUses.includes('case-active'));
+  edge+=sources.length-Number(['social','disguise','authority','crime','peer'].includes(context)&&sheet.scene.sceneUses.includes('case-active'));
   const bonus = stats.attrs[attribute] + modifier + 2*(sensory?.grade||0) + tactical;
   const roll = rollCheck({ modifier: bonus, target, edge: edge + attributeEdge(sheet, attribute) + Number(actions === 2), fixed: actions === 3 }, crypto);
+  sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='memory');
   if(prepaid) sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='scent');
   if (actions||det) payAction(sheet, stats, actions,det);
   afterOriginRoll(sheet,roll);
@@ -159,6 +242,10 @@ export function attackOptions(sheet, stats) {
   const attack = stats.attack + stats.martialArtist + stats.naturalWeaponBonus;
   const bonus = melee.bonus + stats.pugilist;
   const attacks = [{ id: 'unarmed', label: 'Desarmado', attack, ...melee, bonus }];
+  if(stats.adapted('Garras da Fera')){
+    attacks[0].sides=({4:6,6:8,8:10,10:12,12:20})[sides]||sides;
+    attacks[0].type='Cortante ou Perfurante';
+  }
   if(sheet.origin==='meta-animal' && !stats.naturalWeaponBonus) attacks.push({id:'natural',label:'Armas naturais · presas, garras ou chifres',attack,...melee,bonus:bonus+1});
   if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack, ...melee, bonus: bonus + Number(sheet.origin === 'meta-animal'), natural: true, ignore: stats.naturalWeaponBonus >= 3 ? stats.naturalWeaponBonus : 0 });
   for (const item of sheet.equipment) {
@@ -180,7 +267,7 @@ export function attackOptions(sheet, stats) {
       fixedDamage: Math.floor(stats.attrs.Agilidade / 2), type: 'Físico', det: 2 });
   }
   for (const item of stats.powerRows.filter(energyGrant)) {
-    if (!item.damageAttribute || (['exoesqueleto','equipamento-unico'].includes(item.key) && !item.equipped)) continue;
+    if (!powerEnabled(sheet,item) || !item.damageAttribute || (['exoesqueleto','equipamento-unico'].includes(item.key) && !item.equipped)) continue;
     const boost = 1 + energyRank(item);
     const origin = item.key === 'arma-de-energia' ? 'Arma de Energia' : item.name || item.key.replaceAll('-',' ');
     const label = origin + ' · Adjacente ou Próximo';
@@ -223,6 +310,7 @@ function parseDamage(value) {
 }
 
 export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, reroll, powerful, precise = false, penaltyStep = 5 }, crypto) {
+  if(stats.energyForm||stats.swarm) return false;
   const attack = attackOptions(sheet, stats).find((item) => item.id === id);
   if (!attack || ![1, 2, 3].includes(actions) || !Number.isInteger(target) || !Number.isInteger(modifier) ||
       !Number.isInteger(edge) || (attack.det && actions !== 1)) return false;
@@ -267,14 +355,24 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   return roll;
 }
 
-export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false, immune=false }) {
+export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false, immune=false, absorb, physical }) {
   if(immune && !trigger && ['novo-deus','tamaraneano'].includes(sheet.origin)){
     recordPlay(sheet,'Imunidade da Origem · nenhum Dano');
     return true;
   }
   if(rd===undefined) rd=stats.rd+(isAttack && sheet.scene.brace?stats.powerGrade('resistencia-aprimorada'):0);
   if (!Number.isInteger(raw) || raw < 0 || !Number.isInteger(rd) || rd < 0) return false;
+  if(physical&&stats.swarm) rd+=5;
   const source=trigger?sheet.origin:'';
+  if(absorb){
+    const rank=stats.powerGrade('absorcao-de-energia');
+    if(!rank || absorb==='energy'&&rank<2 || !payAction(sheet,stats,1,detCost(sheet,1,1,true),true)) return false;
+    const ignored=Math.max(0,Math.min(raw,stats.attrs.Resistência));
+    sheet.scene.charge=Math.min(rank*5,sheet.scene.charge+Math.floor(ignored/5));
+    raw-=ignored;
+    stats=combatValues(sheet);
+    recordPlay(sheet,'Absorção Cinética · '+ignored+' de Dano ignorado · '+sheet.scene.charge+' Cargas');
+  }
   const sensory=source==='meta-animal' && isAttack;
   if(sensory) sheet.scene.sensoryPenalty=true;
   if(source==='novo-deus'){rd=0;raw*=2;}
@@ -319,6 +417,13 @@ export function beginCombatTurn(sheet, crypto) {
 }
 
 export function beginCombatRound(sheet) {
+  if(sheet.scene.energyRounds>0) sheet.scene.energyRounds--;
+  if(sheet.scene.sceneUses.includes('scarab')){
+    const det=combatValues(sheet).currentDeterm;
+    if(det>0) setCurrentDetermination(sheet,det,det-1);
+    if(det<=1) sheet.scene.sceneUses=sheet.scene.sceneUses.filter(x=>x!=='scarab');
+    recordPlay(sheet,det>1?'Escaravelho · manutenção de 1 DET':'Escaravelho desligado · DET esgotada');
+  }
   const env=sheet.scene.environment;
   if(sheet.origin==='tamaraneano' && env.deprived && env.rounds<3) env.rounds++;
   const stats = combatValues(sheet);

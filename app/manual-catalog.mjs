@@ -22,6 +22,9 @@ export const knowledgeRules = {
 };
 
 export const traitRules = {
+  'Cria de Coral Gate':[35,'Favor da Vizinhança · Uma vez por Edição em Coral Gate, peça à vizinhança uma informação valiosa, abrigo ou um Apetrecho improvisado.'],
+  'Bandoleiro':[35,'Carro Tunado · Receba um veículo modificado. Uma vez por Cena, gaste 2 DET para chamá-lo à sua Zona. Cara Descolado · Uma vez por Edição, refaça com estilo um Teste em que falhou.'],
+  'Repórter da VBN':[35,'Faro para Notícias · Uma vez por Edição, o Editor revela um furo que exige cobertura imediata. O Poder da Verdade · Uma Manchete negativa contra você não reduz a Reputação do grupo.'],
   'Atirador Nato': [189, 'Exige Atirador. Gaste 1 DET para acrescentar +3 ao Dano do próximo ataque com arma à distância, limitado pela sua Precisão.'],
   'Beleza Rara': [189, 'Uma vez por Cena, gaste 2 DET para obter sucesso comum sem rolar um Teste social de persuasão ou sedução.'],
   'Casca-Grossa': [189, 'Recebe RD 2. Quando marcar K.O., ainda pode agir por mais um Turno antes de cair.'],

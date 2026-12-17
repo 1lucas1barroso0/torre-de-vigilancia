@@ -1,7 +1,66 @@
+import {decisionText} from './decisions.mjs';
+import {originBenefits} from './entropy.mjs';
+import {conditionCount,markConditions} from './play.mjs';
 import { tierNumber,equipmentById } from './entropy-data.mjs';
 import { canReact, detCost, payAction, recordPlay } from './combat.mjs';
+import {skillText} from './hero-guide.mjs';
+import {archetypes} from './entropy-data.mjs';
+
+function skillActions(use,rows){
+  return rows.map(([skill,det=0,actions=0,points=false,rescue=false])=>{
+    const owner=archetypes.find(a=>a.skills.includes(skill));
+    if(!owner) throw Error(skill);
+    return {id:'skill-'+skill.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-'),
+      name:skill,skill,use,det,actions,points,rescue,note:skillText(owner,skill)};
+  });
+}
 
 const abilities = [
+  ...skillActions('editionUses',[
+    ['Amigo de um Amigo'],['Eu Sigo Outras Regras'],['Requisição Soberana',4,1,false,true],
+    ['Mundo de Papelão'],['Aura Soberana',3,1,false,true],['Sorte de Principiante'],
+    ['Entrada Triunfal'],['Formação!'],['Força dos Ancestrais'],['Cobaia Número 10'],
+    ['Honrando o Manto',0,0,true,true],
+    ...['Assistência Superior','Preparo','Bláblalogia','Você Sabe Com Quem Está Falando?',
+        'Só Eu Achei Isso Estranho?','Gran Finale','Contra a Máquina','O Juramento','Lá Na Minha Terra…'].map(k=>[k,0,0,true]),
+  ]),
+  ...skillActions('sceneUses',[
+    ['Lobo Solitário'],['Marca do Escolhido'],['Ninguém Fica Para Trás!'],['Eu sou a Noite'],
+    ['Cinto de Utilidades',3],['Frente Unificada',3,1],['Voz do Embaixador',2,1],
+    ['Quebra-Correntes',2],['Xeque-Mate',0,1],['Estilo Novo!'],['Peso do Símbolo',4],
+    ['É Meu Primeiro Dia!',2],['Distração Engraçadinha',2,1],['Conquistando o Público',3,1,false,true],
+    ['Discurso Bombástico',3],
+  ]),
+  ...skillActions('roundUses',[['Jogo Sujo',2,1]]),
+  {id:'palace',skill:'Sangue Azul',name:'Pedido ao palácio',use:'editionUses',note:'Solicite um item comum ou veículo civil.'},
+  {id:'rank',skill:'Sangue Azul',name:'Invocar posição',det:2,note:'Vantagem no Teste social.'},
+  {id:'amulet',name:'Amuleto Mágico',knowledge:'ocultismo',use:'editionUses'},
+  {id:'magic-search',name:'Faro Mágico',knowledge:'ocultismo',use:'editionUses',note:'Detecte criaturas, artefatos e feitiços no Local.'},
+  {id:'mechanic',name:'Reparar objeto',knowledge:'engenharia',use:'sceneUses',note:'Conserte um objeto defeituoso.'},
+  {id:'blueprint',name:'Obter planta',knowledge:'engenharia',det:3,note:'Com tempo disponível, obtenha a planta da construção.'},
+  {id:'shelter',name:'Encontrar abrigo',knowledge:'sobrevivencia',use:'editionUses',note:'Abrigue o grupo em um ambiente hostil.'},
+  {id:'stunt',name:'Manobra arriscada',knowledge:'pilotagem',use:'sceneUses',note:'Sucesso automático na manobra.'},
+  {id:'jump',name:'Salto extraordinário',knowledge:'acrobacia',use:'editionUses',note:'Faça um salto ou deslocamento aéreo extraordinário sem rolar.'},
+  {id:'corporate',name:'Resolver nos bastidores',knowledge:'mundo-corporativo',use:'editionUses',note:'Receba 1 Ponto de Roteiro Individual para tratar de uma consequência social, legal ou de reputação.'},
+  {id:'procedure',name:'Procedimento médico',knowledge:'medicina',use:'editionUses',note:'Com uma Cena e recursos adequados, restaure toda a DET e retire as Condições e os Status negativos do alvo.'},
+  {id:'order',name:'Dar ordem',knowledge:'lideranca',limit:1,use:'editionUses',note:'Dê a ordem a si ou a um aliado.'},
+  {id:'first-aid',name:'Primeiros Socorros',knowledge:'medicina',limit:0,actions:3,use:'sceneUses',note:'Retire uma Caixa de outro personagem.'},
+  {id:'green-flight',name:'Voo do Anel Verde',power:'anel-do-lanterna-verde',use:'sceneUses',det:1,note:'Voo no Grau do Anel até o fim da Cena.'},
+  {id:'violet-flight',name:'Voo do Anel Violeta',power:'anel-da-lanterna-violeta',use:'sceneUses',det:1,note:'Voo no Grau do Anel até o fim da Cena.'},
+  {id:'database',name:'Banco de Dados',power:'anel-do-lanterna-verde',det:3,note:'Faça até três perguntas nesta Cena sobre pessoa, lugar ou história.'},
+  {id:'heart',name:'Ler o Coração',power:'anel-da-lanterna-violeta',det:3,note:'Descubra vínculos e lealdades. Aplique Vantagem nos próximos Testes de Mente e Espírito contra o alvo.'},
+  {id:'nabu',name:'Conselho de Nabu',power:'elmo-do-destino',use:'editionUses',note:'Peça ao Editor um conselho enigmático de Nabu.'},
+  {id:'neighbours',name:'Favor da Vizinhança',trait:'cria-de-coral-gate',use:'editionUses',note:'Em Coral Gate, escolha uma informação, abrigo ou Apetrecho improvisado.'},
+  {id:'car',name:'Carro Tunado',trait:'bandoleiro',use:'sceneUses',det:2,note:'Seu veículo chegou à sua Zona.'},
+  {id:'style',name:'Cara Descolado',trait:'bandoleiro',use:'editionUses',note:'Repita com estilo o Teste que falhou.'},
+  {id:'news',name:'Faro para Notícias',trait:'reporter-da-vbn',use:'editionUses',note:'Peça ao Editor o furo para cobertura imediata.'},
+  {id:'deflect',name:'Defletir',power:'braceletes-da-submissao',requires:'velocidade-sobre-humana',use:'roundUses',actions:1,reaction:true,det:2},
+  {id:'shock',name:'Onda de Choque',power:'braceletes-da-submissao',requires:'superforca',det:3,actions:1,note:'Alvos Adjacentes opõem Resistência à sua Potência. Na falha, sofrem um Dado de Dano e ficam Caídos.'},
+  {id:'hour',name:'A Hora Dourada',power:'ampulheta-do-homem-hora',actions:1,use:'editionUses',note:'Superforça, Resistência Aprimorada e Velocidade Sobre-Humana até o fim da Cena. Depois, 1 DET, Cansado e Ferido.'},
+  {id:'jet',name:'Propulsão a Jato',power:'mochila-a-jato',actions:1,note:'Voo ativo no Grau da Mochila.'},
+  {id:'scarab',name:'Ativando o Escaravelho',power:'o-escaravelho',actions:3,note:'Manutenção automática de 1 DET por Rodada.'},
+  {id:'recover-energy',name:'Recarga Energética',power:'absorcao-de-energia',grade:3,use:'sceneUses',note:'Absorva energia de uma fonte próxima e recupere uma Condição.'},
+  {id:'memory',name:'Absorção de Memória',power:'duplicacao',grade:4,note:'Desfaça um clone, recupere uma Condição e receba Vantagem no primeiro Teste.'},
   {id:'case',name:'Caso Arquivado',archetype:'detetive',use:'editionUses',note:'Até o fim da Cena, escolha Interação social ao testar. A Desvantagem entra no cálculo.'},
   {id:'inspire',name:'Presença Inspiradora',skill:'Presença Inspiradora',use:'roundUses',det:3},
 
@@ -40,15 +99,26 @@ const abilities = [
 export function combatAbilities(sheet, stats) {
   const { scene } = sheet;
   const movementBlocked = scene.statuses.some((status) => ['Imobilizado', 'Congelado'].includes(status));
-  return abilities.filter((item) => (!item.archetype||item.archetype===sheet.archetype) && (!item.power || stats.powerGrade(item.power) >= (item.grade ?? 1)) &&
+  return abilities.filter((item) =>
+    (!item.trait||hasTrait(sheet,stats,item.trait)) && (!item.requires||stats.powerGrade(item.requires)) &&
+    (!['scarab','jet'].includes(item.id)||!scene.sceneUses.includes(item.id)) && (!item.archetype||item.archetype===sheet.archetype) && (!item.power || stats.powerGrade(item.power) >= (item.grade ?? 1)) &&
     (!item.knowledge || stats.gifts.knowledge.has(item.knowledge) || sheet.knowledge.some(k=>k.key===item.knowledge)) &&
     (!item.skill || sheet.skills.some((skill) => skill.toLowerCase() === item.skill.toLowerCase())) &&
     (item.id !== 'giant' || !stats.giant)
   ).map((item) => {
+    if(item.id==='amulet'){
+      const row=sheet.knowledge.find(t=>t.key==='ocultismo');
+      if(row?.answers.amulet) item={...item,name:'Amuleto · '+row.answers.amulet,note:decisionText(row,sheet)};
+    }
+    if(item.limit!=null){
+      const total=tierNumber(sheet.tier)+item.limit;
+      const used=scene[item.use].filter(id=>id.startsWith(item.id+'-')).length;
+      item={...item,id:item.id+'-'+Math.min(total,used+1),name:item.name+' · '+used+'/'+total};
+    }
     const movement = item.move || item.id === 'accelerated';
     const actions = (item.actions ?? 0) + Number(Boolean(movement) && scene.statuses.includes('Lento'));
     const det = detCost(sheet, item.det ?? 0, actions, Boolean(item.power && item.det));
-    const disabled = (item.reaction && !canReact(sheet)) || (movement && movementBlocked) ||
+    const disabled = (item.rescue && scene.mode!=="resgate") || (item.skill==="Força dos Ancestrais" && !conditionCount(sheet)) || (item.id==='scarab' && !stats.currentDeterm) || (item.reaction && !canReact(sheet)) || (movement && movementBlocked) ||
       (item.id === 'speed-rescue' && scene.mode !== 'resgate') ||
       actions > scene.actions || det > stats.currentDeterm || (item.use && scene[item.use].includes(item.id));
     return { ...item, actions, det, disabled };
@@ -64,9 +134,17 @@ export function useCombatAbility(sheet, stats, id) {
   const ability = combatAbilities(sheet, stats).find((item) => item.id === id);
   if (!ability || ability.disabled || !payAction(sheet, stats, ability.actions, ability.det, ability.reaction)) return false;
   if (ability.use) sheet.scene[ability.use].push(id);
+  if(['hour','scarab','jet'].includes(id)) sheet.scene.sceneUses.push(id);
+  if(id==='deflect') ability.note='Defesa contra o Ataque à Distância · '+(stats.defense+2*tierNumber(sheet.tier)+1);
+  if(['recover-energy','memory'].includes(id)) markConditions(sheet,conditionCount(sheet)-1);
+  if(id==='memory'&&!sheet.scene.sceneUses.includes('memory')) sheet.scene.sceneUses.push('memory');
   if(id==='case') sheet.scene.sceneUses.push('case-active');
   if(id==='inspire') ability.note='Aliados que veem ou ouvem você recebem +'+tierNumber(sheet.tier)+' na próxima rolagem.';
-  if (id === 'notes') sheet.scene.points++;
+  if(ability.skill==="Força dos Ancestrais") markConditions(sheet,conditionCount(sheet)-1);
+  if(ability.skill==="Ninguém Fica Para Trás!") markConditions(sheet,conditionCount(sheet)+1);
+  if(ability.skill==="Jogo Sujo") ability.note="Some "+(2*tierNumber(sheet.tier))+" ao Dano do acerto.";
+  if(ability.skill==="Mundo de Papelão"||ability.skill==="Entrada Triunfal") sheet.scene.sceneUses.push(id);
+  if (ability.points || id === "notes"||id==='corporate') sheet.scene.points++;
   if (id === 'giant') sheet.scene.giant = true;
   if (id === 'brace') sheet.scene.brace = true;
   const defense = id === 'block' ? stats.defense + stats.attrs.Resistência : stats.defense + stats.attrs.Agilidade;
@@ -90,6 +168,7 @@ export function obtainGadget(sheet, stats, key) {
 export function carriedGadgets(sheet) {
   return [
     ...sheet.equipment.filter(({ key }) => Object.hasOwn(equipmentById, key) && equipmentById[key].group === 'Apetrecho'),
+    ...(sheet.scene.techGadget&&(originBenefits(sheet).knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))?[{id:'tech',key:sheet.scene.techGadget}]:[]),
     ...sheet.scene.pocket.map((key) => ({ id: 'pocket:' + key, key })),
   ];
 }

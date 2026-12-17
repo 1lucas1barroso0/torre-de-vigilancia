@@ -14,9 +14,9 @@ import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
 } from './play.mjs';
-import { cloneTest,cloneResolve,payAction,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
+import { situationAttribute,cloneTest,cloneResolve,payAction,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
-import { updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
+import { technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
 import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
@@ -626,7 +626,7 @@ function openCombatDialog({ id }) {
   if (id === 'pocket') fields = gadgetDialog(sheet);
   else if (id === 'correct') fields = playCorrectionFields(sheet, combatValues(sheet));
   else if (id === 'reset') fields = '<p>Volta ao estado inicial da mesa e limpa os registros de jogo, os efeitos e os Apetrechos obtidos. Os dados de criação e as anotações da ficha são preservados.</p>';
-  else if (id === 'edition') fields = '<p>Zera os Pontos de Roteiro desta ficha e repõe os Apetrechos e as habilidades por Edição.</p>';
+  else if (id === 'edition') fields = '<p>Zera os Pontos de Roteiro desta ficha e repõe os Apetrechos e as habilidades por Edição.</p>'+technologyChoice(sheet);
   else if (id === 'plot') fields = '<label class="field">Reviravolta<select name="id">' +
     reviravoltas.map((name) => '<option>' + name + '</option>').join('') + '</select></label>' +
     '<label class="checkbox"><input name="eligible" type="checkbox" checked> Conta para a Crise</label>' +
@@ -647,16 +647,18 @@ const combatOperations = {
     precise: data.has('precise'), powerful: data.has('powerful'),
   }),
   test: (sheet, stats, data) => rollAttribute(sheet, stats, {
-    context:data.get('context'),sense:data.get('sense'),tactical:Number(data.get('tactical')),
+    predator:data.has('predator'),context:data.get('context'),sense:data.get('sense'),tactical:Number(data.get('tactical')),
     attribute: data.get('attribute'), target: Number(data.get('target')), edge: Number(data.get('edge'))-Number(data.has('fear')),
     modifier: Number(data.get('modifier')), opposed: data.has('opposed'), actions: Number(data.get('actions')),
   }),
   damage: (sheet, stats, data) => receiveDamage(sheet, stats, {
-    immune:data.has('immune'),trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
+    absorb:data.get('absorb'),physical:data.has('physical'),immune:data.has('immune'),trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
     condition: data.has('condition'), isAttack: data.has('isAttack'),
   }),
   pocket: (sheet, stats, data) => obtainGadget(sheet, stats, data.get('id')),
   action: (sheet, stats, data) => recordAction(sheet, stats, {
+    choice:data.has('preset')?guidedActions(sheet,stats)[Number(data.get('preset'))]:null,
+    quantity:data.get('quantity'),boost:data.get('boost'),
     label: data.get('label')?.trim(), actions: Number(data.get('actions')), det: Number(data.get('det')),
     attack: data.has('attack'), reaction: data.has('reaction'), power: data.has('power'),
   }),
@@ -685,7 +687,10 @@ const combatOperations = {
     }
   },
   reset: (sheet) => { sheet.scene = normalizeSheet({ id: sheet.id }).scene; },
-  edition: startSheetEdition,
+  edition: (sheet,stats,data)=>{
+    startSheetEdition(sheet);
+    if(data.has('gadget')) sheet.scene.techGadget=data.get('gadget');
+  },
   plot: (sheet, stats, data) => {
     const { crisisEdition } = workspace;
     const name = data.get('id');
@@ -1169,6 +1174,7 @@ function findManual(query) {
 
 document.addEventListener('input', (event) => {
   const control = event.target;
+  if(control.name==="quantity" && control.form?.dataset.kind==="action") updateActionFields(control.form,currentSheet(),false);
   if (control.id === 'manual-find') {
     findManual(control.value);
     return;
@@ -1201,6 +1207,15 @@ document.addEventListener('input', (event) => {
   if (control.id === 'recovery-total') {
     refreshRecovery();
     return;
+  }
+  if(control.form?.dataset.kind==='test' && ['context','attribute'].includes(control.name)){
+    const {context,attribute}=control.form.elements;
+    const locked=situationAttribute(context?.value);
+    if(locked && locked!==attribute.value){
+      attribute.value=locked;
+      attribute.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    for(const opt of attribute.options) opt.disabled=!!locked&&opt.value!==locked;
   }
   if(control.name==='context' && control.form?.id==='combat-form' && ['track','search','wild'].includes(control.value)){
     const attr=control.form.elements.attribute;
@@ -1243,6 +1258,7 @@ document.addEventListener('change', (event) => {
   }
   if(control.name==='rdMode' && control.form?.id==='combat-form')
     control.form.querySelector('[data-rd-custom]').hidden=control.value!=='custom';
+  if(control.name==='quantity' && control.form?.dataset.kind==='action') updateActionFields(control.form,currentSheet(),false);
   if(control.name==='preset' && control.form?.id==='combat-form') updateActionFields(control.form,currentSheet());
   if(control.name==='id' && control.form?.dataset.kind==='attack') {
     const form=control.form;

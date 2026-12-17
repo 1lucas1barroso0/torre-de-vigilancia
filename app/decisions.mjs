@@ -13,6 +13,7 @@ const pet=['Treinado','Grande','Voador','Super!','Elemental','Marinho','Parrudo'
 const vehicle=['Carga','Propulsão Aérea','Sistemas Submersíveis','Armamento Tático','Blindagem','Motor','Modo Furtivo','Assento Ejetor'];
 const systems=['Propulsão Aeroespacial','Canhão Principal','Camuflagem','Centro de Comando','Transporte em Massa'];
 const spells=referenceForPower('feiticaria').filter(([rank])=>rank===1);
+export const amuletSpells=[...spells,...referenceForPower('pacto-das-trevas').filter(([rank])=>rank===1)];
 export function decisions(row,sheet) {
   const {key,grade,answers={}}=effectivePower(row);
   const result=[];
@@ -29,6 +30,7 @@ export function decisions(row,sheet) {
       if(detail) add(k+'detail',...detail);
     }
   }
+  if(key==='ocultismo') add('amulet','Amuleto Mágico · escolha uma magia gratuita por Edição',amuletSpells.map(x=>x[2]));
   if(prompts.has(key)) add('subject',prompts.get(key));
   if(key==='forma-alternativa') add('form','Forma alternativa e referência à ficha de 10 PAX');
   if(key==='metalutador') add('training','Treinamento gratuito',martialPowers.map(id=>powerById[id].name));
@@ -66,6 +68,8 @@ export function decisions(row,sheet) {
   const has=id=>key===id||links.some(p=>p.key===id);
   if(key==='elmo-do-destino') add('magic','Tradição do Elmo',traditions.map(p=>p.name));
   if(key==='totem-tantu') add('sense','Sentido do Totem',senseList.map(p=>p.name));
+  if(key==='anel-da-lanterna-violeta') add('bond','O que permite usar o Anel?',['Capacidade de sentir amor','Ligação profunda com outra pessoa']);
+  if(key==='anel-da-lanterna-violeta'&&answers.bond==='Ligação profunda com outra pessoa') add('person','Com quem você tem essa ligação?');
   if(key==='explosao') add('blast','Tipo de Dano da Explosão',['Físico','Energético']);
   if(key==='presas-garras' && grade>=4) add('claws','Garras Elementais',['Fogo','Gelo','Eletricidade']);
   if(has('campo-de-forca') && grade>=5) add('shield','Campo Supremo · Dano reduzido à metade',damageTypes);
@@ -89,7 +93,7 @@ export function decisions(row,sheet) {
 export function decisionText(item,sheet){
   return decisions(item,sheet).map(({label,value,options,id})=>{
     if(!value.trim() || options && !options.includes(value)) return label+' · pendente';
-    const spell=id==='spell'?spells.find(x=>x[2]===value):/tech[12]$/.test(id)?martialPowers.flatMap(referenceForPower).find(x=>x[2]===value):null;
-    return [label,value,...(spell?[...(powerFacts[spell[1]]?.[value]||[]),powerEffects[spell[1]][value]]:[])].filter(Boolean).join(' · ');
+    const spell=id==='amulet'?amuletSpells.find(x=>x[2]===value):id==='spell'?spells.find(x=>x[2]===value):/tech[12]$/.test(id)?martialPowers.flatMap(referenceForPower).find(x=>x[2]===value):null;
+    return [label,value,...(spell?[...(id==='amulet'?['Sem custo · uma vez por Edição']:powerFacts[spell[1]]?.[value]||[]),powerEffects[spell[1]][value]]:[])].filter(Boolean).join(' · ');
   }).join('\n');
 }
