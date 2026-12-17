@@ -607,9 +607,14 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
 export function printableSheet(sheet, base = calculate(sheet)) {
   const stats=combatValues(sheet,base);
   const row = (key, value) => value ? '<div class="print-fact"><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
-  let sectionNumber=0;
-  const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3><span class="folio" aria-hidden="true">'+String(++sectionNumber).padStart(2,'0')+'</span>' + esc(name) + '</h3>' + body + '</section>' : '';
-  const detail = (title, text) => '<div class="printed-detail"><b>' + esc(title) + '</b>' + (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
+  const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
+  const detail = (title, text, source = '') => '<div class="printed-detail">' +
+    (source ? '<div class="entry-title"><b>'+esc(title)+'</b><small>'+esc(source)+'</small></div>' : '<b>'+esc(title)+'</b>') +
+    (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
+  const abilityDetail = (title,text) => {
+    const ref = title.match(/ · ((?:Grau \d+ · )?p\. [\d–-]+)$/);
+    return ref ? detail(title.slice(0,ref.index),text,ref[1]) : detail(title,text);
+  };
   const list = type => sheet[type].map(item => {
     const name = collections[type].index[item.key]?.name;
     return detail(item.name || name || collections[type].singular, [decisionText(item,sheet),resourceText(type,name),item.note].filter(Boolean).join('\n'));
@@ -674,9 +679,9 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     row('Kit da matriz', sheet.origin==='clone' && sheet.cloneKit.map((id) => powerById[id]?.name).filter(Boolean).join(' · ')),
     row('Algo Mais', sheet.origin==='clone' && powerById[sheet.cloneExtra]?.name), row('Fonte de Poder', sheet.origin==='mitico' && sheet.mythicSource),
     row('Ascensão Divina', sheet.origin==='novo-deus' && ['A','S'].includes(sheet.tier) && powerById[sheet.exclusivePower]?.name)].filter(Boolean).join('');
-  return '<article class="print-sheet"><header class="printed-head"><div><p>JUSTICE LEAGUE UNLIMITED RPG · FICHA DE HERÓI</p><h2>' +
+  return '<article class="print-sheet"><header class="printed-head"><div><p><span>Torre de Vigilância &nbsp;/&nbsp; </span>Ficha de herói</p><h2>' +
     esc(sheet.name || 'Herói sem nome') + '</h2><p>' + esc([sheet.civil, 'Tier ' + sheet.tier + ' · ' + tiers[sheet.tier].name, sheet.homebrew ? 'Homebrew' : '', sheetIssues(sheet, base).length ? 'Rascunho' : ''].filter(Boolean).join(' / ')) +
-    '</p></div>' + (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : '') + '</header>' +
+    '</p></div>' + (sheet.portrait ? '<img src="' + esc(sheet.portrait) + '" alt="">' : '') + '<img class="sheet-brand" src="/assets/jlu.png" alt="Justice League Unlimited"></header>' +
     '<div class="print-facts">' + row('Origem', origin?.name) + row('Arquétipo', archetype?.name) + row('Identidade', sheet.identity) +
     row('Base', sheet.place) + row('Afiliação', sheet.team) + '</div><div class="pax-strip">' + row('PAX gastos', countText(stats.spent) + ' / ' + stats.budget) + row('PAX restantes',String(stats.left)) + '</div>' +
     (sheet.homebrew ? block('Regras da mesa', detail('Homebrew', sheet.homebrewNote)) : '') +
@@ -690,22 +695,22 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     (sheet.extraConditions ? row('Caixas adicionais', sheet.scene.extraMarked + ' / ' + sheet.extraConditions) : '') +
     (sheet.expansion ? row('Reputação do grupo', sign(sheet.scene.reputation)) : '') + '</div>') +
     block('Ataques e defesas',detail('Esquiva '+defenses.dodge+' · Bloqueio físico '+defenses.block,
-      'Para esquivar ou bloquear, use uma Reação. Os dois valores já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
+      'Para se esquivar ou bloquear, use uma Reação. Os valores já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
       (defenses.projectile?detail('Kevlar · RD '+(stats.rd+defenses.projectile),'Só contra projéteis físicos. Escolha essa opção em Receber Dano.'):'') +
       defensesText + attacks +
       (stats.precise ? detail('Golpe Preciso · 1 Ação e 1 DET','Some '+stats.die+' ao teste de ataque desarmado ou com armas naturais.'):'') +
       (stats.powerGrade('superforca')?detail('Golpe Poderoso · 1 Ação e 1 DET','Some um dado de Dano ao acertar um ataque corpo a corpo.'):'') +
-      (techniques.size?detail('Outras técnicas · veja os efeitos em Poderes',[...techniques].join(' · ')) : '') +
-      (combatExtras.length?detail('Efeitos de combate · consulte na ficha',combatExtras.join(' · ')) : '')) +
+      (techniques.size?detail('Técnicas descritas em Poderes',[...techniques].join(' · ')) : '') +
+      (combatExtras.length?detail('Outros recursos de combate',combatExtras.join(' · ')) : '')) +
     (base.powerRows.some(p=>powerById[p.key]?.group==='Magia') ? block('Preço da Magia',detail('Por Edição','O Editor ganha 1 Ponto de Edição por personagem com magia, mesmo com várias tradições, até o limite normal.')) : '') +
     block('Poderes', [...base.powerRows,...stats.powerRows.filter(p=>p.id.startsWith('scene-') && !base.powerRows.some(b=>b.id===p.id))].map((item) => {
       const title = (item.name || powerById[item.key]?.name || 'Poder') + ' · Grau ' + item.grade+
         (!stats.powerGrade(item.key)?' · suspenso':stats.powerGrade(item.key)!==item.grade?' · Grau atual '+stats.powerGrade(item.key):'');
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,attributeOptions(item).includes(item.damageAttribute) && attributeLabel(item)+' por '+item.damageAttribute,decisionText(item,sheet),item.note].filter(Boolean).join(' · '))+
-        learned(sheet,item,stats).map(([name,text])=>detail(name,text)).join('')+'</div>';
+        learned(sheet,item,stats).map(([name,text])=>abilityDetail(name,text)).join('')+'</div>';
     }).join('')) +
-    block('Origem', (origin ? detail(origin.name+' · p. '+origin.page,origin.detail) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
-    block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name+' · '+(archetype?.source || '')+' p. '+(archetype?.page || ''),skillText(archetype,name))).join('') + extra) +
+    block('Origem', (origin ? detail(origin.name,origin.detail,'p. '+origin.page) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +
+    block('Habilidades de Arquétipo', sheet.skills.map(name => detail(name,skillText(archetype,name),[archetype?.source,archetype?.page && 'p. '+archetype.page].filter(Boolean).join(' '))).join('') + extra) +
     block('Conhecimentos', (sheet.scene.techGadget && (stats.gifts.knowledge.has('tecnologia')||sheet.knowledge.some(t=>t.key==='tecnologia'))?
       detail('Apetrecho da Edição · '+equipmentById[sheet.scene.techGadget].name,resourceText('equipment',equipmentById[sheet.scene.techGadget].name)):'')+[...stats.gifts.knowledge].filter((id) => !sheet.knowledge.some((item) => item.key === id)).map((id) => detail(knowledgeById[id].name, resourceText('knowledge',knowledgeById[id].name))).join('') + list('knowledge')) +
     block('Traços', [...stats.gifts.traits].filter((id) => !sheet.traits.some((item) => item.key === id)).map((id) => detail(traitById[id].name, resourceText('traits',traitById[id].name))).join('') + list('traits')) +
@@ -718,9 +723,9 @@ export function printableSheet(sheet, base = calculate(sheet)) {
     block('Limitações', (origin?.limit ? detail('Da Origem', origin.limit) : '') + (archetype ? detail(archetype.limit, guides[archetype.id]?.[0]) : '') +
       (sheet.limitName ? detail([sheet.limitName, sheet.limitType].filter(Boolean).join(' · '), [...new Set([sheet.limitNote,personalLimit(sheet).effect].filter(Boolean))].join(' — ')) : '')) +
     block('História e anotações', [row('Motivação', sheet.mission), row('Tipo de missão', missionTypes.find((item) => item.id === sheet.missionType)?.name), row('Conceito', sheet.concept), row('História', sheet.history), row('Aparência', sheet.appearance), row('Anotações', sheet.notes)].join('')) +
-    '<div class="sheet-reference">' + block('Interlúdio',detail('Identidade '+sheet.identity+' · pp. 228–229',identityText(sheet.identity))) +
-    block('Consulta rápida',detail('Testes','Role 1d20 + Atributo. Iguale ou supere a Tensão. Com Vantagem, use o maior de 2d20. Com Desvantagem, o menor. Cancele as fontes opostas em pares. Cada Vantagem extra dá +2 e cada Desvantagem extra dá −2. DET é Determinação e RD é Redução de Dano.') +
-      quick.map(([title,page,text])=>detail(title+' · p. '+page,text)).join('')) +
+    '<div class="sheet-reference">' + block('Interlúdio',detail('Identidade '+sheet.identity,identityText(sheet.identity),'pp. 228–229')) +
+    block('Consulta rápida',detail('Testes','Role 1d20 e some o Atributo. Se o total alcançar ou superar a Tensão, você consegue. Cada Vantagem cancela uma Desvantagem. Se sobrar Vantagem, role 2d20 e use o maior resultado. Se sobrar Desvantagem, use o menor dos dois. Cada Vantagem extra dá +2 e cada Desvantagem extra dá −2. DET é Determinação e RD é Redução de Dano.') +
+      quick.map(([title,page,text])=>detail(title,text,(/[–-]/.test(page)?'pp. ':'p. ')+page)).join('')) +
     '<footer>Torre de Vigilância · Justice League Unlimited RPG · Ficha de jogo</footer></div></article>';
 }
 

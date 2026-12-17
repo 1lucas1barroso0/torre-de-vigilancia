@@ -465,7 +465,7 @@ p + p{margin-top:.48rem}
 }
 .printed-head{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:3px solid var(--print-gold);padding-bottom:11px}
 .printed-head h2{font:800 3rem/.96 var(--display);margin:.38rem 0}
-.printed-head p:first-child{font-size:.73rem;font-weight:800;letter-spacing:.12em}
+.printed-head p:first-child{text-transform:uppercase;font-size:.73rem;font-weight:800;letter-spacing:.12em}
 .printed-head img{width:80px;height:99px;object-fit:cover;border:1px solid #bfc7d2;border-radius:5px}
 .print-attributes,.print-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem .55rem}
 .print-facts{margin:.5rem 0}
@@ -943,17 +943,29 @@ p + p{margin-top:.48rem}
 .printed-head>div,.print-sheet .print-fact>*,.attack-cards>*{min-width:0}
 .printed-head img{flex:none;object-fit:contain}
 .print-sheet .print-block h3{display:flex;align-items:center;gap:.55em;line-height:1.12}
-.folio{font:800 .62em/1 var(--body);letter-spacing:.04em;color:#16706d}
+.entry-title{display:flex;align-items:baseline;justify-content:space-between;gap:.15em 1em;flex-wrap:wrap;break-after:avoid}
+.entry-title small{color:#475f79;font-size:.86em;font-weight:600}
+.visual-sheet .entry-title small{color:#a7bfdc}
+.printed-head img.sheet-brand{width:clamp(6rem,14vw,9rem);height:auto;border:none;border-radius:0;background:none}
+.visual-sheet .printed-head>div{flex:1 1 15rem}
+.visual-sheet .printed-head{flex-wrap:wrap}
+.visual-sheet .printed-head p:first-child{color:var(--print-gold)}
+.visual-sheet .print-block h3{letter-spacing:.015em}
+.visual-sheet .power-summary{background:none;border:0;border-radius:0;padding:0}
+.visual-sheet .power-summary>.printed-detail:first-child{border-left:3px solid var(--mint);padding:.5rem .75rem;background:#142c42;color:var(--mint)}
 .pax-strip,.attack-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
 .attack-cards>.printed-detail:last-child:nth-child(odd){grid-column:1/-1}
 .print-sheet .attack-cards>.printed-detail{margin:0;padding:.75rem;border:1px solid var(--line-light);border-radius:6px}
-.visual-sheet .folio,.visual-sheet .attack-cards p{color:var(--mint)}
+.visual-sheet .attack-cards p{color:var(--mint)}
 .visual-sheet .attack-cards{margin:.8rem 0}
 .visual-sheet .print-sheet{container-type:inline-size}
 @container (max-width:34rem){
   .attack-cards{grid-template-columns:minmax(0,1fr)}
   .printed-head{flex-wrap:wrap;gap:.6rem}
   .printed-head img{order:-1;width:4rem;height:4rem}
+  .visual-sheet .printed-head>div{flex-basis:100%}
+  .visual-sheet .printed-head p:first-child span{display:none}
+  .visual-sheet .printed-head img.sheet-brand{width:6rem}
   .visual-sheet .print-sheet .print-attributes,.visual-sheet .print-sheet .print-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media print{
@@ -969,9 +981,17 @@ p + p{margin-top:.48rem}
   .printed-head img{width:24mm;height:27mm;background:#102340;border:1pt solid #eab44d}
   .print-sheet .print-block h3{font-size:15pt;padding:0;border:0;color:#163f72;break-after:avoid}
   .print-block h3:after{content:"";flex:1;height:.4mm;background:#cbd9ea}
-  .folio{padding:1.1mm 1.6mm;color:white;background:#174480;border-radius:.7mm;font-size:8pt}
-  [data-topic="Poderes"] .folio,[data-topic="Condições e cena"] .folio{background:#116865}
-  [data-topic="Limitações"] .folio{background:#903c30}
+  .printed-head>div{flex:1}
+  .printed-head img.sheet-brand{width:34mm}
+  .printed-head:has(img:not(.sheet-brand)) .sheet-brand{width:27mm}
+  .print-sheet .print-block h3{font-style:italic;text-transform:uppercase;letter-spacing:.025em}
+  [data-topic="Poderes"] h3,[data-topic="Condições e cena"] h3{color:#116865}
+  .print-sheet [data-topic="Limitações"] h3{color:#883523}
+  .sheet-reference [data-topic="Consulta rápida"] .printed-detail{padding:2mm 0;border-bottom:.25mm solid #cbd9ea}
+  .sheet-reference .printed-detail:last-child{border:none}
+  .print-sheet .entry-title b{font-size:10pt}
+  .print-sheet .entry-title small{letter-spacing:.015em}
+  .print-sheet footer{display:none}
   .print-sheet .print-fact{display:block;padding:1mm 2mm;border-left:.6mm solid #9ab5d1}
   .print-fact b{font-size:8.4pt;margin-right:2mm}
   .print-attributes{grid-template-columns:repeat(3,minmax(0,1fr));gap:1mm 2mm}
@@ -990,7 +1010,6 @@ p + p{margin-top:.48rem}
   .power-summary>.printed-detail:first-child p{font-size:9.6pt}
   .print-sheet .print-block:is([data-topic="Ataques e defesas"],[data-topic="Conhecimentos"],[data-topic="Equipamentos"],[data-topic="Traços"],[data-topic="Habilidades de Arquétipo"]){break-inside:auto}
   .printed-detail>b{break-after:avoid}
-  .print-sheet footer{border-top:1pt solid #d3a046;color:#385475;font-size:8pt;break-before:avoid}
 }
 .print-sheet .attack-cards :is(b,p){text-wrap:pretty}
 @media print{
