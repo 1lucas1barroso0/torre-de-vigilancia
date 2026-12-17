@@ -8,11 +8,13 @@ import { randomIndex } from './randomness.mjs';
 
 export const rollDie = (sides, crypto) => randomIndex(sides, crypto) + 1;
 
+export const edgeAdjustment = edge => Math.sign(edge) * Math.max(0, Math.abs(edge) - 1) * 2;
+
 export function rollCheck({ modifier, target, edge = 0, fixed = false, attack = false }, crypto) {
   const dice = fixed ? [20] : [rollDie(20, crypto)];
   if (!fixed && edge) dice.push(rollDie(20, crypto));
   const face = edge < 0 ? Math.min(...dice) : Math.max(...dice);
-  const adjustment = Math.sign(edge) * Math.max(0, Math.abs(edge) - 1) * 2;
+  const adjustment = edgeAdjustment(edge);
   const total = face + modifier + adjustment;
   const margin = total - target;
   const failed = margin < 0 || (!attack && face === 1);
@@ -348,23 +350,31 @@ function parseDamage(value) {
   return { count: Number(match[1] || 1), sides: Number(match[2]), bonus: Number(match[3] || 0) };
 }
 
+export function attackQuote(sheet,stats,attack,{actions,edge=0,precise=false,powerful=false,penaltyStep=5}) {
+  const id=attack.id;
+  const extra = Boolean(powerful && attack.melee && stats.powerGrade('superforca'));
+  if (!Number.isInteger(penaltyStep) || penaltyStep < 0 || penaltyStep > 5) return null;
+  const unarmed = id === 'unarmed' || id === 'natural';
+  if (precise && (!unarmed || !stats.precise)) return null;
+  const costActions = actions + Number(extra) + Number(precise);
+  const costDet = detCost(sheet, (attack.det ?? attack.traitCost ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
+  if ((stats.naturalWeaponBonus>=2 && sheet.scene.sceneUses.includes('feral')) || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
+  const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
+  return {extra,costActions,costDet,penalty,edge:edge + Number(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2 && !attack.required)};
+}
+
 export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, reroll, powerful, precise = false, penaltyStep = 5 }, crypto) {
   if(stats.energyForm||stats.swarm) return false;
   const attack = attackOptions(sheet, stats).find((item) => item.id === id);
   if (!attack || ![1, 2, 3].includes(actions) || !Number.isInteger(target) || !Number.isInteger(modifier) ||
       !Number.isInteger(edge) || (attack.det && actions !== (attack.required||1))) return false;
-  const extra = Boolean(powerful && attack.melee && stats.powerGrade('superforca'));
-  if (!Number.isInteger(penaltyStep) || penaltyStep < 0 || penaltyStep > 5) return false;
-  const unarmed = id === 'unarmed' || id === 'natural';
-  if (precise && (!unarmed || !stats.precise)) return false;
-  const costActions = actions + Number(extra) + Number(precise);
-  const costDet = detCost(sheet, (attack.det ?? attack.traitCost ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
+  const quote=attackQuote(sheet,stats,attack,{actions,edge,precise,powerful,penaltyStep});
+  if(!quote) return false;
+  const {extra,costActions,costDet,penalty}=quote;
   if (!canPayAction(sheet, stats, costActions, costDet, false)) return false;
   const precisionDie = precise ? rollDie(attack.sides,crypto) : 0;
-  if ((stats.naturalWeaponBonus>=2 && sheet.scene.sceneUses.includes('feral')) || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
-  const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
   const roll = rollCheck({ modifier: attack.attack + modifier + precisionDie - penalty, target,
-    edge: edge + Number(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2 && !attack.required),
+    edge:quote.edge,
     fixed: actions === 3, attack: true }, crypto);
   afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;

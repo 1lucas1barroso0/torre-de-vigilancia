@@ -25,6 +25,7 @@ function sceneView(scene) {
     (scene.tier ? ' · Tier ' + scene.tier : '') +
     '</p><p>' + esc(scene.consequence) + '</p><label>Relógio · ' + scene.clock + '/' + scene.size +
     '<progress value="' + scene.clock + '" max="' + scene.size + '"></progress></label>' +
+    (!status?'<p>'+(scene.catastrophe?'Reduza o Desastre a zero antes de completar o Relógio. Sucesso reduz 1 e Página Dupla reduz 3.':'Toque em Concluir Resgate quando os heróis cumprirem o objetivo.')+' Cada fracasso avança o Relógio em 1 e cada Corte Editorial, em 2. '+(scene.size-scene.clock===1?'Falta 1 avanço':'Faltam '+(scene.size-scene.clock)+' avanços')+' para a consequência.</p>':'')+
     (scene.protocol ? '<p>' + esc(scene.protocol) + '</p>' : '') +
     (scene.template ? '<p class="context-rules">' + manualLink(rulePath(editorTemplates[scene.template].title), 'Modelo do Livro Básico · p. 324') + '</p>' : '') +
     '<p>Integridade ' + scene.integrity + '/10 · ' + integrityEffects[scene.integrity - 1] + '</p>' +

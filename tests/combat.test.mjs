@@ -239,3 +239,27 @@ test('Atirador Nato respeita Precisão e o Kevlar só reforça a proteção cont
   assert.ok(receiveDamage(s,combatValues(s),{raw:5,rd:'projectile',isAttack:true}));
   assert.equal(s.scene.current,stats.currentDeterm-1-(5-stats.rd-2));
 });
+
+import {attackQuote} from '../app/combat.mjs';
+import {combatAbilities} from '../app/combat-abilities.mjs';
+test('O custo mostrado acompanha o Resgate e o uso da primeira Ação',()=>{
+  const s=newSheet({skills:['Heroísmo Clássico'],scene:{mode:'resgate'},powers:[{key:'pirocinese',damageAttribute:'Espírito'}]});
+  const stats=combatValues(s);
+  const shot=attackOptions(s,stats).find(a=>a.id==='fire');
+  assert.equal(attackQuote(s,stats,shot,{actions:1}).costDet,0);
+  assert.ok(rollAttack(s,stats,hit({id:'fire'}),rng(2)));
+  assert.equal(attackQuote(s,stats,shot,{actions:1}).costDet,2);
+  assert.equal(attackQuote(s,stats,shot,{actions:1}).penalty,5);
+});
+test('A explicação da Reação acompanha o motivo do bloqueio',()=>{
+  const s=newSheet();
+  const why=()=>combatAbilities(s,combatValues(s)).find(a=>a.id==='block').reason;
+  s.scene.actions=0;
+  assert.match(why(),/Ações insuficientes/);
+  s.scene.reacted=true;
+  assert.match(why(),/já reagiu/);
+  beginCombatRound(s);
+  assert.match(why(),/Ações insuficientes/);
+  beginCombatTurn(s);
+  assert.equal(why(),'');
+});

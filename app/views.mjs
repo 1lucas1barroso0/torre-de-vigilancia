@@ -104,7 +104,7 @@ export function randomView(workspace, state, undoRecent = false, undoSaved = fal
   const list = state.archive === 'saved' ? workspace.bookmarks : workspace.history;
   const rows = list.map((id) => dcById[id]).filter(Boolean);
   const groups = [...new Set(categories.map((item) => item.group))];
-  return pageHeading('DC Random', 'Descubra uma referência e leve a ideia para a sua mesa.', 'shuffle') +
+  return pageHeading('DC Random', 'Escolha uma categoria e toque em Sortear. Para incluir referências de outras fases, selecione Todo o catálogo.', 'shuffle') +
     '<div class="random-layout"><section class="panel random-controls"><div class="row-heading"><h2>O que sortear</h2></div>' +
     '<div class="segmented" aria-label="Recorte do catálogo">' +
     button('Fase atual', 'random-scope', null, scope === 'current' ? 'seg active' : 'seg', 'data-scope="current" aria-pressed="' + (scope === 'current') + '"') +
@@ -115,7 +115,7 @@ export function randomView(workspace, state, undoRecent = false, undoSaved = fal
         '" data-action="category" data-id="' + item.id + '" aria-pressed="' + (item.id === category) + '">' + icon(item.icon) + '<span>' + item.label + '</span></button>').join('') + '</div>').join('') +
     '</div><div class="draw-bar">' + button('Sortear', 'draw', 'shuffle', 'btn primary', pool.length ? '' : 'disabled') +
     '<span>' + pool.length + (pool.length === 1 ? ' entrada' : ' entradas') + '</span></div>' +
-    (!pool.length ? '<p class="fine muted">Veja todo o catálogo para ampliar este recorte.</p>' : '') +
+    (!pool.length ? '<p class="fine muted">Não há resultados com esses filtros. Escolha Qualquer categoria ou Todo o catálogo.</p>' : '') +
     '</section>' +
     '<div class="random-content"><section class="panel random-output">' + resultCard(dcById[state.result], workspace, category, pool.length > 0, profiles) +
     (state.result ? '<div class="button-row">' + button('Limpar resultado', 'clear-random-result', 'x', 'btn compact') + '</div>' : '') + '</section>' +
@@ -163,7 +163,8 @@ export function roletasView(draft, undo = false, profiles) {
     (selected ? '<span>Resultado</span><strong>' + esc(selected.name) + '</strong>' : choices.length ?
       (only ? '<strong>' + esc(only.name) + '</strong>' : '<p class="muted">Gire ou escolha uma opção da lista.</p>') :
       '<p class="muted">Mude uma escolha anterior ou desafixe uma roleta para abrir novas combinações.</p>') +
-    (only && !locked ? '<p class="fine muted">Única opção · 100%</p>' : '') +
+    (locked?'<p class="fine muted">Esta escolha está fixa. Em Seu personagem, toque no cadeado de '+esc(stage.name)+' para poder girar de novo.</p>':'')+
+    (only && !locked ? '<p class="fine muted">Só há uma opção compatível. Toque em Aplicar para escolhê-la.</p>' : '') +
     (rule ? manualLink(rule.href, sourceLabel(rule.source, rule.pages)) : shown?.id && Object.hasOwn(dcById, shown.id) ?
       manualLink(dcPath(shown.id), 'Referência DC') : '') +
     '</div><p id="wheel-label-note" class="fine muted" hidden>Veja os nomes e as chances em Ver opções.</p>' +
@@ -182,7 +183,7 @@ export function roletasView(draft, undo = false, profiles) {
         (value ? button('Limpar ' + item.name, 'clear-stage', 'x', 'icon-btn icon-only',
           'data-id="' + item.id + '" aria-label="' + esc('Limpar ' + item.name) + '"') : '') + '</div>';
     }).join('') + '</div>' +
-    (idea ? '<p class="concept-handoff fine muted">As escolhas passam para um rascunho editável. A ficha indica o que falta para jogar.</p>' : '') +
+    (idea ? '<p class="concept-handoff fine muted">As escolhas passam para um rascunho editável. A ficha indica o que falta para jogar.</p>' : '<p class="concept-handoff fine muted">'+(next?'Para liberar Levar para ficha, complete as sete escolhas. Próxima etapa: '+esc(next.name)+'.':'Revise as combinações antes de criar a ficha.')+'</p>') +
     '<div class="button-row">' + button('Levar para ficha', 'concept-sheet', 'sheet', 'btn primary', idea ? '' : 'disabled') +
     (filled ? button('Limpar escolhas', 'reset-concept', 'x', 'btn subtle') : '') +
     (undo ? button('Desfazer alteração das roletas', 'undo', 'history', 'btn subtle', 'data-scope="draft"') : '') + '</div></section></div>';

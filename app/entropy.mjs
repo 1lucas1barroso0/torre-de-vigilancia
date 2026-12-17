@@ -407,14 +407,14 @@ export function calculate(sheet, activeRows) {
   const origin = originById[sheet.origin];
   const archetype = archetypeById[sheet.archetype];
   if (!sheet.name.trim()) warn('Dê um nome de herói ao personagem.', 'identity',undefined,'name');
-  if (!origin) warn('Escolha uma Origem.', 'origin');
-  if (!archetype) warn('Escolha um Arquétipo.', 'archetype');
+  if (!origin) warn('Escolha uma Origem.', 'origin',undefined,'origin');
+  if (!archetype) warn('Escolha um Arquétipo.', 'archetype',undefined,'archetype');
   if (archetype?.source === 'Vanguard Bay' && !sheet.expansion) error('Ative Vanguard Bay para usar o Arquétipo Experimento.', 'tier');
   if (archetype) {
     const allowed = archetypeSlots(sheet);
     if (sheet.skills.length > allowed || sheet.skills.some((skill) => !archetype.skills.includes(skill))) {
       error('Revise as Habilidades de Arquétipo para o Arquétipo e Tier escolhidos.', 'archetype');
-    } else if (sheet.skills.length < Math.min(allowed, archetype.skills.length)) warn('Complete as Habilidades de Arquétipo.', 'archetype');
+    } else if (sheet.skills.length < Math.min(allowed, archetype.skills.length)) warn('Habilidades de Arquétipo selecionadas: '+sheet.skills.length+' de '+Math.min(allowed,archetype.skills.length)+'. Marque as que faltam.', 'archetype');
   }
   if (((origin && !origin.limit) || sheet.limitChoice==='custom') && !sheet.limitName.trim()) warn(sheet.origin==='mitico'?'Qual elemento, cor ou palavra deixa você Vulnerável?':'Registre a Limitação pessoal do herói.', 'identity', undefined,sheet.limitChoice==='custom'?'limitName':'limitChoice');
   if (origin?.gift && !origin.gift.powers.includes(sheet.originGift)) warn('Escolha o benefício de ' + origin.gift.label + '.', 'origin');
@@ -615,7 +615,7 @@ export function calculate(sheet, activeRows) {
   const spent = Object.values(costs).reduce((sum, value) => sum + value, 0);
   const budget = tier.pax + sheet.earned;
   const left = budget - spent;
-  if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento.', 'review');
+  if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento. Reduza uma compra ou confira onde aplicou o Grau gratuito em Poderes.', 'review');
   for(const item of powerRows.filter(p=>p.key==='exoesqueleto' && p.equipped)){
     const has=key=>item.choices?.some(c=>c.key==='exoesqueleto:'+key);
     if(has('sistemas-de-forca')){

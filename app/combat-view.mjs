@@ -2,7 +2,7 @@ import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import {manualLink,rulePath} from './jlu-reference.mjs';
-import { attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
+import { edgeAdjustment,attackQuote,attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
 import { carriedGadgets, combatAbilities, hasTrait } from './combat-abilities.mjs';
 import { equipmentRules } from './manual-catalog.mjs';
 import { actionsForTurn } from './play.mjs';
@@ -71,6 +71,42 @@ export function updateActionFields(form,sheet,reset=true){
   guide.textContent=choice?[choice.text,quote.det==null?'Informe a DET definida pela regra.':
     'Custo nesta Cena · '+detCost(sheet,quote.det,choice.actions,true)+' DET.'].join(' '):'';
 }
+export function updateAttackPreview(form,sheet) {
+  const stats=combatValues(sheet);
+  const selected=form.elements.namedItem('id').value;
+  for(const name of ['precise','powerful','reroll']){
+    const field=form.elements.namedItem(name);
+    if(!field) continue;
+    if(name==='reroll') field.disabled=selected!=='natural';
+    field.closest('label').hidden=field.disabled;
+  }
+  const data=new FormData(form);
+  const attack=attackOptions(sheet,stats).find(a=>a.id===data.get('id'));
+  if(!attack) return;
+  const actions=Number(data.get('actions'));
+  const quote=attackQuote(sheet,stats,attack,{actions,edge:Number(data.get('edge'))-Number(data.has('fear')),precise:data.has('precise'),powerful:data.has('powerful')});
+  if(!quote) return;
+  const {costActions,costDet,penalty,extra}=quote;
+  const missing=costActions-sheet.scene.actions;
+  const need=costDet-stats.currentDeterm;
+  const info=[costActions+(costActions===1?' Ação':' Ações')+' · '+costDet+' DET.'];
+  if(actions===2&&!attack.required) info.push('O ataque concentrado acrescenta uma Vantagem.');
+  if(actions!==3&&quote.edge) info.push(quote.edge>0?'Use o maior resultado de 2d20.':'Use o menor resultado de 2d20.');
+  if(edgeAdjustment(quote.edge)) info.push('O ajuste por fontes extras já está na conta.');
+  if(actions===2&&!attack.required&&quote.edge===0) info.push('A Vantagem e a Desvantagem se anulam. Role um único d20.');
+  if(actions===3) info.push('Ataque total usa 20 no lugar da rolagem.');
+  if(penalty) info.push('Penalidade de −'+penalty+' já descontada no acerto.');
+  if(data.has('precise')) info.push('A Torre também rola 1d'+attack.sides+' e soma ao acerto.');
+  if(missing>0) info.push((missing===1?'Falta 1 Ação.':'Faltam '+missing+' Ações.')+(costActions>actionsForTurn(sheet)?' Esta combinação ultrapassa o limite do turno. Escolha menos Ações ou desmarque uma técnica.':' Escolha uma opção mais barata ou espere seu próximo turno.'));
+  if(need>0) info.push((need===1?'Falta 1 ponto':'Faltam '+need+' pontos')+' de Determinação. Escolha um ataque mais barato.');
+  const preview={...attack,attack:attack.attack+Number(data.get('modifier'))-penalty+edgeAdjustment(quote.edge),count:attack.count+Number(extra)};
+  const tornado=form.querySelector('[data-tornado]');
+  if(tornado) tornado.hidden=attack.id!=='tornado';
+  form.querySelector('[data-attack-preview]').textContent=attackText(preview).replace('1d20',actions===3?'20':'1d20');
+  form.querySelector('[data-attack-cost]').textContent=info.join(' ');
+  form.querySelector('[type=submit]').disabled=need>0||missing>0;
+}
+
 export function combatDialog(kind, sheet, base) {
   const stats = combatValues(sheet, base);
   const fear=sheet.scene.statuses.includes('Assustado')||sheet.origin==='marciano'&&sheet.scene.environment.fire;
@@ -79,18 +115,18 @@ export function combatDialog(kind, sheet, base) {
   if (kind === 'attack') {
     const attacks = attackOptions(sheet, stats);
     return penalty+select('Ataque', 'id', attacks.map(a => a.required>sheet.scene.actions ?
-      '<option disabled>'+esc(a.label)+' · faltam Ações</option>':option(a.id,a.label)).join('')) +
+      '<option disabled>'+esc(a.label)+' · faltam Ações</option>':option(a.id,a.label.replace(/ · (?:sem DET|\d+ DET)$/,''))).join('')) +
       '<p class="rule-hint" data-attack-preview>'+esc(attackText(attacks[0]))+'</p>' +
       '<div class="form-grid two">' +
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
       numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) + '</div>' +
-      '<p class="fine muted">A penalidade acumulada de −' + actionPenalty(sheet) + ' e os Status aplicáveis entram no cálculo.</p>' +
-      '<p class="fine muted">Ataques com custo próprio já selecionam as Ações necessárias. Conte alcance, cobertura e efeitos situacionais entre as Vantagens e Desvantagens. </p>' +
-      (stats.powerGrade('forca-de-aceleracao')>=2?'<p class="fine muted">Tornado Escarlate usa a mesma jogada contra os demais alvos. Resolva o movimento alternativo na mesa.</p>':'') +
-      (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Gasta mais 1 Ação e 1 DET para somar ' + stats.die + ' ao ataque.') : '') +
+      '<p class="rule-hint" data-attack-cost role="status"></p>' +
+      '<p class="fine muted">Informe a Defesa do alvo. Em Vantagens, use 1 para uma Vantagem, −1 para uma Desvantagem ou 0 se elas se anularem. A Torre já considera os efeitos registrados.</p>' +
+      (stats.powerGrade('forca-de-aceleracao')>=2?'<p data-tornado hidden class="fine muted">Tornado Escarlate usa a mesma jogada contra os demais alvos. Resolva o movimento alternativo na mesa.</p>':'') +
+      (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Usa mais 1 Ação para somar ' + stats.die + ' ao ataque.') : '') +
       (stats.naturalWeaponBonus ? check('reroll', 'Rerrolar resultados 1 no Dano de Presas / Garras', true) : '') +
-      (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · +1 Ação e 1 DET para somar um dado de Dano no corpo a corpo') : '');
+      (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · use mais 1 Ação para somar um dado de Dano no corpo a corpo') : '');
   }
   if (kind === 'damage') {
     const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano Elemental de frio']]).get(sheet.origin);
@@ -175,13 +211,15 @@ export function combatPanel(sheet, base, reference = '') {
     button('Receber Dano', 'combat-dialog', 'shield', 'btn', 'data-id="damage"') +
     button('Registrar Ação', 'combat-dialog', 'plus', 'btn', 'data-id="action"' + (available ? '' : ' disabled')) +
     button('Nova Rodada', 'combat-round', 'history', 'btn') + '</div>';
-  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><p class="fine muted">Toque para usar. A Torre desconta o custo indicado. Para conferir o efeito antes, abra Minha ficha e efeitos logo acima.</p><div class="button-row ability-buttons">' + choices.map(({ id, name, det, actions, disabled, use }) =>
-    button(name + (use && sheet.scene[use].includes(id) ? ' · usado' : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
+  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><p class="fine muted">Toque para usar. A Torre desconta o custo indicado. Para conferir o efeito antes, abra Minha ficha e efeitos logo acima.</p><div class="button-row ability-buttons">' + choices.map(({ id, name, det, actions, disabled, reason }) =>
+    button(name + (reason ? ' · '+reason : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
       (disabled || !available ? ' disabled' : ''))).join('') +
     (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div></details>';
   const defenses=defenseValues(sheet,stats);
   const initiative = stats.initiative + sheet.scene.initiativeBoost;
-  const facts = (stats.energyForm||stats.swarm?'<p class="rule-hint">Ataques indisponíveis nesta forma.</p>':'')+
+  const reason=!available ? (sheet.scene.conditions.includes('K.O.')?'Seu herói está em K.O.':'Seu herói está Adormecido.')+' Só volte a agir quando esse efeito acabar.' :
+    stats.swarm||stats.energyForm?'Saia da forma atual para voltar a atacar.':!sheet.scene.actions?'Você usou todas as Ações. Quando chegar sua vez, toque em Novo turno.':'';
+  const facts = (reason?'<p class="rule-hint">'+reason+'</p>':'')+
     '<dl class="combat-numbers">'+[
       ['Iniciativa',initiative],['Defesa',stats.defense],['Redução de Dano',stats.rd],
       ['Bloqueio',defenses.block],['Esquiva',defenses.dodge],

@@ -59,7 +59,8 @@ function crisisView(rolls, edition, undo) {
     '<div class="context-rules">' + sourceLink('book', '43–44 e 287') + '</div>',
     '<h3>Checagem de fim de Cena</h3><p>Edição ' + edition.edition + ' · ' + edition.total + ' pontos elegíveis gastos.</p>' +
     (edition.locked ? '<p><strong>Crise ativa.</strong> O uso de Pontos de Roteiro fica suspenso até a próxima Edição.</p>' : '') +
-    (edition.pending ? '<p>' + edition.pending + ' ponto(s) desta Cena vieram das fichas.</p>' : '') +
+    (edition.locked?'':edition.pending ? '<p>Já incluímos '+edition.pending+(edition.pending===1?' ponto':' pontos')+' das fichas. Informe só os gastos que faltam. Se já estiver tudo contado, toque em Checar Crise.</p>' :
+      '<p>Informe quantos Pontos de Roteiro contam para a Crise nesta Cena. Se ninguém gastou pontos que contam, pule a checagem.</p>') +
     '<div class="crisis-controls"><label class="field">' +
     (edition.pending ? 'Pontos adicionais desta Cena' : 'Pontos elegíveis gastos nesta Cena') +
     '<input type="number" id="crisis-spent" min="0" max="999" step="1" inputmode="numeric"' +
@@ -191,7 +192,7 @@ export function manualView(crisisRolls, edition, master = null, scenes = [], und
     '<div class="manual-content">' + playing + editing + crisisView(crisisRolls, edition, undo.crisis) + editorView(scenes, undo.editor) + creation + glossary + rulesReference() + specificReferences() +
     '<section id="catalogos" class="panel manual-chapter"><h2>Catálogos</h2><p>Consulte os efeitos de Conhecimentos, Traços e Equipamentos. Em Poderes, abra a lista por Grau para ver as Habilidades, as páginas e os custos disponíveis. As opções de Vanguard Bay vêm da prévia.</p>' +
     '<label class="field manual-search">Buscar em todos os catálogos<input id="manual-query" type="search" placeholder="Nome ou grupo"></label>' +
-    '<p id="manual-empty" hidden>Nenhum resultado.</p>' +
+    '<p id="manual-empty" hidden>Nenhum resultado. Tente uma palavra do título ou apague a busca para ver todos os assuntos.</p>' +
     groups.map(([name, items, key]) => '<details class="manual-group"><summary>' + name + '</summary><div class="manual-grid">' +
       items.map((item) => entry(item, name, key)).join('') + '</div></details>').join('') +
     '</section><section class="panel manual-chapter"><h2>Material da editora</h2><div class="button-row">' +

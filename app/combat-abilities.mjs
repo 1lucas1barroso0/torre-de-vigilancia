@@ -119,10 +119,16 @@ export function combatAbilities(sheet, stats) {
     const movement = item.move || item.id === 'accelerated';
     const actions = (item.actions ?? 0) + Number(Boolean(movement) && scene.statuses.includes('Lento'));
     const det = detCost(sheet, item.det ?? 0, actions, Boolean(item.power && item.det));
-    const disabled = (item.rescue && scene.mode!=="resgate") || (item.skill==="Força dos Ancestrais" && !conditionCount(sheet)) || (item.id==='scarab' && !stats.currentDeterm) || (item.reaction && !canReact(sheet)) || (movement && movementBlocked) ||
-      (item.id === 'speed-rescue' && scene.mode !== 'resgate') ||
-      actions > scene.actions || det > stats.currentDeterm || (item.use && scene[item.use].includes(item.id));
-    return { ...item, actions, det, disabled };
+    const reset={roundUses:'Volta na próxima rodada',turnUses:'Volta no próximo turno',sceneUses:'Volta na próxima cena',editionUses:'Volta na próxima Edição'};
+    const reason=(item.rescue||item.id==='speed-rescue') && scene.mode!=='resgate' ? 'Só em Resgate' :
+      item.skill==='Força dos Ancestrais'&&!conditionCount(sheet)?'Nenhuma Condição marcada':
+      item.id==='scarab'&&!stats.currentDeterm?'Exige Determinação':
+      item.use&&scene[item.use].includes(item.id)?reset[item.use]:
+      item.reaction&&scene.reacted?'Você já reagiu nesta rodada':
+      movement&&movementBlocked?'Movimento impedido por '+scene.statuses.filter(s=>['Imobilizado','Congelado'].includes(s)).join(' e '):
+      actions>scene.actions?'Ações insuficientes':det>stats.currentDeterm?'Determinação insuficiente':
+      item.reaction&&!canReact(sheet)?'Reação indisponível':'';
+    return { ...item, actions, det, reason, disabled:Boolean(reason) };
   });
 }
 

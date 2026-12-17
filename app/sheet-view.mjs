@@ -25,13 +25,13 @@ import { inlineSheet, pageHeading } from './views.mjs';
 import { catalogPath, dcPath, manualLink, rulePath, sourceLabel } from './jlu-reference.mjs';
 
 export const tabs = [
-  ['tier', 'Tier', 'layers', 'Combine com o Editor a escala da campanha. O Tier define quantos PAX (pontos de criação) você tem e até onde pode aumentar Atributos e Poderes.'],
-  ['origin', 'Origem', 'orbit', 'Escolha de onde vêm as capacidades do herói e preencha os benefícios da Origem.'],
-  ['archetype', 'Arquétipo', 'shield', 'Escolha como ele age e marque as Habilidades que quer usar em jogo.'],
+  ['tier', 'Tier', 'layers', 'Pergunte a quem conduz a aventura (o Editor) qual é o Tier da campanha. Ele define os pontos de criação (PAX) e os limites do herói.'],
+  ['origin', 'Origem', 'orbit', 'A Origem explica de onde vêm seus poderes. Escolha uma para ver o que você recebe de graça e o que ainda precisa decidir.'],
+  ['archetype', 'Arquétipo', 'shield', 'O Arquétipo define como o herói resolve problemas. Marque as Habilidades que quer usar. Para trocar uma, desmarque a anterior.'],
   ['stats', 'Atributos', 'layers', 'Cada aumento de +3 custa 5 PAX dentro do limite do Tier. Confira os valores de combate que mudam com a compra.'],
-  ['powers', 'Poderes', 'zap', 'Escolha o Grau gratuito. Use Adicionar para comprar outros Poderes.'],
-  ['resources', 'Conhecimentos e recursos', 'book', 'Adicione Conhecimentos, Traços, Equipamentos ou Ataques conforme o conceito do herói. Você pode voltar a esta etapa depois.'],
-  ['identity', 'Detalhes finais', 'person', 'Dê um nome ao herói. Combine a Limitação com o Editor e registre como ela aparece em jogo.'],
+  ['powers', 'Poderes', 'zap', 'O kit é a lista de Poderes da sua Origem. Escolha qual deles recebe um Grau grátis. Use Adicionar para ver os demais.'],
+  ['resources', 'Conhecimentos e recursos', 'book', 'Aqui você escolhe o que o herói sabe fazer, suas características e o que leva para a aventura. Só preencha as seções que se aplicam a ele.'],
+  ['identity', 'Detalhes finais', 'person', 'Dê um nome ao herói. Se precisar definir uma Limitação, descreva quando ela acontece e o que muda para ele.'],
   ['review', 'Revisão', 'check'],
   ['play', 'Em jogo', 'target'],
 ];
@@ -53,7 +53,7 @@ export function archiveView(workspace, undoDelete = false) {
     (rows.length ? '<div class="mini-list">' + rows.map(inlineSheet).join('') + '</div>' :
       '<div class="archive-empty"><div class="empty-icon">' + icon('sheet') + '</div><h3>Quem vai atender ao chamado?</h3><p>Crie uma ficha em branco ou parta de um conceito das roletas.</p>' +
       link('Ir para DC Roletas', '/roletas', 'wheel', 'btn') + '</div>') +
-    '</section><aside class="panel archive-side"><div class="row-heading"><h2>Transferir fichas</h2></div><p>As fichas ficam neste navegador. Exporte um backup para abrir em outro dispositivo.</p>' +
+    '</section><aside class="panel archive-side"><div class="row-heading"><h2>Transferir fichas</h2></div><p>As fichas ficam neste navegador. Para levá-las a outro aparelho, toque em Exportar arquivo. Envie o arquivo para o outro aparelho e abra-o lá com Importar JSON.</p>' +
     '<div class="button-row">' + button('Importar JSON', 'import-sheet', 'upload', 'btn') +
     button('Exportar arquivo', 'export-all', 'download', 'btn', rows.length ? '' : 'disabled') + '</div>' +
     '<p class="context-rules">' + manualLink('/manual?leitura=completa#legados-ameaças-e-vilões-publicados', 'Consultar fichas oficiais de Legado, Ameaças e Vilões') + '</p></aside></div>';
@@ -147,7 +147,7 @@ function tierView(sheet) {
     id, name: id + ' · ' + tiers[id].name,
   })), sheet.tier) + '<p>' + tier.pax + ' PAX iniciais · Defesa ' + tier.defense + ' · Dano ' + tier.die + '</p>' +
     check('Usar opções da prévia de Vanguard Bay', 'expansion', sheet.expansion), 'layers') +
-    section('Homebrew', 'Habilite para cadastrar opções próprias e registrar ajustes aprovados pelo Editor.',
+    section('Homebrew', 'São regras criadas pelo grupo. Ative apenas se o Editor tiver aprovado uma opção fora do livro.',
       check('Habilitar Homebrew nesta ficha', 'homebrew', sheet.homebrew) +
       (sheet.homebrew ? textarea('Regras combinadas com o Editor', 'homebrewNote', sheet.homebrewNote, 'rows="4"') : ''), 'settings');
 }
@@ -382,15 +382,27 @@ function rowEditor(type, item, sheet, stats) {
 function resourcesView(sheet, stats, powersOnly = false) {
   const uniqueOptions = powersOnly ? kitChoices(sheet,stats.gifts.powers).map(p=>({id:p.id,name:p.name+(stats.gifts.powers[p.id]?' · Grau '+(stats.gifts.powers[p.id]+1):'')})) : [];
   const free = select('Grau gratuito do Kit de Poderes', 'freePower', [...uniqueOptions,{id:'sem-beneficio',name:'Prefiro seguir sem o Grau gratuito'}], sheet.freePower, uniqueOptions.length ? 'Escolha um Poder' : 'Confira sua Origem');
+  const granted=Object.entries(stats.gifts.powers).filter(([key])=>powerById[key]).map(([key,grade])=>powerById[key].name+' · Grau '+grade);
+  const freeRow=stats.powerRows.find(row=>row.key===sheet.freePower);
+  const included=stats.gifts.powers[sheet.freePower]||0;
+  const originGift=originById[sheet.origin]?.gift;
+  const source=included===1 && sheet.originGift===sheet.freePower && originGift?.powers.includes(sheet.freePower)?originGift.label:'outros benefícios';
+  const applied=freeRow && freeRow.pax==null && freeRow.grade>included && uniqueOptions.some(o=>o.id===freeRow.key);
+  const kitHint=!sheet.origin?'Escolha a Origem para liberar a lista do kit.':sheet.freePower==='sem-beneficio'?'Você dispensou o Grau gratuito. Para usá-lo, escolha um Poder na lista.':
+    applied?'Em '+powerById[freeRow.key].name+', '+(included?'você recebe '+(included+1)+' Graus gratuitos ('+included+' de '+source+' e 1 do kit).':'o kit concede 1 Grau gratuito.')+
+      (freeRow.grade===included+1?' Você não paga PAX por esse Poder.':' A cobrança começa no Grau '+(included+2)+'.'):
+    granted.length?'Você já recebeu '+granted.join(', ')+'. O Grau do kit é extra. Se um desses Poderes aparecer na lista, você pode usar o Grau grátis nele ou escolher outro Poder.':
+    'O primeiro Grau do Poder escolhido sai de graça. O preço dos próximos aparece no próprio Poder.';
+  const help={knowledge:'Conhecimentos dão opções em situações específicas, como investigar uma pista.',traits:'Traços são características especiais. Confira os requisitos em Ver efeitos antes de escolher.',equipment:'Marque a armadura que está usando para aplicar os bônus. Armas entram nos ataques automaticamente.'};
   return Object.entries(collections).filter(([type]) => (type === 'powers') === powersOnly).map(([type, config]) => {
     const rows = type === 'powers' ? stats.powerRows : sheet[type];
     const talents = type === 'knowledge' ? stats.gifts.knowledge : type === 'traits' ? stats.gifts.traits : new Set();
     const gifted = [...talents].filter((id) => !rows.some((item) => item.key === id));
     const addBtn = button('Adicionar', 'open-catalog', 'plus', 'btn compact', 'data-list="' + type + '" aria-label="Adicionar ' + config.singular + '"');
     const perene = type === 'knowledge' && (stats.gifts.traits.has('perene') || sheet.traits.some(({ key }) => key === 'perene'));
-    return section(config.name, '',
-      (type === 'powers' ? '<p class="fine">O Grau gratuito se soma aos que você já recebeu.</p>' + free : '') +
-      (type === 'attacks' ? '<p class="fine">Desarmado, Presas / Garras e armas cadastradas já entram nos ataques. Adicione aqui somente ataques extras.</p><datalist id="attack-reaches">' + reachOptions.map((value) => '<option>' + value + '</option>').join('') + '</datalist>' : '') +
+    return section(config.name, help[type]||'',
+      (type === 'powers' ? '<p class="fine">'+esc(kitHint)+'</p>' + free : '') +
+      (type === 'attacks' ? '<p class="fine">A Torre já lista ataques desarmados, armas e ataques de Poderes reconhecidos. Adicione só os que faltarem em Ataques e defesas na revisão.</p><datalist id="attack-reaches">' + reachOptions.map((value) => '<option>' + value + '</option>').join('') + '</datalist>' : '') +
       (type==='knowledge'&&(talents.has('tecnologia')||rows.some(k=>k.key==='tecnologia'))?
         select('Tecnologia · Apetrecho desta Edição','scene.techGadget',equipment.filter(k=>k.group==='Apetrecho'),sheet.scene.techGadget,'Escolha sem gastar PAX'):'')+
       (perene ? select('Conhecimento gratuito de Perene', 'pereneKnowledge', pereneKnowledge.map((id) => knowledgeById[id]),
@@ -525,7 +537,7 @@ function reviewView(sheet, stats, issues) {
 
   const reminders = sheet.freePower==='sem-beneficio' ? '<p>Você decidiu seguir sem o Grau gratuito do kit.</p>'+reviewLink({step:'powers',field:'freePower'},'Mudar escolha') : '';
   return section(ready ? 'Ficha pronta para a mesa' : 'O que falta na ficha', '',
-    reminders + (ready ? '<p>As verificações da ficha passaram. Confira com o Editor os efeitos que dependem da cena.</p>' :
+    reminders + (ready ? '<p>Escolha “Em jogo” para rolar dados e acompanhar a cena. Para guardar uma cópia em PDF, escolha Imprimir ou salvar PDF.</p>' :
       '<ul class="review-list">' + tabs.flatMap(([step]) => issues.filter((issue) => issue.step === step)).map((issue) =>
         '<li class="warning"><div>' + icon('alert') + '<span>' + esc(issue.message) + '</span></div>' +
         (issue.step === 'review' ? '<div class="button-row">' + ['stats', 'powers', 'resources'].map((step) =>
@@ -562,10 +574,11 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
   const go = (target, label, style) => button(label, 'sheet-tab', null, style, 'data-id="' + target + '"');
   const progress = step < 7 ? '<div class="step-meter" aria-hidden="true">' +
     tabs.slice(0,7).map((_,i)=>'<i class="'+(i===step?'current':i<step?'past':'')+'"></i>').join('')+'</div>' : '';
-  const stepNav = '<div class="sheet-step-picker">' + progress + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (hint ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
+  const guidance = id==='review' && issues.length ? 'Resolva os itens abaixo para liberar o jogo e a impressão. Você pode guardar o rascunho agora.' : hint;
+  const stepNav = '<div class="sheet-step-picker">' + progress + '<label class="field"><span>' + (step < 7 ? 'Etapa ' + (step + 1) + ' de 7' : 'Etapa da ficha') + '</span><select id="sheet-step"' + (guidance ? ' aria-describedby="sheet-step-hint"' : '') + '>' +
     tabs.filter(([key]) => key !== 'play' || !issues.length).map(([key, name], index) =>
       '<option value="' + key + '"' + (key === id ? ' selected' : '') + '>' + (index < 7 ? (index + 1) + '. ' : '') + name + '</option>').join('') +
-    '</select></label>' + (hint ? '<p id="sheet-step-hint">' + esc(hint) + '</p>' : '') +
+    '</select></label>' + (guidance ? '<p id="sheet-step-hint">' + esc(guidance) + '</p>' : '') +
     (stepRules[id] ? '<div class="context-rules">' + stepRules[id].map((title) => manualLink(rulePath(title), title)).join('') + '</div>' : '') + '</div>' +
     (step < 7 ? '<div id="sheet-step-guide">' + sheetGuide(issues, id) + '</div>' : '');
   const stepButtons = '<nav class="sheet-step-buttons" aria-label="Etapas da ficha">' +
@@ -733,8 +746,8 @@ export function libraryRows(type, query, sheet) {
     const price=plan.authorized||plan.row?.key==='portador'?item.pax:type==='powers'?quotePower(sheet,{key:item.id,grade:gift||1},gifts.powers):quoteResource(sheet,type,{key:item.id},gifts);
     const details = [item.group, plan.row?
       (price==null?'Custo a definir':price+' PAX')+' + '+plan.name+' ('+plan.cost+' PAX)'+(price==null?'':' · Total inicial '+(price+plan.cost)+' PAX'):
-      price==null?'Custo a definir':price===0?'Já concedido':price+' PAX'+(type==='powers' && item.max>1?'/Grau':''),
-      duplicate && price!==0?'Já adicionado':'',
+      price==null?(item.id==='equipamento-unico'?'Escolha o Poder do item. Cada Grau custa o preço básico dele mais 2 PAX.':'Combine o custo com o Editor.'):price===0?'Já concedido':price+' PAX'+(type==='powers' && item.max>1?'/Grau':''),
+      duplicate ? (type==='powers'?'Já está na ficha. Para melhorar, altere o Grau na etapa Poderes.':'Já está na ficha.') : '',
       item.page ? 'p. ' + item.page : '', item.expansion ? 'Vanguard Bay' : '',
       blocked || (type === 'powers' && sheet.origin ? (inOriginKit(sheet, item) ? 'Do kit' : 'Fora do kit') : '')];
     const description=type==='powers'?referenceForPower(item.id).filter(([rank,,name])=>rank<=1 || (search.length>=3 && normalize(name).includes(search)))
@@ -745,5 +758,5 @@ export function libraryRows(type, query, sheet) {
       '</small></span>' + icon(duplicate ? 'check' : 'plus') + '</button>' +
       '<details class="catalog-info"><summary>Ver efeitos</summary>'+description+
       manualLink(catalogPath(type, item.id), 'Consultar ' + item.name, 'wheel-citation inline-link') + '</details></div>';
-  }).join('') : '<p class="fine muted empty-line">Nenhuma opção encontrada.</p>';
+  }).join('') : '<p class="fine muted empty-line">Nenhuma opção encontrada. Apague a busca para ver a lista ou digite parte do nome.</p>';
 }

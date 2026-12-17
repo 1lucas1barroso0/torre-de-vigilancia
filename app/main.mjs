@@ -14,9 +14,9 @@ import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
 } from './play.mjs';
-import { situationAttribute,cloneTest,cloneResolve,payAction,attackText,diceText,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
+import { situationAttribute,cloneTest,cloneResolve,payAction,diceText,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
-import { technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
+import { updateAttackPreview,technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
 import { archiveView, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
@@ -688,6 +688,7 @@ function openCombatDialog({ id }) {
   openDialog(combatTitles[id], '<form id="combat-form" data-kind="' + id + '">' + fields +
     (references.length ? '<div class="context-rules">' + references.join('') + '</div>' : '') +
     '<div class="button-row"><button type="submit" class="btn primary">Confirmar</button>'+button('Cancelar','close-dialog',null,'btn')+'</div></form>');
+  if(id==='attack') updateAttackPreview(dialog.querySelector('#combat-form'),sheet);
 }
 
 const combatOperations = {
@@ -1258,6 +1259,7 @@ function findManual(query) {
 
 document.addEventListener('input', (event) => {
   const control = event.target;
+  if(['modifier','edge'].includes(control.name) && control.form?.dataset.kind==='attack') updateAttackPreview(control.form,currentSheet());
   if(control.name==="quantity" && control.form?.dataset.kind==="action") updateActionFields(control.form,currentSheet(),false);
   if (control.id === 'manual-find') {
     findManual(control.value);
@@ -1348,7 +1350,7 @@ document.addEventListener('change', (event) => {
     const form=control.form;
     const attack=attackOptions(currentSheet(),combatValues(currentSheet())).find(a=>a.id===control.value);
     if (!attack) return;
-    form.querySelector('[data-attack-preview]').textContent=attackText(attack);
+
     const required=attack.required||1;
     for(const opt of form.elements.actions.options) {
       opt.disabled=!!attack.det && Number(opt.value)!==required;
@@ -1361,6 +1363,7 @@ document.addEventListener('change', (event) => {
       if(input) input.disabled=key==='powerful'?!attack.melee:!ids.includes(control.value);
     }
   }
+  if(control.form?.dataset.kind==='attack') updateAttackPreview(control.form,currentSheet());
   if (control.name === 'kind' && ['editor-scene-form', 'editor-scene-edit'].includes(control.form?.id)) {
     const catastrophe = control.value === 'catastrophe';
     control.form.querySelector('[data-catastrophe-fields]').hidden = !catastrophe;
