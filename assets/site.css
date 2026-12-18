@@ -838,7 +838,7 @@ p + p{margin-top:.48rem}
   .printed-detail p{line-height:1.36;margin-top:.4mm}
   .power-summary{border-left:2pt solid #b2c4d9;padding-left:3mm;margin-top:3mm}
   .power-summary>.printed-detail:first-child{font-size:11.5pt;padding:0 0 .5mm}
-  .print-block:not([data-topic="Poderes"],[data-topic="História e anotações"]),.sheet-reference{break-inside:avoid-page}
+  .print-block:not([data-topic="Poderes"],[data-topic="História e anotações"]){break-inside:avoid-page}
   .print-block>.print-fact{margin:1.8mm 0}
   .sheet-reference footer{break-before:avoid}
 }
@@ -1007,7 +1007,7 @@ p + p{margin-top:.48rem}
   .power-summary>.printed-detail:first-child{background:#e8eff9;padding:1.4mm 2mm}
   .power-summary>.printed-detail:first-child b{color:#143961;font:800 13pt/1.1 var(--display)}
   .power-summary>.printed-detail:first-child p{font-size:9.6pt}
-  .print-sheet .print-block:is([data-topic="Ataques e defesas"],[data-topic="Conhecimentos"],[data-topic="Equipamentos"],[data-topic="Traços"],[data-topic="Habilidades de Arquétipo"]){break-inside:auto}
+  .print-sheet .print-block:is([data-topic="Ataques e defesas"],[data-topic="Conhecimentos"],[data-topic="Equipamentos"],[data-topic="Traços"],[data-topic="Consulta rápida"]){break-inside:auto}
   .printed-detail>b{break-after:avoid}
 }
 .print-sheet .attack-cards :is(b,p){text-wrap:pretty}
