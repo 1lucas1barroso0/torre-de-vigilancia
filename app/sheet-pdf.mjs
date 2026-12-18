@@ -41,11 +41,28 @@ function render(node) {
     if(description) stack.push({text:text(description),margin:[0,1,0,0]});
     if(power) return {...table([[{stack,fillColor:'#e8eff9'}]],['*']),headlineLevel:1,margin:[0,7,0,2]};
     if(has(node.parentElement,'attack-cards')) return {stack,fillColor:'#f1f5fb'};
-    if(has(node.parentElement,'applied-list')) return {stack,fillColor:'#fff4dd'};
     return {stack,margin:[0,3,0,4],unbreakable:text(node).length<600 && text(node).split('\n').length<20};
   }
+  if(has(node,'applied-list')){
+    const body=children(node).map(row=>{
+      const effect=row.querySelector('p');
+      const source={text:text(row.firstElementChild),bold:true,color:blue};
+      return effect ? [source,{text:text(effect)}] : [{...source,colSpan:2},{}];
+    });
+    return {
+      table:{body,widths:['32%','68%'],dontBreakRows:true},
+      layout:{
+        fillColor:()=>'#f4f7fc',
+        hLineWidth:i=>i && i<body.length ? 0.6 : 0,
+        hLineColor:()=>'#d4dfed',
+        vLineWidth:i=>i===0 ? 2.5 : 0,
+        vLineColor:()=>'#daa248',
+        paddingLeft:()=>5,paddingRight:()=>5,paddingTop:()=>3,paddingBottom:()=>3
+      }
+    };
+  }
   const columns=has(node,'print-facts')||has(node,'print-attributes')?3:
-    has(node,'attack-cards')||has(node,'pax-strip')||has(node,'applied-list')?2:0;
+    has(node,'attack-cards')||has(node,'pax-strip')?2:0;
   const items=children(node).map(render);
   // Mantém seções curtas juntas. Seções extensas podem continuar na folha seguinte.
   if(has(node,'power-summary') || has(node,'print-block')) {
