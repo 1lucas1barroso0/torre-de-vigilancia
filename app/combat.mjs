@@ -1,7 +1,7 @@
 import { consumeEdges, damageEdgeInstruction, edgeAdjustment, edgeSource, edgeSummary, sceneEdgeSources, settleEdges } from './roll-edges.mjs';
 import { activeSceneEffects, applyEffectValues, tickEffects } from './scene-effects.mjs';
 import { defendAgainst, resolveCheck } from './check-resolution.mjs';
-import {withGrants,powerEnabled,actionQuote,grantCondition,repairBlockReason} from './power-play.mjs';
+import {withGrants,powerEnabled,actionQuote,grantCondition,powerConfiguration,usageContexts,abilityRestriction,repairBlockReason} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
 import { attributes, knowledgeById, powerById, tierNumber, slug } from './entropy-data.mjs';
 import { energyGrant, energyRank } from './rule-options.mjs';
@@ -66,8 +66,9 @@ export function combatValues(sheet, stats = calculate(sheet)) {
     stats={...stats,maxDeterm:stats.maxDeterm+bonus,currentDeterm:sheet.scene.current??stats.maxDeterm+bonus};
   }
   const powerGrade = (key) => stats.powerRows.find((power) => power.key === key)?.grade ?? 0;
-  const grounded=sheet.homebrew&&sheet.scene.statuses.includes('Caído')&&stats.powerRows.some(item=>
-    item.key==='artes-marciais'&&item.proneOffense);
+  const training=stats.powerRows.find(item=>item.key==='artes-marciais');
+  const offenseRule=sheet.homebrew&&training?usageContexts[training.offenseBlockedWhen]:null;
+  const grounded=!!offenseRule?.matches(sheet.scene);
   const effects=grounded?stats.effects.flatMap(line=>{
     if(line.startsWith('Artista Marcial •')) return ['Artista Marcial • Espírito +'+stats.martialArtist+' fora de ataques'];
     if(line.startsWith('Pugilista •')) return stats.suitStrength?[]:['Pugilista • Potência +'+stats.pugilist+' fora de ataques'];
@@ -84,7 +85,7 @@ export function combatValues(sheet, stats = calculate(sheet)) {
   return applyEffectValues({
     ...stats, effects,inCombat:true, giant, powerGrade, rd: stats.rd + giant,
     swarm,predator,energyForm,adapted,mimic,
-    martialRestricted:grounded,precise:stats.precise&&!grounded,jab:stats.jab&&!grounded,
+    martialRestricted:grounded,martialRestriction:grounded?offenseRule.label:'',precise:stats.precise&&!grounded,jab:stats.jab&&!grounded,
     defense:stats.defense+(adapted('Couro Reforçado')?mimic:0),
     die:sheet.scene.sceneUses.includes('skill-mundo-de-papelao')?({'1d6':'1d8','1d8':'1d10','1d10':'1d12','1d12':'1d20'}[stats.die]??stats.die):stats.die,
     initiative:stats.initiative+(sheet.scene.sceneUses.includes('skill-entrada-triunfal')?tierNumber(sheet.tier)+1:0)+(charged==='Agilidade'?energy:0),
@@ -132,19 +133,20 @@ export function recordPlay(sheet, text) {
 
 export function updateGrantAccess(sheet,stats,id,configuration) {
   const item=stats.selected.powers.find(row=>row.id===id);
-  const condition=item&&grantCondition(sheet,item);
-  if(!condition||sheet.scene.blockedPowers.includes(item.key)||!powerEnabled(sheet,item)) return false;
-  const name=item.name||powerById[item.key].name;
+  if(!item||sheet.scene.blockedPowers.includes(item.key)||!powerEnabled(sheet,item)) return false;
+  const name=item.name||powerById[item.key]?.name||'Poder';
   if(configuration!==undefined){
+    const setup=powerConfiguration(sheet,item);
     const next=configuration.trim().slice(0,100);
-    if(condition.configurationActions==null||!next||
-      next.toLocaleLowerCase('pt-BR')===condition.configuration.toLocaleLowerCase('pt-BR')||condition.configurationUsed||
-      !payAction(sheet,stats,condition.configurationActions)) return false;
+    if(!setup||!next||next.toLocaleLowerCase('pt-BR')===setup.name.toLocaleLowerCase('pt-BR')||setup.used||
+      !payAction(sheet,stats,setup.actions)) return false;
     sheet.scene.grantConfigurations[id]=next;
     if(item.configureOnce&&sheet.scene.mode!=='livre') sheet.scene.grantSwitches.push(id);
-    recordPlay(sheet,name+' · configuração '+next+' · '+condition.configurationActions+(condition.configurationActions===1?' Ação':' Ações'));
+    recordPlay(sheet,name+' · configuração '+next+' · '+setup.actions+(setup.actions===1?' Ação':' Ações'));
     return true;
   }
+  const condition=grantCondition(sheet,item);
+  if(!condition) return false;
   if(!condition.enabled&&condition.actions&&!payAction(sheet,stats,condition.actions)) return false;
   const states=condition.custom?sheet.scene.customGrantStates:sheet.scene.grantStates;
   states[id]=!condition.enabled;
@@ -160,6 +162,7 @@ export function recordAction(sheet, stats, { label, actions, det, attack, reacti
   if(attack && (stats.swarm||stats.energyForm)) return false;
   if(choice){
     if(title==='Protocolos de Autorreparo'&&repairBlockReason(sheet,stats)) return false;
+    if(abilityRestriction(sheet,stats.powerRows.find(item=>item.id===choice.owner),choice.ability)) return false;
     if(choice.blocked || (choice.adaptation && (scene.adaptations.includes(title)||scene.adaptations.length>=stats.mimic)) || (choice.use&&scene[choice.use].includes(choice.id))||
       !Number.isInteger(quote.charge)||quote.charge<0||quote.charge>scene.charge||
       (title==='Detonação Total'&&quote.charge<1)||(title==='Rajada Energética'&&quote.charge>1)||

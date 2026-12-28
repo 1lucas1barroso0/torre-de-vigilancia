@@ -27,7 +27,7 @@ import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAb
 import { rollArgs,updateAttackPreview,updateTestPreview,technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
-import { archiveView, powerPriceLines, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
+import { archiveView, availableUsageRules, powerPriceLines, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
 import { createBackup, loadCrisisEdition, loadWorkspace, parseBackup, saveWorkspace } from './storage.mjs';
 import { button, esc, icon, options } from './ui.mjs';
 import { dcReferenceView, footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
@@ -851,6 +851,20 @@ const combatOperations = {
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
+  if(form.dataset.powerUsage){
+    event.preventDefault();
+    const rule=form.elements.rule.value;
+    updateSheet(sheet=>{
+      const item=sheet.powers.find(row=>row.id===form.dataset.powerUsage);
+      if(!item||!sheet.homebrew||!availableUsageRules(sheet,item,calculate(sheet)).some(kind=>kind.id===rule)) return;
+      if(rule==='ability') item.usageLimits.push({ability:'',when:''});
+      else {
+        item.usagePanels.push(rule);
+        if(rule==='configuration') item.configurationActions=0;
+      }
+    });
+    return;
+  }
   if(form.dataset.grantSwitch){
     event.preventDefault();
     const name=form.elements.configuration.value;
@@ -991,6 +1005,29 @@ const actions = {
     const sheet=currentSheet();
     if (sheet) openDialog('Planejar evolução',buildFields(sheet));
   },
+  'remove-power-usage': ({id,rule})=>updateSheet(sheet=>{
+    const item=sheet.powers.find(row=>row.id===id);
+    if(!sheet.homebrew||!item) return;
+    if(/^ability-\d+$/.test(rule)){
+      item.usageLimits.splice(Number(rule.slice(8)),1);
+      return;
+    }
+    if(!item.usagePanels.includes(rule)) return;
+    item.usagePanels=item.usagePanels.filter(panel=>panel!==rule);
+    if(rule==='access'){
+      item.grantCondition='';
+      item.grantActions=0;
+      delete sheet.scene.customGrantStates[id];
+    }
+    if(rule==='configuration'){
+      item.configurationActions=null;
+      item.configureOnce=false;
+      delete sheet.scene.grantConfigurations[id];
+      sheet.scene.grantSwitches=sheet.scene.grantSwitches.filter(row=>row!==id);
+    }
+    if(rule==='offense') item.offenseBlockedWhen='';
+    if(rule==='written') item.usageNote='';
+  },true,true),
   'scene-grant': ({id}) => applyPlay((sheet,stats)=>updateGrantAccess(sheet,stats,id)),
   'scene-flight': () => applyPlay(sheet=>{
     sheet.scene.airborne=!sheet.scene.airborne;
@@ -1414,6 +1451,10 @@ function updateField(control, fullRender) {
       if(path[3]==='weaponId') target.answers.subject='';
       target.answers[path[3]]=raw;
       return;
+    }
+    if(target&&path.length===5&&field==='usageLimits'){
+      target=target.usageLimits[Number(path[3])];
+      field=path[4];
     }
     if (target && path.length === 5 && field === 'choices') {
       const slot = integer(path[3], 0, 14);

@@ -2,7 +2,7 @@ import { damageEdgeInstruction, readEdgeSources } from './roll-edges.mjs';
 import { edgeFields, showEdges } from './roll-edge-view.mjs';
 import { reachOptions } from './rule-options.mjs';
 import { tensionOptions } from './table-consult.mjs';
-import {activationCost,powerEnabled,usageWindow,actionQuote,isMartialAttack,repairBlockReason} from './power-play.mjs';
+import {activationCost,powerEnabled,usageWindow,actionQuote,isMartialAttack,repairBlockReason,usageAbilityKey,abilityRestriction} from './power-play.mjs';
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import {manualLink,rulePath} from './jlu-reference.mjs';
@@ -19,6 +19,20 @@ const numeric = (label, name, value, min, max) => '<label class="field">' + labe
 const check = (name, label, checked = false) => '<label class="checkbox"><input name="' + name + '" type="checkbox"' +
   (checked ? ' checked' : '') + '> ' + label + '</label>';
 
+const separateActions=new Set(['Golpe Preciso','Disparo Básico','Raio Místico','Descarga em Arco','Propulsão a Jato','Absorção Cinética']);
+const isGuidedRule=(rule,dedicated)=>rule?.activation&&!/Passiva|Ativar sentido/.test(rule.activation)&&
+  !dedicated.has(rule.title)&&!separateActions.has(rule.title);
+
+export function usageAbilityOptions(sheet,item,stats){
+  const table=stats.powerGrade?stats:{...stats,powerGrade:key=>stats.selected.powers.find(row=>row.key===key)?.grade??0};
+  const dedicated=new Set(combatAbilities(sheet,table).map(a=>a.name));
+  const choices=new Map();
+  for(const [,,rule] of learned(sheet,item,stats)){
+    if(isGuidedRule(rule,dedicated)) choices.set(usageAbilityKey(rule),rule.title);
+  }
+  return [...choices].map(([id,name])=>({id,name}));
+}
+
 // Use as mesmas opções da ficha. Custos variáveis continuam visíveis para decisão da mesa.
 export function guidedActions(sheet,stats){
   const dedicated=new Set(combatAbilities(sheet,stats).map(a=>a.name));
@@ -26,8 +40,7 @@ export function guidedActions(sheet,stats){
   for(const item of stats.powerRows){
     if(!powerEnabled(sheet,item) || item.source) continue;
     for(const [,text,rule] of learned(sheet,item,stats,{availableOnly:true})){
-      if(!rule?.activation || /Passiva|Ativar sentido/.test(rule.activation) || dedicated.has(rule.title) ||
-         ['Golpe Preciso','Disparo Básico','Raio Místico','Descarga em Arco','Propulsão a Jato','Absorção Cinética'].includes(rule.title)) continue;
+      if(!isGuidedRule(rule,dedicated)) continue;
       const {activation,title,effect}=rule;
       const actions=/^Ação Livre|Cena/.test(activation)?0:Number(activation.match(/(\d+) Aç/)?.[1]||1);
       const reaction=/Reação/i.test(activation);
@@ -37,12 +50,13 @@ export function guidedActions(sheet,stats){
       const adaptation=activation==='Pela Cena';
       const charge=Number(rule.cost?.match(/^(\d+) de Carga/)?.[1]||0);
       const used=use && sheet.scene[use].includes(id);
-      const restriction=stats.martialRestricted&&isMartialAttack(rule)?'Indisponível enquanto estiver Caído':
-        title==='Protocolos de Autorreparo'?repairBlockReason(sheet,stats):'';
+      const ability=usageAbilityKey(rule);
+      const restriction=abilityRestriction(sheet,item,ability)||(stats.martialRestricted&&isMartialAttack(rule)?
+        stats.martialRestriction:title==='Protocolos de Autorreparo'?repairBlockReason(sheet,stats):'');
       const blocked=used?'Já usada':restriction|| (adaptation&&(sheet.scene.adaptations.includes(title)||sheet.scene.adaptations.length>=stats.powerGrade('mimetismo-animal'))?'Limite de adaptações':
         charge>sheet.scene.charge||title==='Detonação Total'&&!sheet.scene.charge?'Carga insuficiente':'');
       const android=title==='Androide de Combate';
-      const entry={label,text,title,actions,det:activationCost(rule),use,id,blocked,adaptation,charge,condition:rule.cost==='1 Condição'};
+      const entry={label,text,title,owner:item.id,ability,actions,det:activationCost(rule),use,id,blocked,adaptation,charge,condition:rule.cost==='1 Condição'};
       if(!reaction||/ou reação/i.test(activation)) entries.set(android?id+'-'+item.id:id,entry);
       if(reaction) entries.set(id+'-reaction',{...entry,reaction:true,label:label+' · Reação'});
     }

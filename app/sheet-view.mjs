@@ -1,6 +1,6 @@
 import { edgeKinds } from './roll-edges.mjs';
 import { activeSceneEffects, effectWindows } from './scene-effects.mjs';
-import {grantCondition,powerEnabled,powerState} from './power-play.mjs';
+import {grantCondition,powerConfiguration,powerEnabled,powerState,usageContexts} from './power-play.mjs';
 import {originPanel} from './origin-view.mjs';
 import {originEffects} from './origin-play.mjs';
 import { powerEffects } from './manual-catalog.mjs';
@@ -20,7 +20,7 @@ import {
   reachOptions, referenceForPower, statuses, uniqueEquipmentKinds, uniqueEquipmentPowers, weaponTypes,
 } from './rule-options.mjs';
 import { actionsForTurn, recoverChoices } from './play.mjs';
-import { combatPanel, gadgetPanel } from './combat-view.mjs';
+import { combatPanel, gadgetPanel, usageAbilityOptions } from './combat-view.mjs';
 import { art, dcById, links } from './dc-data.mjs';
 import { badge, button, esc, icon, input, link, options, section, select, textarea } from './ui.mjs';
 import { inlineSheet, pageHeading } from './views.mjs';
@@ -286,6 +286,48 @@ export function priceDescription(price,includeTotal=false) {
 export const powerPriceLines = (price,includeTotal=false) => priceDescription(price,includeTotal).split('\n').filter(Boolean)
   .map(line=>'<p>'+esc(line)+'</p>').join('');
 
+const usageTiming=Object.entries(usageContexts).map(([id,{label}])=>({id,name:label}));
+
+export function availableUsageRules(sheet,item,stats,abilityOptions=usageAbilityOptions(sheet,item,stats)) {
+  return [
+    linkedPowers(item).length&&!item.usagePanels.includes('access')&&{id:'access',name:'Acesso a Poderes concedidos'},
+    !item.usagePanels.includes('configuration')&&{id:'configuration',name:'Troca de configuração'},
+    item.key==='artes-marciais'&&!item.usagePanels.includes('offense')&&{id:'offense',name:'Suspensão de benefícios ofensivos'},
+    abilityOptions.length&&item.usageLimits.length<12&&{id:'ability',name:'Restrição de habilidade'},
+    !item.usagePanels.includes('written')&&{id:'written',name:'Regra escrita pela mesa'},
+  ].filter(Boolean);
+}
+
+function powerUsageFields(item,sheet,stats,prefix) {
+  const active=item.usagePanels;
+  const panel=(id,title,fields)=>'<fieldset class="row-choices"><legend>'+esc(title)+'</legend><div class="power-config">'+fields+
+    '<div class="button-row">'+button('Remover regra','remove-power-usage',null,'btn compact',
+      'data-id="'+esc(item.id)+'" data-rule="'+esc(id)+'" aria-label="'+esc('Remover '+title)+'"')+'</div></div></fieldset>';
+  const choices=usageAbilityOptions(sheet,item,stats);
+  const kinds=availableUsageRules(sheet,item,stats,choices);
+  return '<details class="power-usage" data-disclosure="usage-'+esc(item.id)+'"><summary>Regras de uso da mesa</summary><div class="power-config">'+
+    (active.includes('access')?panel('access','Acesso a Poderes concedidos',
+      input('Quando pode usar os Poderes concedidos?',prefix+'.grantCondition',item.grantCondition,'maxlength="350"')+
+      numeric('Ações para liberar o acesso',prefix+'.grantActions',item.grantActions,0,3)):'')+
+    (active.includes('configuration')?panel('configuration','Troca de configuração',
+      numeric('Ações para trocar',prefix+'.configurationActions',item.configurationActions??0,0,3)+
+      check('Limitar a troca a uma vez por Turno',prefix+'.configureOnce',item.configureOnce)):'')+
+    (active.includes('offense')?panel('offense','Suspensão de benefícios ofensivos',
+      select('Quando suspender os bônus e as técnicas de ataque?',prefix+'.offenseBlockedWhen',usageTiming,item.offenseBlockedWhen,'Escolha a situação')):'')+
+    item.usageLimits.map(({ability,when},i)=>panel('ability-'+i,'Restrição de habilidade',
+      select('Habilidade registrada na mesa',prefix+'.usageLimits.'+i+'.ability',
+        ability&&!choices.some(rule=>rule.id===ability)?[...choices,{id:ability,name:ability.split('|').at(-1)+' · indisponível'}]:choices,
+        ability,'Escolha a habilidade')+
+      select('Quando bloquear?',prefix+'.usageLimits.'+i+'.when',usageTiming,when,'Escolha a situação'))).join('')+
+    (active.includes('written')?panel('written','Regra escrita pela mesa',
+      textarea('Como funciona?',prefix+'.usageNote',item.usageNote,'rows="3" maxlength="1500"')+
+      '<p class="fine muted">Aparece junto ao Poder. A mesa interpreta o texto durante o jogo.</p>'):'')+
+    (kinds.length?'<form class="power-config" data-power-usage="'+esc(item.id)+'"><label class="field">Tipo de regra'+
+      '<select name="rule" required>'+options(kinds,'','Escolha o que quer ajustar')+'</select></label>'+
+      '<div class="button-row"><button type="submit" class="btn compact">Adicionar regra</button></div></form>':'')+
+    '</div></details>';
+}
+
 function powerFields(item, sheet, stats, prefix, spec) {
   const unique = item.key === 'equipamento-unico';
   const key = item.key;
@@ -322,16 +364,7 @@ function powerFields(item, sheet, stats, prefix, spec) {
       numeric('Graus grátis adicionais',prefix+'.extraFreeGrades',item.extraFreeGrades,0,100)+
       numeric('Grau máximo autorizado',prefix+'.approvedGrade',item.approvedGrade,0,100)+'</div>'+
       check('Usar as regras do kit para acesso, preço e Grau grátis da Origem',prefix+'.approvedAccess',item.approvedAccess)+
-      (linkedPowers(item).length?'<div class="power-field">'+input('Condição de acesso aos Poderes concedidos',prefix+'.grantCondition',item.grantCondition,
-        'maxlength="350" placeholder="Enquanto estiver transformado"')+
-        '<p class="fine muted">Quando preenchida, a Torre usa esta condição de acesso para este Poder.</p></div>'+
-        '<div class="form-grid two">'+numeric('Ações para ativar',prefix+'.grantActions',item.grantActions,0,3)+
-        '<div class="power-field">'+numeric('Ações para trocar de configuração',prefix+'.configurationActions',item.configurationActions??'',0,3)+
-        '<p class="fine muted">Preencha para acompanhar uma configuração por vez.</p></div></div>'+
-        check('Permitir apenas uma troca de configuração por Turno',prefix+'.configureOnce',item.configureOnce):'')+
-      (key==='artes-marciais'?check('Suspender benefícios ofensivos de Artes Marciais enquanto Caído',prefix+'.proneOffense',item.proneOffense):'')+
-      (key==='exoesqueleto'&&item.choices.some(c=>c.key==='exoesqueleto:protocolos-de-autorreparo')?
-        check('Permitir os Protocolos de Autorreparo apenas em solo',prefix+'.repairOnGround',item.repairOnGround):'')+
+      powerUsageFields(item,sheet,stats,prefix)+
       '</div></details>';
   }
   content+='<div class="power-price" data-price-detail="'+esc(item.id)+'">'+powerPriceLines(price)+'</div>';
@@ -520,26 +553,29 @@ function playView(sheet, base, crisisLocked, undo) {
   const validEffects=new Set(activeSceneEffects(sheet.scene.effects));
   const accessControls=base.selected.powers.flatMap(item=>{
     const condition=grantCondition(sheet,item);
-    if(!condition) return [];
-    const inaccessible=!stats.powerGrade(item.key)||!powerEnabled(sheet,item);
+    const configuration=powerConfiguration(sheet,item);
+    if(!condition&&!configuration) return [];
+    const inaccessible=!stats.powerRows.some(row=>row.id===item.id)||!powerEnabled(sheet,item);
     const canSpend=n=>!n||!!actionsForTurn(sheet)&&(sheet.scene.mode==='livre'||sheet.scene.actions>=n);
     const actionText=n=>n+(n===1?' Ação':' Ações');
-    const toggle=condition.enabled?'Encerrar acesso':condition.actions?'Ativar · '+actionText(condition.actions):'Marcar condição cumprida';
-    const switchCost=condition.configurationActions;
-    const limit=condition.configurationUsed?'Configuração já trocada neste Turno.':switchCost!=null&&!canSpend(switchCost)?'Ações insuficientes para trocar.':'';
+    const toggle=condition?.enabled?'Encerrar acesso':condition?.actions?'Ativar · '+actionText(condition.actions):'Marcar condição cumprida';
+    const switchCost=configuration?.actions;
+    const limit=configuration?.used?'Configuração já trocada neste Turno.':switchCost!=null&&!canSpend(switchCost)?'Ações insuficientes para trocar.':'';
     return ['<div class="scene-grant"><p><strong>'+esc(item.name||powerById[item.key]?.name||'Poder')+
-      '</strong> · '+esc(condition.label)+'</p><div class="button-row">'+
-      button(toggle,'scene-grant',null,'btn compact','data-id="'+esc(item.id)+'" aria-pressed="'+condition.enabled+'"'+
-        (inaccessible||!condition.enabled&&!canSpend(condition.actions)?' disabled':''))+'</div>'+
-      (condition.custom&&switchCost!=null&&!inaccessible?
+      '</strong>'+(condition?' · '+esc(condition.label):'')+'</p>'+
+      (condition?'<div class="button-row">'+
+        button(toggle,'scene-grant',null,'btn compact','data-id="'+esc(item.id)+'" aria-pressed="'+condition.enabled+'"'+
+          (inaccessible||!condition.enabled&&!canSpend(condition.actions)?' disabled':''))+'</div>':'')+
+      (configuration&&!inaccessible?
         '<form class="power-config" data-grant-switch="'+esc(item.id)+'"><label class="field">Configuração do Poder'+
-        '<input name="configuration" maxlength="100" required value="'+esc(condition.configuration)+'"'+(limit?' disabled':'')+'></label>'+
+        '<input name="configuration" maxlength="100" required value="'+esc(configuration.name)+'"'+(limit?' disabled':'')+'></label>'+
         (limit?'<p class="fine muted">'+esc(limit)+'</p>':
           '<button type="submit" class="btn compact">'+esc(switchCost?'Trocar · '+actionText(switchCost):'Trocar configuração')+'</button>')+
         '</form>':'')+'</div>'];
   }).join('');
   const canTrackFlight=sheet.scene.airborne||stats.powerGrade('voo')||
-    sheet.homebrew&&stats.powerRows.some(item=>item.key==='exoesqueleto'&&item.repairOnGround);
+    sheet.homebrew&&stats.powerRows.some(item=>[item.offenseBlockedWhen,...item.usageLimits.filter(rule=>rule.ability).map(rule=>rule.when)]
+      .some(when=>when==='airborne'||when==='ground'));
   const flightControl=canTrackFlight?'<div class="button-row">'+button(sheet.scene.airborne?'Marcar em solo':'Marcar em voo',
     'scene-flight',null,'btn compact','aria-pressed="'+sheet.scene.airborne+'"')+'</div>':'';
   const effectActions=section('Efeitos em cena','Registre mudanças que ainda dependem das escolhas do Editor.',
@@ -551,7 +587,7 @@ function playView(sheet, base, crisisLocked, undo) {
       effect.power&&!stats.powerGrade(effect.power)?'Suspenso com o Poder':'',effect.note].filter(Boolean).join(' · '))+' '+
       button('Editar efeito','scene-edit-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+' '+
       button('Encerrar efeito','scene-end-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+'</p>').join('')+
-    accessControls+flightControl+(stats.martialRestricted?'<p class="fine muted">Benefícios ofensivos de Artes Marciais suspensos enquanto estiver Caído.</p>':'')+(base.selected.powers.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+
+    accessControls+flightControl+(stats.martialRestricted?'<p class="fine muted">Benefícios ofensivos de Artes Marciais suspensos · '+esc(stats.martialRestriction)+'</p>':'')+(base.selected.powers.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+
       [...new Set(base.selected.powers.map(row=>row.key))].filter(key=>powerById[key]).map(key=>button(
         (sheet.scene.blockedPowers.includes(key)?'Restaurar ':'Suspender ')+powerById[key].name,'scene-block-power',null,'btn compact','data-id="'+key+'"')).join('')+
       '</div></details>':''),'zap');
@@ -814,14 +850,16 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
       const quote=powerQuote(sheet,item,base.gifts);
       const price=effectsOnly?'':priceDescription(quote,true);
       const condition=grantCondition(sheet,item);
+      const configuration=powerConfiguration(sheet,item);
       const restrictions=quote.limitations.entries.map(({description})=>description).filter(Boolean);
       const notes=item.limited||quote.limitations.mirrored?'':item.note;
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,
         attributeOptions(item).includes(item.damageAttribute)&&attributeLabel(item)+' por '+item.damageAttribute,
         condition?.custom&&'Homebrew · '+condition.label,
-        condition?.configuration&&condition.configurationActions!=null&&'Configuração · '+condition.configuration,
+        configuration?.name&&'Configuração · '+configuration.name,
         price,decisionText(item,sheet,{skipAndroid:true}),notes].filter(Boolean).join('\n'))+
         (restrictions.length?detail('Limitações',restrictions.join('\n')):'')+
+        (sheet.homebrew&&item.usageNote?detail('Regra da mesa',item.usageNote):'')+
         learned(sheet,item,stats).map(([name,text])=>abilityDetail(name,text)).join('')+'</div>';
     }).join('')) +
     block('Origem', (origin ? detail(origin.name,origin.detail,'p. '+origin.page) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +

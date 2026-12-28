@@ -4,13 +4,36 @@ export function grantCondition(sheet,item){
   if(sheet.homebrew&&item.grantCondition&&linkedPowers(item).length)
     return {
       label:item.grantCondition,enabled:sheet.scene.customGrantStates?.[item.id]===true,custom:true,
-      actions:item.grantActions||0, configurationActions:item.configurationActions??null,
-      configuration:sheet.scene.grantConfigurations?.[item.id]??'',
-      configurationUsed:!!item.configureOnce&&sheet.scene.mode!=='livre'&&sheet.scene.grantSwitches?.includes(item.id),
+      actions:item.grantActions||0,
     };
   if(item.key==='pedra-filosofal')
     return {label:'Pedra em mãos',enabled:sheet.scene.grantStates?.[item.id]!==false,custom:false};
   return null;
+}
+
+export function powerConfiguration(sheet,item){
+  if(!sheet.homebrew||item.configurationActions==null) return null;
+  return {
+    actions:item.configurationActions,
+    name:sheet.scene.grantConfigurations?.[item.id]??'',
+    used:!!item.configureOnce&&sheet.scene.mode!=='livre'&&sheet.scene.grantSwitches?.includes(item.id),
+  };
+}
+
+export const usageContexts = {
+  airborne:{label:'Enquanto estiver em voo',matches:scene=>scene.airborne},
+  ground:{label:'Enquanto estiver em solo',matches:scene=>!scene.airborne},
+  prone:{label:'Enquanto estiver Caído',matches:scene=>scene.statuses.includes('Caído')},
+  blind:{label:'Enquanto estiver Cego',matches:scene=>scene.statuses.includes('Cego')},
+  restrained:{label:'Enquanto estiver Imobilizado',matches:scene=>scene.statuses.includes('Imobilizado')},
+};
+
+export const usageAbilityKey = rule => rule.page+'|'+rule.title;
+
+export function abilityRestriction(sheet,item,ability){
+  const restriction=sheet.homebrew&&item?.usageLimits?.find(row=>
+    row.ability===ability&&usageContexts[row.when]?.matches(sheet.scene));
+  return restriction?'Bloqueada pela mesa · '+usageContexts[restriction.when].label.toLowerCase():'';
 }
 
 const martialAttacks = new Set(['Golpe Preciso','Chutes Acrobáticos','Punhos de Aço','Rasteira Veloz','Arremesso de Judô',
@@ -21,7 +44,6 @@ export function repairBlockReason(sheet,stats) {
   const suit=stats.powerRows.find(item=>item.key==='exoesqueleto'&&item.equipped&&
     item.choices?.some(choice=>choice.key==='exoesqueleto:protocolos-de-autorreparo'));
   if(!suit) return 'O traje precisa estar em uso';
-  if(sheet.homebrew&&suit.repairOnGround&&sheet.scene.airborne) return 'Use apenas em solo';
   if(!sheet.scene.conditions.length&&!sheet.scene.extraMarked) return 'Nenhuma Condição marcada';
   return '';
 }

@@ -1,3 +1,4 @@
+import { usageContexts } from './power-play.mjs';
 import { powerLimitations } from './power-limitations.mjs';
 import { normalizeEffects } from './scene-effects.mjs';
 import {originState} from './origin-play.mjs';
@@ -41,6 +42,11 @@ export function newSheet(seed = {}) {
 
 export function normalizeRow(raw) {
   const value = record(raw);
+  const usageLimits=takeList(value.usageLimits,12).map(row=>({
+    ability:clean(row?.ability,180),when:Object.hasOwn(usageContexts,row?.when)?row.when:'',
+  }));
+  if(value.repairOnGround===true&&!usageLimits.some(row=>row.ability==='167|Protocolos de Autorreparo'&&row.when==='airborne'))
+    usageLimits.unshift({ability:'167|Protocolos de Autorreparo',when:'airborne'});
   return {
     id: safeId(value.id),
     conflictId: typeof value.conflictId==='string'&&/^[\w-]{1,95}$/.test(value.conflictId)?value.conflictId:'',
@@ -61,8 +67,15 @@ export function normalizeRow(raw) {
     grantActions: integer(value.grantActions, 0, 3),
     configurationActions: value.configurationActions==null||value.configurationActions===''?null:integer(value.configurationActions, 0, 3),
     configureOnce: value.configureOnce === true,
-    proneOffense: value.proneOffense === true,
-    repairOnGround: value.repairOnGround === true,
+    usagePanels:[...new Set([
+      ...takeList(value.usagePanels,4).filter(panel=>['access','configuration','offense','written'].includes(panel)),
+      ...(value.grantCondition?['access']:[]),...(value.configurationActions!=null&&value.configurationActions!==''?['configuration']:[]),
+      ...(value.proneOffense===true||value.offenseBlockedWhen?['offense']:[]),...(value.usageNote?['written']:[]),
+    ])],
+    offenseBlockedWhen:Object.hasOwn(usageContexts,value.offenseBlockedWhen)?value.offenseBlockedWhen:value.proneOffense===true?'prone':'',
+    usageLimits:usageLimits.filter(({ability,when},index)=>!ability||!when||
+      usageLimits.findIndex(rule=>rule.ability===ability&&rule.when===when)===index).slice(0,12),
+    usageNote:clean(value.usageNote,1500),
     approvedGrade: integer(value.approvedGrade, 0, 100),
     kitAdded: value.kitAdded === true,
     equipped: value.equipped === true,
@@ -396,7 +409,7 @@ export function chooseKitPower(sheet,key){
   if(old?.kitAdded){
     if(old.grade<=(gifts[old.key]||0)+1 && !old.note && !old.limited && !old.equipped && !old.choices.length &&
        !old.damageAttribute && !Object.keys(old.answers).length && old.pax==null && old.gradePax==null &&
-       !old.approvedAccess && !old.grantCondition && !old.proneOffense && !old.repairOnGround && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
+       !old.approvedAccess && !old.usagePanels.length && !old.usageLimits.length && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
       sheet.powers=sheet.powers.filter(t=>t!==old);
     else old.kitAdded=false;
   }

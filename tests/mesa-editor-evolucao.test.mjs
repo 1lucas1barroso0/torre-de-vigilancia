@@ -289,7 +289,7 @@ test('Limitações de Caído e solo são opcionais e afetam apenas os usos indic
   assert.equal(attackOptions(sheet,stats)[0].bonus,16);
   assert.equal(stats.rd,5);
   const repair=()=>guidedActions(sheet,combatValues(sheet)).find(choice=>choice.title==='Protocolos de Autorreparo');
-  assert.equal(repair().blocked,'Use apenas em solo');
+  assert.match(repair().blocked,/enquanto estiver em voo/);
   assert.equal(recordAction(sheet,stats,{choice:repair()}),false);
   sheet.homebrew=false;
   assert.ok(combatValues(sheet).precise);
@@ -305,4 +305,41 @@ test('Limitações de Caído e solo são opcionais e afetam apenas os usos indic
   assert.equal(sheet.scene.airborne,true);
   finishScene(sheet);
   assert.equal(sheet.scene.airborne,false);
+});
+
+test('Regras de uso são opcionais e aproveitam o mesmo editor em poderes diferentes',()=>{
+  const rows=[
+    {id:'stone',key:'pedra-filosofal',grade:3,gradePax:12},
+    {id:'arts',key:'artes-marciais',grade:3},
+    {id:'suit',key:'exoesqueleto',grade:3,choices:[{key:'exoesqueleto:protocolos-de-autorreparo'}]},
+    {id:'strength',key:'superforca',grade:2,configurationActions:1},
+    {id:'ice',key:'criocinese',grade:2,usageNote:'Regra desta mesa para o gelo.'},
+  ];
+  const sheet=newSheet({tier:'C',homebrew:true,powers:rows});
+  const editor=sheetView(sheet,'powers');
+  assert.doesNotMatch(editor,/data-field="powers\.stone\.grantActions"|data-field="powers\.arts\.offenseBlockedWhen"|data-field="powers\.suit\.usageLimits/);
+  assert.match(editor,/data-field="powers\.strength\.configurationActions"/);
+  assert.match(editor,/data-field="powers\.ice\.usageNote"/);
+  assert.equal(updateGrantAccess(sheet,combatValues(sheet),'strength','Configuração independente'),true);
+  assert.equal(sheet.scene.actions,2);
+  assert.match(printableSheet(sheet),/Regra desta mesa para o gelo\./);
+  assert.doesNotMatch(printableSheet({...sheet,homebrew:false}),/Configuração independente|Regra desta mesa para o gelo/);
+});
+
+test('O mesmo bloqueio situacional funciona para habilidades de fontes diferentes',()=>{
+  const sheet=newSheet({homebrew:true,tier:'C',scene:{statuses:['Cego']},powers:[
+    {key:'criacao-tecnologica',id:'technology',grade:3,usageLimits:[
+      {ability:'92|Drone de Distração',when:'blind'}, {ability:'92|Drone de Distração',when:'blind'},
+    ]},
+    {key:'voo',id:'flight',grade:3,usageLimits:[{ability:'132|Voo Tático',when:'blind'}]},
+  ]});
+  const [restored]=parseBackup(createBackup([sheet]));
+  assert.equal(restored.powers[0].usageLimits.length,1);
+  let actions=guidedActions(restored,combatValues(restored));
+  for(const name of ['Drone de Distração','Voo Tático'])
+    assert.match(actions.find(choice=>choice.title===name).blocked,/enquanto estiver cego/i);
+  assert.equal(actions.find(choice=>choice.title==='Androide de Combate').blocked,'');
+  restored.homebrew=false;
+  actions=guidedActions(restored,combatValues(restored));
+  assert.equal(actions.find(choice=>choice.title==='Voo Tático').blocked,'');
 });
