@@ -1373,9 +1373,10 @@ As entradas indicam PAX, Grau e página. Quando o catálogo identifica a ativaç
 
 - **G1** · Carne Alquímica [p. 181] · Escudo Metamórfico [p. 181]
 
-**Pedra Filosofal** · acesso narrativo · p. 181
+**Pedra Filosofal** · preço a combinar com o Editor · p. 181
 
 - **G1** · Núcleo da Criação [p. 181] · Transmutação Irrestrita [p. 181] · Catalisador Alquímico [p. 181] · Vício Retroalimentável [p. 181]
+- **Progressão até o G5.** Siga o teto do Tier e da Origem. Enquanto estiver em mãos, a Pedra concede Criação Tecnológica e Geocinese no mesmo Grau do Artefato. O Catalisador Alquímico continua limitado a efeitos de G1 de Feitiçaria ou Artes Ocultas. (pp. 50, 53, 71–72 e 181)
 
 **Totem Tantu** · 12 PAX/Grau · p. 181
 

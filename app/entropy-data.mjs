@@ -49,11 +49,13 @@ const powerGroups = [
     ['Espada Ceifadora de Almas', 12, 177], ['Elmo do Destino', 12, 177], ['Laço da Verdade', 12, 178],
     ['Garra de Hórus', 12, 179], ['Lança do Destino', 15, 179], ['Livro do Destino', 12, 179],
     ['Anel do Coração Estelar', 12, 180], ['Tridente de Poseidon', 10, 180], ['Orbe de Rá', 12, 181],
-    ['Pedra Filosofal', null, 181], ['Totem Tantu', 12, 181], ['O Escaravelho', 15, 182], ['Equipamento Único', null, 182],
+    ['Pedra Filosofal', null, 181, 5,
+      'A Pedra pode chegar ao Grau 5 conforme o Tier da ficha. Suas habilidades próprias são apresentadas no Grau 1. O Núcleo da Criação concede Criação Tecnológica e Geocinese no Grau da Pedra enquanto ela estiver em mãos. O Catalisador Alquímico continua restrito a efeitos de Grau 1. A p. 181 deixa o preço em PAX em aberto.'],
+    ['Totem Tantu', 12, 181], ['O Escaravelho', 15, 182], ['Equipamento Único', null, 182],
   ]],
 ];
-export const powers = powerGroups.flatMap(([group, entries]) => entries.map(([name, pax, page, max = 5]) => ({
-  id: slug(name), name, group, pax, page, max,
+export const powers = powerGroups.flatMap(([group, entries]) => entries.map(([name, pax, page, max = 5, detail]) => ({
+  id: slug(name), name, group, pax, page, max, ...(detail ? { detail } : {}),
 })));
 export const powerById = index(powers);
 const sense = ['visao-especial', 'audicao-especial', 'olfato-especial'];

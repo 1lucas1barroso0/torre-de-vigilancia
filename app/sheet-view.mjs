@@ -304,9 +304,15 @@ function powerFields(item, sheet, stats, prefix, spec) {
   if(['armadura-egide','garra-de-horus'].includes(key)) content+=check('Em uso',prefix+'.equipped',item.equipped);
   if (key === 'exoesqueleto') content += check('Exoesqueleto em uso', prefix + '.equipped', item.equipped);
   if(attributeOptions(item).length) content+=select('Atributo de '+attributeLabel(item),prefix+'.damageAttribute',attributeOptions(item),item.damageAttribute,'Escolha para este Poder');
-  if (spec) content += '<p class="fine muted">' + manualLink(catalogPath('powers', spec.id), sourceLabel('book', spec.page)) +
-    (sheet.origin && !unique && sheet.freePower!==key ? ' · ' + (inOriginKit(sheet, spec) ? 'pertence ao kit' : 'fora do kit') : '') +
-    (Number.isFinite(max) && max>1 ? ' · Até Grau ' + max : '') + '</p>';
+  if (spec) {
+    if (Number.isFinite(max) && max>1) {
+      const approved=sheet.homebrew && item.approvedGrade===max && max>maxPowerGrade({...sheet,homebrew:false},spec);
+      const reason=approved?' · autorizado pelo Editor':max===tiers[sheet.tier].grade?' · Tier '+sheet.tier:'';
+      content+='<p class="rule-hint">Limite nesta ficha · Grau '+max+reason+'</p>';
+    }
+    content+='<p class="fine muted">'+manualLink(catalogPath('powers',spec.id),sourceLabel('book',spec.page))+
+      (sheet.origin&&!unique&&sheet.freePower!==key?' · '+(inOriginKit(sheet,spec)?'pertence ao kit':'fora do kit'):'')+'</p>';
+  }
   return content;
 }
 
@@ -334,7 +340,7 @@ function rowEditor(type, item, sheet, stats) {
   const rowId = 'data-list="' + type + '" data-id="' + esc(item.id) + '"';
   const remove = item.granted || ((type==='knowledge'||type==='traits') && stats.gifts[type].has(item.key) && sheet[type].find(t=>t.key===item.key)?.id===item.id) ? '' : '<button class="icon-btn danger" type="button" data-action="remove-row" ' +
     rowId + ' aria-label="' + esc('Remover ' + title) + '">' + icon('trash') + '</button>';
-  const reference = type === 'powers' && referenceForPower(item.key).length ? button('Todos os graus', 'power-reference', 'book', 'btn compact',
+  const reference = type === 'powers' && referenceForPower(item.key).length ? button(spec.detail?'Habilidades e progressão':'Todos os graus', 'power-reference', 'book', 'btn compact',
     'data-id="' + item.key + '" aria-label="' + esc('Consultar habilidades de ' + spec.name) + '"') : '';
   let fields = '';
   let currency = '';

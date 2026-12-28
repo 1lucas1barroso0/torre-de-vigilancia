@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {calculate,chooseKitPower,newSheet,powerPrice,quotePower} from '../app/entropy.mjs';
+import {calculate,chooseKitPower,maxPowerGrade,newSheet,powerPrice,quotePower} from '../app/entropy.mjs';
 import {analyzeBiochemistry,beginCombatRound,combatValues,resolveIncomingAttack,rollAttribute,useAlmost} from '../app/combat.mjs';
 import {resolveCheck,tension} from '../app/check-resolution.mjs';
 import {createBackup,parseBackup} from '../app/storage.mjs';
@@ -8,6 +8,8 @@ import {actorFromBook,actorRules,normalizeActor,runActor} from '../app/editor-ac
 import {publishedActors} from '../app/published-actors.mjs';
 import {planBuild} from '../app/build-plan.mjs';
 import {finishScene} from '../app/play.mjs';
+import {powerById} from '../app/entropy-data.mjs';
+import {sheetView} from '../app/sheet-view.mjs';
 
 test('Pedra Filosofal em Homebrew conserva os Graus grátis e o custo ao evoluir e importar',()=>{
   const masked=newSheet({name:'Masked Magician',origin:'humano',tier:'C',homebrew:true,homebrewNote:'Artefato e limitações aprovados.',
@@ -27,6 +29,29 @@ test('Pedra Filosofal em Homebrew conserva os Graus grátis e o custo ao evoluir
   assert.ok(calculate(restored).warnings.includes('Informe o custo de Pedra Filosofal em PAX.'));
   restored.powers[0].limited=true;
   assert.ok(calculate(restored).errors.some(message=>message.includes('não se aplica a Artefatos')));
+});
+
+test('A Pedra Filosofal escala até o Grau 5, respeitando o Tier da ficha',()=>{
+  const stone=powerById['pedra-filosofal'];
+  const hero=newSheet({
+    name:'Masked Magician',tier:'C',origin:'humano',freePower:stone.id,homebrew:true,
+    homebrewNote:'A mesa definiu o custo do Artefato.',
+    powers:[{key:stone.id,grade:1,gradePax:12,
+      approvedLimitations:Array.from({length:10},(_,i)=>'Limitação '+(i+1)).join('\n')}],
+  });
+  assert.deepEqual(['D','C','B','A','S'].map(tier=>maxPowerGrade({...hero,tier},stone)),[2,3,4,5,5]);
+  assert.match(sheetView(hero,'powers'),/Limite nesta ficha · Grau 3 · Tier C/);
+  const row=hero.powers[0];
+  row.grade=5;
+  assert.ok(calculate(hero).errors.some(message=>message.includes('excede o Grau disponível')));
+  assert.equal(calculate({...hero,tier:'A'}).errors.length,0);
+  row.approvedGrade=5;
+  assert.match(sheetView(hero,'powers'),/Limite nesta ficha · Grau 5 · autorizado pelo Editor/);
+  assert.equal(maxPowerGrade({...hero,homebrew:false},stone),3);
+  assert.equal(quotePower(hero,row),8);
+  const current=combatValues(hero);
+  assert.equal(current.powerGrade('criacao-tecnologica'),5);
+  assert.equal(current.powerGrade('geocinese'),5);
 });
 
 test('Duke usa Quase! e testa o olfato com Lupa; Análise Bioquímica tem efeito independente',()=>{

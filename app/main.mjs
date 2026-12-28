@@ -467,7 +467,7 @@ function powerReference(id) {
   if (!power || !records.length) return;
   const grades = [...new Set(records.map(([grade]) => grade))].toSorted((a, b) => a - b);
   openDialog(power.name, '<p class="fine muted">' + manualLink(catalogPath('powers', id), 'Abrir verbete de ' + power.name) + '</p>' +
-    grades.map((grade) => '<div class="reference-rank"><h3>' + (grade ? 'Grau ' + grade : 'Referências de uso e escolhas') + '</h3><ul>' +
+    (power.detail ? '<p>'+esc(power.detail)+'</p>' : '')+grades.map((grade) => '<div class="reference-rank"><h3>' + (grade ? 'Grau ' + grade : 'Referências de uso e escolhas') + '</h3><ul>' +
       records.filter(([rank]) => grade === rank).map(([, page, label]) => '<li><span>' + esc(label) + '<small class="rule-hint">' + esc([...(powerFacts[page]?.[label] ?? []),powerEffects[page]?.[label]].filter(Boolean).join(' · ')) + '</small></span><small>p. ' + page + '</small></li>').join('') +
       '</ul></div>').join(''));
 }
