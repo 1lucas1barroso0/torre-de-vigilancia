@@ -1,3 +1,5 @@
+import { androidUpgradeReference } from './android-upgrades.mjs';
+
 // Regras de mesa por página do Livro Básico.
 export const cards = {
   "74": {
@@ -181,7 +183,7 @@ export const cards = {
     "Androide de Combate": "Androide D Próximo usa sua Iniciativa, DET, Ações e bônus de ataque. Dano físico 1d6, Defesa 15, uma caixa. Resistência +6, demais físicos +3. Escolha um aprimoramento por Grau."
   },
   "93": {
-    "Lista de Aprimoramentos": "Escolha Treinamento Marcial 1, caixa extra, +Grau + 1 em Atributo físico, Campo 1, Disparo 1 com Mente ou comando no Local. Caixa e Atributo repetíveis.",
+    "Lista de Aprimoramentos": androidUpgradeReference,
     "Sabotador de Sistemas": "Acerto à distância Próxima contra máquina, veículo ou Exoesqueleto exige Resistência. Falha desliga habilidades tecnológicas por uma Rodada.",
     "Full Metal Mecha": "Crie Mecha C automático ou pilotado, RD 3 e duas caixas.",
     "Drone Naniteiro": "Repare, escore ou crie cobertura Próxima com Defesa +5.",

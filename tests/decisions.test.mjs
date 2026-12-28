@@ -5,6 +5,9 @@ import {printableSheet,sheetView} from '../app/sheet-view.mjs';
 import {decisions,decisionText} from '../app/decisions.mjs';
 import {attributeOptions,choicesForPower} from '../app/rule-options.mjs';
 import {powers,traits,knowledge} from '../app/entropy-data.mjs';
+import {powerEffects} from '../app/manual-catalog.mjs';
+import {guidedActions} from '../app/combat-view.mjs';
+import {combatValues} from '../app/combat.mjs';
 const issues=s=>sheetIssues(s).join(' ');
 test('Perene concedido precisa de escolha e Acadêmico exige especialidade',()=>{
  const s=newSheet({origin:'novo-deus'});
@@ -74,5 +77,46 @@ test('Grau do kit precisa ser aplicado ou recusado conscientemente',()=>{
    assert.doesNotMatch(sheetView(ready,'play'),/sheet-step-picker|class="print-sheet"|Orçamento da ficha/);
    assert.match(sheetView(ready,'pdf'),/data-action="print"/);
    assert.doesNotMatch(sheetView(ready,'pdf'),/sheet-step-picker|combat-dialog|Orçamento da ficha/);
+ }
+});
+
+
+test('Androide oferece as nove opções da p. 93 tanto por compra como pela Pedra',()=>{
+ const names=['Protocolo de Combate Avançado','Estrutura Robusta','Sistemas Aprimorados','Escudo de Energia',
+  'Canhão Integrado','Módulo de Voo','Blindagem Reforçada','Sincronicidade','Conexão Remota'];
+ for(const name of names) assert.ok(powerEffects[93]['Lista de Aprimoramentos'].includes(name),name);
+ assert.match(powerEffects[93]['Lista de Aprimoramentos'],/Canhão Integrado[^.]*Potência/);
+ const upgrades=(row,sheet)=>decisions(row,sheet).filter(({id})=>/^android[1-5]$/.test(id));
+ for(const key of ['criacao-tecnologica','pedra-filosofal']){
+  const s=newSheet({tier:'A',origin:'humano',powers:[{key,grade:3,pax:key==='pedra-filosofal'?12:null}]});
+  let row=s.powers[0];
+  assert.deepEqual([2,3,4,5].map(grade=>upgrades({...row,grade},s).length),[0,3,4,5]);
+  assert.deepEqual(upgrades(row,s)[0].options,names);
+  Object.assign(row.answers,{android1:'Módulo de Voo',android2:'Blindagem Reforçada',android3:'Sincronicidade'});
+  const restored=normalizeSheet(JSON.parse(JSON.stringify(s)));
+  row=restored.powers[0];
+  assert.doesNotMatch(issues(restored),/Androide/);
+  const action=guidedActions(restored,combatValues(restored)).find(entry=>entry.title==='Androide de Combate');
+  for(const output of [sheetView(restored,'powers'),printableSheet(restored),printableSheet(restored,calculate(restored),true),action.text]){
+   assert.match(output,/Módulo de Voo/);
+   assert.match(output,/Voo no Grau 1/);
+   assert.match(output,/Blindagem Reforçada/);
+   assert.match(output,/3 de Redução de Dano/);
+   assert.match(output,/Sincronicidade/);
+   assert.match(output,/Mente como Atributo para calcular o Dano do androide/);
+  }
+  assert.doesNotMatch(printableSheet(restored),/Protocolo de Combate Avançado/);
+  row.answers.android3='Blindagem Reforçada';
+  assert.match(issues(restored),/Androide · aprimoramento 3/);
+  assert.doesNotMatch(upgrades(row,restored)[2].options.join(),/Blindagem Reforçada/);
+  Object.assign(row.answers,{android1:'Caixa extra',android2:'Estrutura Robusta',android3:'Atributo físico',android3attr:'Potência'});
+  assert.doesNotMatch(issues(restored),/Androide|Atributo físico/);
+  assert.deepEqual(upgrades(row,restored).map(field=>field.value),['Estrutura Robusta','Estrutura Robusta','Sistemas Aprimorados']);
+  assert.match(decisionText(row,restored),/receber \+4/);
+  row.grade=5;
+  Object.assign(row.answers,{android4:'Sistemas Aprimorados',android4attr:'Resistência',android5:'Disparo Energético'});
+  assert.doesNotMatch(issues(restored),/Androide|Atributo físico/);
+  assert.match(decisionText(row,restored),/receber \+6/);
+  assert.match(decisionText(row,restored),/Canhão Integrado.*Potência/);
  }
 });

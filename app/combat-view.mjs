@@ -1,3 +1,4 @@
+import { decisions } from './decisions.mjs';
 import { damageEdgeInstruction, readEdgeSources } from './roll-edges.mjs';
 import { edgeFields, showEdges } from './roll-edge-view.mjs';
 import { reachOptions } from './rule-options.mjs';
@@ -39,8 +40,11 @@ export function guidedActions(sheet,stats){
       const used=use && sheet.scene[use].includes(id);
       const blocked=used?'Já usada':adaptation&&(sheet.scene.adaptations.includes(title)||sheet.scene.adaptations.length>=stats.powerGrade('mimetismo-animal'))?'Limite de adaptações':
         charge>sheet.scene.charge||title==='Detonação Total'&&!sheet.scene.charge?'Carga insuficiente':'';
-      const entry={label,text,title,actions,det:activationCost(rule),use,id,blocked,adaptation,charge,condition:rule.cost==='1 Condição'};
-      if(!reaction||/ou reação/i.test(activation)) entries.set(id,entry);
+      const android=title==='Androide de Combate';
+      const summary=android?decisions(item,sheet).filter(field=>field.effect&&/^android[1-5]$/.test(field.id))
+        .map(field=>field.value+' · '+field.effect).join(' '):'';
+      const entry={label,text:[text,summary].filter(Boolean).join(' '),title,actions,det:activationCost(rule),use,id,blocked,adaptation,charge,condition:rule.cost==='1 Condição'};
+      if(!reaction||/ou reação/i.test(activation)) entries.set(android?id+'-'+item.id:id,entry);
       if(reaction) entries.set(id+'-reaction',{...entry,reaction:true,label:label+' · Reação'});
     }
   }

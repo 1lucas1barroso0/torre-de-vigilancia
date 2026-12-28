@@ -153,6 +153,7 @@ export function learned(sheet, item, stats) {
     lines.push([cost,'Quando o teste de Mente depender '+sense+', role '+sumText('1d20',stats.attrs.Mente+bonus)+'. Esse modificador já inclui sua Mente ('+(stats.attrs.Mente<0?'−':'+')+Math.abs(stats.attrs.Mente)+') e o bônus do Poder (+'+bonus+').']);
   }
   for (const [rank,page,name,note] of refs) {
+    if(item.key==='criacao-tecnologica'&&name==='Lista de Aprimoramentos') continue;
     const title = name.replace(/\s*\(.*\)$/,'');
 
     const facts = powerFacts[page]?.[name] ?? [];

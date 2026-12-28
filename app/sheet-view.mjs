@@ -375,7 +375,8 @@ function rowEditor(type, item, sheet, stats) {
         (selected==='custom'?input('Nome da arma',prefix+'.answers.subject',f.value,'placeholder="Arma fora do equipamento"'):
          '<small class="rule-hint">'+(weapons.length?'A arma vinculada recebe +2 no Ataque e no Dano.':'Adicione uma arma em Equipamentos para calcular o bônus.')+'</small>');
     }
-    return decisionInput([f.label,f.options],prefix+'.answers.'+f.id,f.value);
+    return decisionInput([f.label,f.options],prefix+'.answers.'+f.id,f.value)+
+      (f.effect?'<p class="rule-hint">'+esc(f.effect)+'</p>':'');
   }).join('');
   if(type==='traits'){
     const plan=catalogPlan(sheet,type,item.key,stats);

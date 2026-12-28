@@ -833,6 +833,8 @@ As entradas indicam PAX, Grau e página. Quando o catálogo identifica a ativaç
 - **G4** · Full Metal Mecha (2 Ações, 6 DET) [p. 93] · Drone Naniteiro (2 Ações, 6 DET) [p. 93]
 - **G5** · Mecha-Golias (3 Ações, 8 DET) [p. 93] · Protocolo de Produção em Massa (3 Ações, 8 DET) [p. 93]
 
+O Androide de Combate é liberado no G3. A quantidade de aprimoramentos é igual ao Grau de Criação Tecnológica. Estrutura Robusta e Sistemas Aprimorados podem ser repetidos. Consulte as nove opções no [catálogo de Criação Tecnológica](/manual#ficha-powers-criacao-tecnologica). (p. 93)
+
 **Criocinese** · 5 PAX/Grau · p. 94
 
 - **G1** · Estilhaço de Gelo (1 Ação, 1 DET) [p. 94] · Armadura Glacial (1 Ação, 1 DET) [p. 94] · Toque do Gelo Eterno (Passiva) [p. 94]

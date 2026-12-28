@@ -1,3 +1,4 @@
+import { androidUpgrades } from './android-upgrades.mjs';
 import { attributes,powers,powerById } from './entropy-data.mjs';
 import { choicesForPower, techniqueField, attributeOptions, attributeLabel, linkedPowers,traditions,senseList,effectivePower, damageTypes, referenceForPower, martialPowers } from './rule-options.mjs';
 import { powerEffects } from './manual-catalog.mjs';
@@ -77,23 +78,34 @@ export function decisions(row,sheet) {
     add('half','Imunidade Parcial · tipo de Dano',damageTypes);
     if(grade>=5) add('immune','Intocável',['Imunidade ao primeiro tipo',...damageTypes.filter(t=>t!=='Elemental' && t!==answers.half).map(t=>'Metade também contra '+t)]);
   }
-  if(has('criacao-tecnologica') && grade>=3) for(let i=1;i<=Math.min(grade,5);i++){
-    const id='android'+i;
-    const multiple=['Caixa extra','Atributo físico'];
-    add(id,'Androide · aprimoramento '+i,[...multiple,'Treinamento Marcial','Campo de Força','Disparo Energético','Comando no Local'].filter(v=>multiple.includes(v)||!result.some(f=>f.value===v)));
-    if(answers[id]==='Atributo físico') add(id+'attr','Atributo físico',['Agilidade','Potência','Precisão','Resistência']);
-    if(answers[id]==='Treinamento Marcial'){
-      add(id+'training','Treinamento do androide',martialPowers.map(k=>powerById[k].name));
-      const training=martialPowers.find(k=>powerById[k].name===answers[id+'training']);
-      if(training) selectTechniques(id,training);
+  const creationGrade=key==='criacao-tecnologica'?grade:links.find(power=>power.key==='criacao-tecnologica')?.grade;
+  if(creationGrade>=3) {
+    const selected=Array.from({length:Math.min(creationGrade,5)},(_,index)=>{
+      const value=answers['android'+(index+1)];
+      return value&&androidUpgrades.find(upgrade=>upgrade.name===value||upgrade.legacy===value);
+    });
+    for(const [index,choice] of selected.entries()){
+      const id='android'+(index+1);
+      const options=androidUpgrades.filter(upgrade=>upgrade.repeatable||!selected.includes(upgrade)||selected.indexOf(upgrade)===index)
+        .map(upgrade=>upgrade.name);
+      const value=choice?.name||answers[id]||'';
+      const valid=options.includes(value);
+      result.push({id,label:'Androide · aprimoramento '+(index+1),options,value,effect:valid?choice.effect(creationGrade):''});
+      if(!valid) continue;
+      if(choice.name==='Sistemas Aprimorados') add(id+'attr','Atributo físico',['Agilidade','Potência','Precisão','Resistência']);
+      if(choice.name==='Protocolo de Combate Avançado'){
+        add(id+'training','Treinamento do androide',martialPowers.map(k=>powerById[k].name));
+        const training=martialPowers.find(k=>powerById[k].name===answers[id+'training']);
+        if(training) selectTechniques(id,training);
+      }
     }
   }
   return result;
 }
 export function decisionText(item,sheet){
-  return decisions(item,sheet).map(({label,value,options,id})=>{
+  return decisions(item,sheet).map(({label,value,options,id,effect})=>{
     if(!value.trim() || options && !options.includes(value)) return label+' · pendente';
     const spell=id==='amulet'?amuletSpells.find(x=>x[2]===value):id==='spell'?spells.find(x=>x[2]===value):/tech[12]$/.test(id)?martialPowers.flatMap(referenceForPower).find(x=>x[2]===value):null;
-    return [label,value,...(spell?[...(id==='amulet'?['Sem custo · uma vez por Edição']:powerFacts[spell[1]]?.[value]||[]),powerEffects[spell[1]][value]]:[])].filter(Boolean).join(' · ');
+    return [label,value,effect,...(spell?[...(id==='amulet'?['Sem custo · uma vez por Edição']:powerFacts[spell[1]]?.[value]||[]),powerEffects[spell[1]][value]]:[])].filter(Boolean).join(' · ');
   }).join('\n');
 }
