@@ -10,7 +10,7 @@ import {planBuild} from '../app/build-plan.mjs';
 import {finishScene} from '../app/play.mjs';
 import {powerById} from '../app/entropy-data.mjs';
 import {guidedActions} from '../app/combat-view.mjs';
-import {printableSheet,sheetView} from '../app/sheet-view.mjs';
+import {priceDescription,printableSheet,sheetView} from '../app/sheet-view.mjs';
 
 test('Pedra Filosofal em Homebrew conserva os Graus grátis e o custo ao evoluir e importar',()=>{
   const masked=newSheet({name:'Masked Magician',origin:'humano',tier:'C',homebrew:true,homebrewNote:'Artefato e limitações aprovados.',
@@ -152,8 +152,8 @@ test('Uma limitação idêntica nas duas regras tem um desconto, e redações in
   assert.doesNotMatch(sheetIssues(restored).join(),/Confirme se a limitação opcional/);
   assert.equal((printableSheet(restored).match(/Reparo em Repouso/g)||[]).length,1);
   assert.match(sheetView(restored,'powers'),/21 PAX · Grau 3/);
-  assert.match(sheetView(restored,'review'),/2 × 5 PAX/);
-  assert.match(sheetView(restored,'review'),/3 × 7 PAX/);
+  assert.match(sheetView(restored,'review'),/2 Graus pagos × 5 PAX = 10 PAX/);
+  assert.match(sheetView(restored,'review'),/3 Graus pagos × 7 PAX = 21 PAX/);
   restored.powers[1].pax=19;
   assert.equal(calculate(restored).costs.powers,29);
   assert.match(printableSheet(restored),/Custo manual em uso · 19 PAX/);
@@ -207,4 +207,34 @@ test('Registros importados iguais não duplicam o custo, efeitos independentes m
   assert.equal(stats.attrs.Potência,2);
   assert.equal(imported.scene.effects.length,3);
   assert.equal(combatValues(imported,stats).defense,stats.defense+5);
+});
+
+test('A conta agrupa limitações e mostra só o desconto que altera o preço',()=>{
+  const key='pedra-filosofal';
+  const sheet=newSheet({tier:'C',origin:'humano',freePower:key,homebrew:true,powers:[{
+    key,grade:3,approvedAccess:true,gradePax:12,gradeDiscount:10,
+    approvedLimitations:Array.from({length:10},(_,i)=>'Limitação de teste '+(i+1)).join('\n'),
+  }]});
+  const row=sheet.powers[0];
+  let price=powerQuote(sheet,row);
+  assert.equal(price.total,4);
+  assert.deepEqual(price.rebates,[
+    {kind:'limitations',amount:10,applied:10},
+    {kind:'extra',amount:10,applied:0},
+  ]);
+  const description=priceDescription(price,true);
+  assert.match(description,/10 limitações · −10 PAX por Grau/);
+  assert.match(description,/Desconto extra · 0 de 10 PAX por Grau aplicados/);
+  assert.match(description,/2 Graus pagos × 2 PAX = 4 PAX/);
+  assert.doesNotMatch(description,/Limitação de teste/);
+  assert.equal(printableSheet(sheet).split('Limitação de teste 1\n').length,2);
+  row.gradePax=14;
+  price=powerQuote(sheet,row);
+  assert.equal(price.total,4);
+  assert.equal(price.rebates[1].applied,2);
+  assert.match(priceDescription(price),/Desconto extra · 2 de 10 PAX por Grau aplicados/);
+  row.gradeDiscount=0;
+  assert.equal(powerQuote(sheet,row).total,8);
+  row.pax=7;
+  assert.equal(priceDescription(powerQuote(sheet,row),true),'Custo manual em uso · 7 PAX');
 });

@@ -263,22 +263,28 @@ function decisionInput(field,path,value){
 }
 
 export function priceDescription(price,includeTotal=false) {
-  const {total,rate,paid,freeSources,initialRate,customRate,limitations,magicDiscount,discount,manual,floor,multiplier}=price;
+  const {total,rate,paid,freeSources,initialRate,customRate,rebates,manual,minimum,multiplier}=price;
+  if (manual) return includeTotal?'Custo manual em uso · '+total+' PAX':'Custo manual em uso';
   const basis=initialRate==null?'':(customRate?'Base autorizada':'Base do catálogo')+' · '+initialRate+' PAX por Grau';
-  const credits=freeSources.map(({amount,source})=>amount+(amount===1?' Grau grátis':' Graus grátis')+' · '+source);
-  const rebates=limitations.entries.map(({description,source})=>
-    ['−1 PAX por Grau · '+source,description].filter(Boolean).join(' · '));
+  const credits=freeSources.map(({amount,source})=>
+    amount+(amount===1?' Grau grátis':' Graus grátis')+' · '+source);
+  const discounts=rebates.map(({kind,amount,applied})=>{
+    const label=kind==='limitations'?(amount===1?'1 limitação':amount+' limitações'):
+      kind==='magic'?'Aptidão Mágica':'Desconto extra';
+    const reduction=applied===amount?'−'+applied+' PAX por Grau':applied+' de '+amount+' PAX por Grau aplicados';
+    return label+' · '+reduction;
+  });
+  const purchase=rate!=null&&paid?paid+(paid===1?' Grau pago':' Graus pagos')+' × '+rate+' PAX':'';
   return [
-    basis,...credits,manual&&(includeTotal?'Custo manual em uso · '+total+' PAX':'Custo manual em uso'),...(paid&&!manual?[
-      ...rebates,magicDiscount&&'−1 PAX por Grau · Aptidão Mágica',discount&&'−'+discount+' PAX por Grau · desconto adicional aprovado',
-      floor&&'Piso de '+floor+' PAX por Grau',multiplier>1&&'Tarifa fora do kit ×'+multiplier,
-    ]:[]),
-    total==null?'Informe o custo base.':rate!=null&&paid?paid+' × '+rate+' PAX':'',
-    includeTotal&&!manual&&total!=null&&total+' PAX no total',
+    basis,...credits,...discounts,
+    minimum&&'Mínimo de '+minimum+' PAX por Grau',
+    multiplier>1&&'Preço fora do kit · ×'+multiplier,
+    total==null?'Defina o custo do Poder.':purchase+(includeTotal?(purchase?' = ':'')+total+' PAX':''),
   ].filter(Boolean).join('\n');
 }
 
-export const powerPriceLines = price => priceDescription(price).split('\n').filter(Boolean).map(line=>'<p>'+esc(line)+'</p>').join('');
+export const powerPriceLines = (price,includeTotal=false) => priceDescription(price,includeTotal).split('\n').filter(Boolean)
+  .map(line=>'<p>'+esc(line)+'</p>').join('');
 
 function powerFields(item, sheet, stats, prefix, spec) {
   const unique = item.key === 'equipamento-unico';
@@ -293,33 +299,34 @@ function powerFields(item, sheet, stats, prefix, spec) {
     numeric('Grau', prefix + '.grade', item.grade, 1, Number.isFinite(max) ? Math.max(max, 1) : 100);
   const price=powerQuote(sheet,item,stats.gifts);
   const optional=item.limited||spec&&spec.group!=='Artefato'&&price.paid>0;
-  let content='<div class="form-grid three">'+gradeControl+
-    (sheet.homebrew||!spec||key==='pedra-filosofal'||item.pax!=null?
-      numeric('Custo total em PAX · valor manual',prefix+'.pax',item.pax??'',0,10000,1):'')+'</div>';
+  const manualCost=sheet.homebrew||!spec||key==='pedra-filosofal'||item.pax!=null
+    ? numeric('Custo total manual em PAX',prefix+'.pax',item.pax??'',0,10000,1):'';
+  let content=gradeControl||manualCost?'<div class="form-grid two">'+gradeControl+manualCost+'</div>':'';
   if (optional||sheet.homebrew) {
-    content+='<fieldset class="row-choices"><legend>Limitações que reduzem o custo</legend>'+
+    content+='<fieldset class="row-choices power-limitations"><legend>Limitações do Poder</legend><div class="power-config">'+
       (optional?check('Limitação opcional · p. 197',prefix+'.limited',item.limited):'')+
       (item.limited?'<div data-optional-description'+(price.limitations.mirrored?' hidden':'')+'>'+
         textarea('Restrição da limitação opcional',prefix+'.note',item.note,'rows="2" maxlength="1500"')+'</div>':'')+
-      (sheet.homebrew?textarea('Limitações adicionais aprovadas · uma por linha',prefix+'.approvedLimitations',item.approvedLimitations,'rows="3" maxlength="4000"')+
+      (sheet.homebrew?textarea('Limitações aprovadas, uma por linha',prefix+'.approvedLimitations',item.approvedLimitations,'rows="3" maxlength="4000"')+
         '<div data-price-decision="'+esc(item.id)+'"'+(price.limitations.overlap?'':' hidden')+'>'+
         select('Relação entre as limitações',prefix+'.limitationDecision',[
           {id:'included',name:'A limitação opcional já está na lista'},
-          {id:'distinct',name:'A limitação opcional é distinta e tem desconto próprio'},
-        ],item.limitationDecision,'Confirme quais restrições são distintas')+'</div>':'')+'</fieldset>';
+          {id:'distinct',name:'A limitação opcional é outra e tem desconto próprio'},
+        ],item.limitationDecision,'Escolha como contar a limitação opcional')+'</div>':'')+'</div></fieldset>';
   }
   if (sheet.homebrew) {
-    content+='<details class="learned" data-disclosure="homebrew-'+esc(item.id)+'"><summary>Outras exceções aprovadas pelo Editor</summary>'+
-      '<div class="form-grid two">'+numeric('PAX base por Grau',prefix+'.gradePax',item.gradePax??'',0,10000,1)+
-      numeric('Desconto adicional por Grau',prefix+'.gradeDiscount',item.gradeDiscount,0,10000)+
-      numeric('Graus gratuitos adicionais',prefix+'.extraFreeGrades',item.extraFreeGrades,0,100)+
-      numeric('Teto de Grau autorizado',prefix+'.approvedGrade',item.approvedGrade,0,100)+'</div>'+
-      check('Tratar como parte do kit para acesso, preço e Grau grátis da Origem',prefix+'.approvedAccess',item.approvedAccess)+
-      (linkedPowers(item).length?input('Condição que dá acesso aos Poderes concedidos',prefix+'.grantCondition',item.grantCondition,
-        'maxlength="350" placeholder="Ex. Enquanto estiver transformado"')+
-        '<p class="fine muted">Se preencher, esta condição substitui a condição de acesso do catálogo. Marque quando ela estiver valendo no acompanhamento.</p>':'')+'</details>';
+    content+='<details class="learned power-exceptions" data-disclosure="homebrew-'+esc(item.id)+'"><summary>Outros ajustes da mesa</summary>'+
+      '<div class="power-config"><div class="form-grid two">'+numeric('PAX base por Grau',prefix+'.gradePax',item.gradePax??'',0,10000,1)+
+      '<div class="power-field">'+numeric('Desconto extra em PAX por Grau',prefix+'.gradeDiscount',item.gradeDiscount,0,10000)+
+        '<p class="fine muted">Preencha só para um desconto à parte. As limitações já entram na conta.</p></div>'+
+      numeric('Graus grátis adicionais',prefix+'.extraFreeGrades',item.extraFreeGrades,0,100)+
+      numeric('Grau máximo autorizado',prefix+'.approvedGrade',item.approvedGrade,0,100)+'</div>'+
+      check('Usar as regras do kit para acesso, preço e Grau grátis da Origem',prefix+'.approvedAccess',item.approvedAccess)+
+      (linkedPowers(item).length?'<div class="power-field">'+input('Condição de acesso aos Poderes concedidos',prefix+'.grantCondition',item.grantCondition,
+        'maxlength="350" placeholder="Enquanto estiver transformado"')+
+        '<p class="fine muted">Substitui a condição do livro. No acompanhamento, marque quando ela for cumprida.</p></div>':'')+'</div></details>';
   }
-  content+='<div class="rule-hint" data-price-detail="'+esc(item.id)+'">'+powerPriceLines(price)+'</div>';
+  content+='<div class="power-price" data-price-detail="'+esc(item.id)+'">'+powerPriceLines(price)+'</div>';
   if (unique) {
     content += input('Nome do Equipamento Único', prefix + '.name', item.name) + '<div class="form-grid two">' +
       select('Formato', prefix + '.equipmentKind', uniqueEquipmentKinds, item.equipmentKind, 'Selecione') +
@@ -610,9 +617,9 @@ function reviewView(sheet, stats, issues) {
   const ready = !issues.length;
 
   const reminders = sheet.freePower==='sem-beneficio' ? '<p>Você decidiu seguir sem o Grau gratuito do kit.</p>'+reviewLink({step:'powers',field:'freePower'},'Mudar escolha') : '';
-  const prices='<details><summary>Custo dos Poderes</summary>'+stats.selected.powers.map(item=>
-    '<div class="manual-rule"><strong>'+esc(item.name||powerById[item.key]?.name||'Poder')+'</strong><p>'+
-    esc(priceDescription(powerQuote(sheet,item,stats.gifts),true)).replaceAll('\n','<br>')+'</p></div>').join('')+'</details>';
+  const prices='<details><summary>Custo dos Poderes</summary><div class="power-review-list">'+stats.selected.powers.map(item=>
+    '<div class="manual-rule"><strong>'+esc(item.name||powerById[item.key]?.name||'Poder')+'</strong><div class="power-price">'+
+    powerPriceLines(powerQuote(sheet,item,stats.gifts),true)+'</div></div>').join('')+'</div></details>';
   return section(ready ? 'Ficha pronta para a mesa' : 'O que falta na ficha', '',
     reminders + (ready ? '<p>Para mudar uma escolha, selecione a etapa acima. Para jogar ou consultar a ficha, use o menu no topo da tela.</p>' :
       tabs.map(([step,title]) => {
@@ -782,12 +789,13 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
       const quote=powerQuote(sheet,item,base.gifts);
       const price=effectsOnly?'':priceDescription(quote,true);
       const condition=grantCondition(sheet,item);
-      const restrictions=(effectsOnly||!quote.paid||quote.manual)?quote.limitations.entries.map(({description})=>description).filter(Boolean):[];
+      const restrictions=quote.limitations.entries.map(({description})=>description).filter(Boolean);
       const notes=item.limited||quote.limitations.mirrored?'':item.note;
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,
         attributeOptions(item).includes(item.damageAttribute)&&attributeLabel(item)+' por '+item.damageAttribute,
         condition?.custom&&'Homebrew · '+condition.label,
-        price,...restrictions,decisionText(item,sheet,{skipAndroid:true}),notes].filter(Boolean).join('\n'))+
+        price,decisionText(item,sheet,{skipAndroid:true}),notes].filter(Boolean).join('\n'))+
+        (restrictions.length?detail('Limitações',restrictions.join('\n')):'')+
         learned(sheet,item,stats).map(([name,text])=>abilityDetail(name,text)).join('')+'</div>';
     }).join('')) +
     block('Origem', (origin ? detail(origin.name,origin.detail,'p. '+origin.page) : '') + (originChoices ? '<div class="print-facts">'+originChoices+'</div>' : '')) +

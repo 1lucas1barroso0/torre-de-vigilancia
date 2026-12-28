@@ -794,6 +794,19 @@ p + p{margin-top:.48rem}
 .resource-header h3{font-size:1.16rem}
 .editor-content .learned p+p,.visual-sheet .printed-detail+.printed-detail{border-top:1px solid #839bbc32;padding-top:.7rem;margin-top:.55rem}
 .editor-content .learned p{line-height:1.6}
+.power-config,.power-field,.power-price,.power-review-list{display:grid;grid-template-columns:minmax(0,1fr)}
+.power-config,.power-review-list{gap:.8rem}
+.power-field{gap:.35rem}
+.power-config .checkbox{align-items:flex-start;min-width:0}
+.power-config .checkbox input{margin-top:.12rem}
+.power-limitations legend{max-width:100%;padding-inline:.25rem}
+.power-config .fine{line-height:1.45}
+.power-price{gap:.28rem;color:var(--muted);font-size:.9rem;line-height:1.45}
+.power-price p{margin:0}
+.power-price:empty{display:none}
+.power-review-list{margin-top:.65rem}
+.power-review-list .power-price{margin-top:.4rem}
+
 .file-tools{margin-top:1rem;border-top:1px solid var(--line);padding-top:.85rem}
 .file-tools summary,[data-stage=play] .section-body>details>summary{cursor:pointer;color:var(--soft);font-weight:650}
 [data-stage=play] .section-body>details>summary{padding:.6rem 0}

@@ -399,8 +399,8 @@ export function powerQuote(sheet,item,gifts=originBenefits(sheet)) {
   const extra=sheet.homebrew?item.extraFreeGrades||0:0;
   const paid=Math.max(0,item.grade-inherent-free-extra);
   const sources=[
-    ...(gifts.powerSources?.[item.key]??[]),...(free?[{amount:free,source:'Grau gratuito do kit de Origem'}]:[]),
-    ...(extra?[{amount:extra,source:'Homebrew aprovado'}]:[]),
+    ...(gifts.powerSources?.[item.key]??[]),...(free?[{amount:free,source:'Kit de Origem'}]:[]),
+    ...(extra?[{amount:extra,source:'Acordo da mesa'}]:[]),
   ];
   let slots=item.grade-paid;
   const freeSources=sources.flatMap(({amount,source})=>{
@@ -415,9 +415,9 @@ export function powerQuote(sheet,item,gifts=originBenefits(sheet)) {
   const limitations=powerLimitations(sheet,item,option);
   const magicDiscount=Number(sheet.origin==='homo-magi'&&option?.group==='Magia'&&option.id===sheet.magicTradition);
   const discount=sheet.homebrew?item.gradeDiscount||0:0;
-  const quoted=(total,rate=null,{manual=false,floor=0,multiplier=1}={})=>({
+  const quoted=(total,rate=null,{manual=false,minimum=0,multiplier=1,rebates=[]}={})=>({
     total,rate,paid,free:item.grade-paid,freeSources,initialRate,customRate:custom!=null,
-    limitations,magicDiscount,discount,manual,floor,multiplier,
+    limitations,manual,minimum,multiplier,rebates,
   });
   if (item.pax!=null&&(sheet.homebrew||item.key==='pedra-filosofal')) return quoted(item.pax,null,{manual:true});
   if (item.key==='treinamento-adicional'&&!sheet.homebrew) {
@@ -435,9 +435,19 @@ export function powerQuote(sheet,item,gifts=originBenefits(sheet)) {
     sheet.traits.some(t=>t.key==='metalutador'&&t.answers?.training===option.name);
   const multiplier=inside||exception||martialRate||elevated||carrier||!sheet.origin||!option||unique?1:2;
   const minimum=limitations.entries.length?2:0;
-  const net=initialRate-magicDiscount-limitations.entries.length-discount;
-  const rate=Math.max(minimum,net)*multiplier;
-  return quoted(paid*rate,rate,{floor:net<minimum?minimum:0,multiplier});
+  const requests=[
+    {kind:'magic',amount:magicDiscount},
+    {kind:'limitations',amount:limitations.entries.length},
+    {kind:'extra',amount:discount},
+  ];
+  let available=Math.max(0,initialRate-minimum);
+  const rebates=requests.filter(({amount})=>amount>0).map(({kind,amount})=>{
+    const applied=Math.min(available,amount);
+    available-=applied;
+    return {kind,amount,applied};
+  });
+  const rate=(minimum+available)*multiplier;
+  return quoted(paid*rate,rate,{minimum:available===0?minimum:0,multiplier,rebates});
 }
 
 export function powerPrice(sheet,item,powers) {
