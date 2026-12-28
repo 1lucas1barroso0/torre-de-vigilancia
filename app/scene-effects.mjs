@@ -1,3 +1,4 @@
+import { edgeKinds } from './roll-edges.mjs';
 import { attributes } from './entropy-data.mjs';
 
 const integer = (value,min,max) => Math.max(min,Math.min(max,Math.trunc(Number(value))||0));
@@ -11,6 +12,8 @@ export function normalizeEffects(raw) {
       id:row.id,name:clean(row.name,120),note:clean(row.note,500),power:clean(row.power,95),
       window:Object.hasOwn(effectWindows,row.window)?row.window:'scene',remaining:integer(row.remaining,1,100),
       target:effectTargets.includes(row.target)?row.target:'',delta:integer(row.delta,-100,100),
+      edgeKind:Object.hasOwn(edgeKinds,row.edgeKind)?row.edgeKind:'',
+      edgeDirection:integer(row.edgeDirection,-1,1),once:row.once===true||row.once==='on',
     }));
 }
 

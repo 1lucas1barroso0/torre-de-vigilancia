@@ -1,9 +1,12 @@
+import { damageEdgeInstruction, readEdgeSources } from './roll-edges.mjs';
+import { edgeFields, showEdges } from './roll-edge-view.mjs';
+import { reachOptions } from './rule-options.mjs';
 import { tensionOptions } from './table-consult.mjs';
 import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.mjs';
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import {manualLink,rulePath} from './jlu-reference.mjs';
-import { sumText,edgeAdjustment,attackQuote,attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
+import { sumText,attackQuote,testQuote,attackText,defenseValues,canReact,detCost,testContexts,actionPenalty, attackOptions, combatValues } from './combat.mjs';
 import { carriedGadgets, combatAbilities, hasTrait } from './combat-abilities.mjs';
 import { equipmentRules } from './manual-catalog.mjs';
 import { actionsForTurn } from './play.mjs';
@@ -15,7 +18,6 @@ const numeric = (label, name, value, min, max) => '<label class="field">' + labe
   '" type="number" value="' + value + '" min="' + min + '" max="' + max + '" step="1" required inputmode="numeric"></label>';
 const check = (name, label, checked = false) => '<label class="checkbox"><input name="' + name + '" type="checkbox"' +
   (checked ? ' checked' : '') + '> ' + label + '</label>';
-const edge = numeric('Vantagens menos Desvantagens da situação', 'edge', 0, -10, 10);
 
 // Use as mesmas opções da ficha. Custos variáveis continuam visíveis para decisão da mesa.
 export function guidedActions(sheet,stats){
@@ -72,6 +74,36 @@ export function updateActionFields(form,sheet,reset=true){
   guide.textContent=choice?[choice.text,quote.det==null?'Informe a DET definida pela regra.':
     'Custo nesta Cena · '+detCost(sheet,quote.det,choice.actions,true)+' DET.'].join(' '):'';
 }
+export function rollArgs(data,kind) {
+  const common={
+    actions:Number(data.get('actions')),target:Number(data.get('target')),modifier:Number(data.get('modifier')),
+    fear:data.has('fear'),sources:readEdgeSources(data),
+  };
+  if (kind==='attack') return {...common,id:data.get('id'),unseen:data.has('unseen'),
+    visual:!data.has('nonvisual'),range:data.get('range')||'',reroll:data.has('reroll'),
+    precise:data.has('precise'),powerful:data.has('powerful'),damageSources:readEdgeSources(data,'damage'),
+    damageMode:data.get('damageMode')||'die'};
+  return {...common,attribute:data.get('attribute'),opposed:data.has('opposed'),
+    enteredFace:Number(data.get('enteredFace')),subject:data.get('subject')||'',
+    predator:data.has('predator'),context:data.get('context'),sense:data.get('sense'),tactical:Number(data.get('tactical')),
+    visual:data.has('visual'),needsSeen:data.has('needsSeen')};
+}
+
+export function updateTestPreview(form,sheet) {
+  const data=new FormData(form);
+  const args=rollArgs(data,'test');
+  const quote=testQuote(sheet,combatValues(sheet),args);
+  if (!quote) return;
+  showEdges(form,'roll',quote.edges);
+  const modifier=quote.bonus+quote.edges.adjustment;
+  const joined=(args.opposed?'Total a superar ':'Tensão ')+quote.target;
+  form.querySelector('[data-test-total]').textContent=sumText(args.actions===3?'20':'Face escolhida',modifier)+
+    ' · '+joined+(quote.det?' · '+quote.det+' DET':'');
+  const face=form.elements.enteredFace;
+  face.disabled=quote.edges.fixed;
+  face.closest('label').hidden=quote.edges.fixed;
+}
+
 export function updateAttackPreview(form,sheet) {
   const stats=combatValues(sheet);
   const selected=form.elements.namedItem('id').value;
@@ -81,27 +113,36 @@ export function updateAttackPreview(form,sheet) {
     if(name==='reroll') field.disabled=selected!=='natural';
     field.closest('label').hidden=field.disabled;
   }
-  const data=new FormData(form);
-  const attack=attackOptions(sheet,stats).find(a=>a.id===data.get('id'));
+  const attack=attackOptions(sheet,stats).find(a=>a.id===selected);
   if(!attack) return;
-  const actions=Number(data.get('actions'));
-  const quote=attackQuote(sheet,stats,attack,{actions,edge:Number(data.get('edge'))-Number(data.has('fear')),precise:data.has('precise'),powerful:data.has('powerful')});
+  const range=form.elements.range;
+  range.disabled=!attack.ranged;
+  range.closest('label').hidden=range.disabled;
+  const canRollDamage=attack.fixedDamage==null&&!attack.manualDamage;
+  for (const field of form.querySelectorAll('[data-damage-options]')) {
+    field.hidden=!canRollDamage;
+    for (const input of field.querySelectorAll('textarea,select')) input.disabled=!canRollDamage;
+  }
+  const data=new FormData(form);
+  const args=rollArgs(data,'attack');
+  const {actions}=args;
+  const quote=attackQuote(sheet,stats,attack,args);
   if(!quote) return;
-  const {costActions,costDet,penalty,extra}=quote;
+  const {costActions,costDet,penalty,extra,edges,damageEdges}=quote;
+  showEdges(form,'roll',edges);
+  if (canRollDamage) {
+    const instruction=damageEdgeInstruction(damageEdges,attack.count+Number(extra),attack.sides,args.damageMode);
+    showEdges(form,'damage',damageEdges,'d'+attack.sides,instruction);
+  }
   const missing=costActions-sheet.scene.actions;
   const need=costDet-stats.currentDeterm;
   const info=[costActions+(costActions===1?' Ação':' Ações')+' · '+costDet+' DET.'];
-  if(actions===2&&!attack.required) info.push('O ataque concentrado acrescenta uma Vantagem.');
-  if(actions!==3&&quote.edge) info.push(quote.edge>0?'Use o maior resultado de 2d20.':'Use o menor resultado de 2d20.');
-  if(edgeAdjustment(quote.edge)) info.push('O ajuste por fontes extras já está na conta.');
-  if(actions===2&&!attack.required&&quote.edge===0) info.push('A Vantagem e a Desvantagem se anulam. Role um único d20.');
-  if(actions===3) info.push('Ataque total usa 20 no lugar da rolagem.');
   if(penalty) info.push('Penalidade de −'+penalty+' já descontada no acerto.');
   if(data.has('precise')) info.push('A Torre também rola 1d'+attack.sides+' e soma ao acerto.');
   const blockers=[];
   if(missing>0) blockers.push((missing===1?'Falta 1 Ação.':'Faltam '+missing+' Ações.')+(costActions>actionsForTurn(sheet)?' Esta combinação ultrapassa o limite do turno. Escolha menos Ações ou desmarque uma técnica.':' Escolha uma opção mais barata ou espere seu próximo turno.'));
   if(need>0) blockers.push((need===1?'Falta 1 ponto':'Faltam '+need+' pontos')+' de Determinação. Escolha um ataque mais barato.');
-  const preview={...attack,attack:attack.attack+Number(data.get('modifier'))-penalty+edgeAdjustment(quote.edge),count:attack.count+Number(extra)};
+  const preview={...attack,attack:attack.attack+args.modifier-penalty+edges.adjustment,count:attack.count+Number(extra),bonus:attack.bonus+(canRollDamage?damageEdges.adjustment:0)};
   const tornado=form.querySelector('[data-tornado]');
   if(tornado) tornado.hidden=attack.id!=='tornado';
   form.querySelector('[data-attack-preview]').textContent=attackText(preview).replace('1d20',actions===3?'20':'1d20');
@@ -113,19 +154,26 @@ export function updateAttackPreview(form,sheet) {
 export function combatDialog(kind, sheet, base) {
   const stats = combatValues(sheet, base);
   const fear=sheet.scene.statuses.includes('Assustado')||sheet.origin==='marciano'&&sheet.scene.environment.fire;
-  const penalty=(fear?check('fear','Contra a fonte do medo · Desvantagem'):'')+(sheet.scene.sensoryPenalty?'<p class="rule-hint">Estímulo intenso · Desvantagem automática nesta rolagem.</p>':'');
+  const penalty=fear?check('fear','A ação é contra a fonte do medo'):'';
 
   if (kind === 'attack') {
     const attacks = attackOptions(sheet, stats);
-    return penalty+select('Ataque', 'id', attacks.map(a => a.required>sheet.scene.actions ?
+    return select('Ataque', 'id', attacks.map(a => a.required>sheet.scene.actions ?
       '<option disabled>'+esc(a.label)+' · faltam Ações</option>':option(a.id,a.label.replace(/ · (?:sem DET|\d+ DET)$/,''))).join('')) +
       '<p class="rule-hint" data-attack-preview>'+esc(attackText(attacks[0]))+'</p>' +
       '<div class="form-grid two">' +
       select('Ações', 'actions', [1, 2, 3].slice(0, sheet.scene.actions).map((count, i) =>
         option(count, ['1 · Padrão', '2 · Concentrado', '3 · Total'][i])).join('')) +
-      numeric('Defesa do alvo', 'target', 18, 0, 500) + edge + numeric('Outro ajuste de Ataque', 'modifier', 0, -100, 100) + '</div>' +
+      numeric('Defesa do alvo', 'target', 18, 0, 500) + numeric('Outro bônus ou penalidade no acerto', 'modifier', 0, -100, 100) +
+      select('Distância do alvo','range',option('','Escolher distância')+reachOptions.map(value=>option(value,value)).join(''))+'</div>' +
       '<p class="rule-hint" data-attack-cost role="status"></p><p data-attack-block role="alert"></p>' +
-      '<p class="fine muted">Peça a Defesa do alvo ao Editor. Conte só as Vantagens e Desvantagens que a Torre ainda não aplicou. Cada Vantagem vale +1 e cada Desvantagem vale −1. Se elas se anularem, deixe 0.</p>' +
+      penalty+check('unseen','Alvo invisível, encoberto ou fortemente camuflado')+
+      (sheet.scene.statuses.includes('Cego')?check('nonvisual','O ataque efetivamente usa outro sentido'):'')+
+      edgeFields('roll','Fontes do acerto')+
+      '<details data-damage-options><summary>Fontes do Dano</summary>'+edgeFields('damage','Aplique apenas ao Dano')+
+      select('Se houver mais de um dado de Dano','damageMode',option('die','Rolar duas vezes cada dado')+
+        option('pool','Rolar duas vezes o conjunto'))+
+      '<p class="fine muted">A p. 209 explica a Vantagem para um dado. Se houver vários, confirme com o Editor como a mesa aplica a regra. O ajuste de +2 ou −2 entra uma vez no total.</p></details>'+
       (stats.powerGrade('forca-de-aceleracao')>=2?'<p data-tornado hidden class="fine muted">Tornado Escarlate usa a mesma jogada contra os demais alvos. Resolva o movimento alternativo na mesa.</p>':'') +
       (stats.precise ? check('precise','Golpe Preciso · marque só para Desarmado ou Presas / Garras. Usa mais 1 Ação para somar ' + stats.die + ' ao ataque.') : '') +
       (stats.naturalWeaponBonus ? check('reroll', 'Rolar de novo cada 1 no Dano de Presas / Garras e manter o novo resultado', true) : '') +
@@ -177,9 +225,9 @@ export function combatDialog(kind, sheet, base) {
   const contexts=testContexts(sheet,stats);
   const senses=stats.powerRows.filter(p=>['visao-especial','olfato-especial','audicao-especial'].includes(p.key));
   const ia=sheet.origin==='construto'&&sheet.constructUpgrade==='IA Tática';
-  return penalty+'<p>A Tensão é o número que você precisa alcançar. Pergunte ao Editor qual é a Tensão. Se estiver disputando com alguém, informe o total que essa pessoa tirou.</p><div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
+  return '<p>A Tensão é o número que você precisa alcançar. Pergunte ao Editor qual é a Tensão. Se estiver disputando com alguém, informe o total que essa pessoa tirou.</p><div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
     numeric('Tensão ou total do oponente', 'target', 15, -500, 500) +
-    select('Referência de dificuldade · Tier '+sheet.tier,'difficulty',tensionOptions(sheet.tier,sheet.attrs[attributes[0]])) + edge +
+    select('Referência de dificuldade · Tier '+sheet.tier,'difficulty',tensionOptions(sheet.tier,sheet.attrs[attributes[0]])) +
     (stats.predator?check('predator','Teste de visão ou olfato · Vantagem'):'')+
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +
     (contexts.length?select('Situação', 'context',option('','Teste comum')+contexts.map(([id,label])=>option(id,label)).join('')):'')+
@@ -189,8 +237,10 @@ export function combatDialog(kind, sheet, base) {
       (ia?select('IA Tática','tactical',Array.from({length:1+Math.min(stats.currentDeterm,tierNumber(sheet.tier)*2)},(_,n)=>option(n,'+'+n+' · '+n+' DET')).join('')):'')+'</fieldset>':'')+
     (sheet.scene.biochemicalTarget ? '<label class="field">Alvo da interação<input name="subject" maxlength="120" value="'+esc(sheet.scene.biochemicalTarget)+'"></label>' : '')+
     '<label class="field">Dado que valeu (se já rolou)<input type="number" name="enteredFace" min="1" max="20"></label>'+
-    check('opposed', 'Teste Oposto · compare os totais') +
-    '<p class="fine muted">A Torre já considera a condição Ferido e os Status que afetam o Atributo. Em uma disputa, marque Teste Oposto. Se houver empate, role de novo.</p>';
+    check('opposed', 'Teste Oposto · compare os totais')+penalty+
+    (sheet.scene.statuses.includes('Cego')?check('visual','A ação depende da visão'):'')+
+    (sheet.scene.statuses.includes('Invisível')?check('needsSeen','A ação depende de alguém me ver'):'')+
+    edgeFields()+'<p class="fine muted" data-test-total></p>';
 }
 
 export function playCorrectionFields(sheet, stats) {

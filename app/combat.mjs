@@ -1,3 +1,4 @@
+import { consumeEdges, damageEdgeInstruction, edgeAdjustment, edgeSource, edgeSummary, sceneEdgeSources, settleEdges } from './roll-edges.mjs';
 import { applyEffectValues, tickEffects } from './scene-effects.mjs';
 import { defendAgainst, resolveCheck } from './check-resolution.mjs';
 import {withGrants,powerEnabled,actionQuote} from './power-play.mjs';
@@ -10,7 +11,7 @@ import { randomIndex } from './randomness.mjs';
 
 export const rollDie = (sides, crypto) => randomIndex(sides, crypto) + 1;
 
-export const edgeAdjustment = edge => Math.sign(edge) * Math.max(0, Math.abs(edge) - 1) * 2;
+export { edgeAdjustment };
 
 export function rollCheck({ modifier, target, edge = 0, fixed = false, attack = false }, crypto) {
   const dice = fixed ? [20] : [rollDie(20, crypto)];
@@ -21,14 +22,34 @@ export function rollCheck({ modifier, target, edge = 0, fixed = false, attack = 
   return {dice,face,modifier:modifier+adjustment,total,target,...resolveCheck({total,target,face,fixed,attack})};
 }
 
-export function attributeEdge(sheet, attribute, attack = false) {
-  const { conditions, statuses } = sheet.scene;
-  return 0 - Number(!!sheet.scene.sensoryPenalty) - Number(conditions.includes('Ferido') && !sheet.perfectBody) -
-    Number(attack && statuses.includes('Caído')) -
-    Number(statuses.includes('Abalado') && ['Mente', 'Espírito'].includes(attribute)) -
-    Number(statuses.includes('Enfraquecido') && attribute === 'Potência') -
-    Number(statuses.includes('Exausto') && ['Potência', 'Resistência', 'Mente'].includes(attribute));
+function attributeSources(sheet, attribute, attack=false) {
+  const {conditions,statuses}=sheet.scene;
+  return [
+    sheet.scene.sensoryPenalty && edgeSource('Estímulo intenso',-1),
+    conditions.includes('Ferido') && edgeSource('Ferido',-1,{reason:sheet.perfectBody?'Corpo Perfeito':''}),
+    attack&&statuses.includes('Caído') && edgeSource('Caído',-1),
+    statuses.includes('Abalado')&&['Mente','Espírito'].includes(attribute) && edgeSource('Abalado',-1),
+    statuses.includes('Enfraquecido')&&attribute==='Potência' && edgeSource('Enfraquecido',-1),
+    statuses.includes('Exausto')&&['Potência','Resistência','Mente'].includes(attribute) && edgeSource('Exausto',-1),
+  ].filter(Boolean);
 }
+
+export function attributeEdge(sheet, attribute, attack=false) {
+  return settleEdges(attributeSources(sheet,attribute,attack)).net;
+}
+
+function visibilitySources(sheet,stats,{visual,fear,unseen,needsSeen}={}) {
+  const olfactory=stats.powerGrade('hiperosmia')>=2 ? 'Visão Olfativa' : '';
+  const {statuses,environment}=sheet.scene;
+  return [
+    visual&&statuses.includes('Cego') && edgeSource('Cego',-1,{reason:olfactory}),
+    unseen && edgeSource('Alvo invisível ou encoberto',-1,{reason:olfactory}),
+    needsSeen&&statuses.includes('Invisível') && edgeSource('Invisível · precisa ser visto',-1),
+    fear&&(statuses.includes('Assustado')||sheet.origin==='marciano'&&environment.fire) && edgeSource('Assustado · fonte do medo',-1),
+  ].filter(Boolean);
+}
+
+const reportEdges = result => result.advantages.length || result.disadvantages.length || result.excluded.length ? edgeSummary(result) : '';
 
 export function combatValues(sheet, stats = calculate(sheet)) {
   if(stats.inCombat) return stats;
@@ -181,57 +202,75 @@ export function testContexts(sheet,stats){
   if(sheet.skills.includes('Olhar do Forasteiro')) options.push(['search','Procurar ou perceber · Mente']);
   return options;
 }
-export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0, context='',sense='',predator=false, paid=false, tactical=0, enteredFace=0, subject='' }, crypto) {
-  if (!attributes.includes(attribute) || !Number.isInteger(target) || !Number.isInteger(edge) ||
-      !Number.isInteger(modifier) || actionsForTurn(sheet) === 0) return false;
-  if (actions && (sheet.scene.mode !== 'resgate' || opposed || !canPayAction(sheet, stats, actions, 0, false))) return false;
-  if (enteredFace && (!Number.isInteger(enteredFace) || enteredFace < 1 || enteredFace > 20 || actions === 3)) return false;
+const knowledgeEdge=(key)=>edgeSource(key==='investigacao'?'Lupa na Mão (Investigação)':knowledgeById[key].name);
+
+export function testQuote(sheet,stats,{attribute,target,edge=0,modifier,opposed,actions=0,context='',sense='',predator=false,
+    paid=false,tactical=0,subject='',sources=[],visual=false,fear=false,needsSeen=false}) {
+  if (!attributes.includes(attribute)||!Number.isInteger(target)||!Number.isInteger(edge)||!Number.isInteger(modifier)) return null;
   const mind=attribute==='Mente';
   const tracking=context==='track';
-  const sources=[];
+  const found=[];
   const situation=knowledgeSituations.find(([key,id])=>id===context&&knows(sheet,stats,key));
-  if(situation){
+  if (situation) {
     const [key,id,,attr,discount]=situation;
-    if(attr&&attribute!==attr || id==='medical'&&sheet.scene.mode!=='resgate') return false;
-    if(discount){if(!opposed) target-=discount;}
-    else sources.push(knowledgeById[key].name);
+    if (attr&&attribute!==attr || id==='medical'&&sheet.scene.mode!=='resgate') return null;
+    if (discount) {if (!opposed) target-=discount;}
+    else found.push(knowledgeEdge(key));
   }
-  if(tracking) for(const key of ['investigacao','sobrevivencia']) if(knows(sheet,stats,key)) sources.push(knowledgeById[key].name);
-  if(predator&&stats.predator) sources.push('Sentidos de Predador');
-  if(attribute==='Potência'&&stats.adapted('Força do Urso')||attribute==='Agilidade'&&stats.adapted('Agilidade Felina')) modifier+=stats.mimic;
-  if(sheet.scene.sceneUses.includes('memory')) sources.push('Absorção de Memória');
-  if(sheet.origin==='meta-animal' && (mind||attribute==='Agilidade') && (tracking||context==='wild')) sources.push('Sobrevivência Selvagem');
-  if(mind && context==='search' && sheet.skills.includes('Olhar do Forasteiro')) sources.push('Olhar do Forasteiro');
-  if(mind && tracking && stats.powerGrade('hiperosmia')) sources.push('Rastreador Supremo');
-  const social = ['social','disguise','authority','crime','peer'].includes(context);
-  const biochemical = social && subject.trim() && slug(subject) === slug(sheet.scene.biochemicalTarget);
-  if (biochemical) sources.push('Análise Bioquímica');
+  if (tracking) for (const key of ['investigacao','sobrevivencia']) if (knows(sheet,stats,key)) found.push(knowledgeEdge(key));
+  if (predator&&stats.predator) found.push(edgeSource('Sentidos de Predador'));
+  if (attribute==='Potência'&&stats.adapted('Força do Urso')||attribute==='Agilidade'&&stats.adapted('Agilidade Felina')) modifier+=stats.mimic;
+  if (sheet.scene.sceneUses.includes('memory')) found.push(edgeSource('Absorção de Memória'));
+  if (sheet.origin==='meta-animal'&&(mind||attribute==='Agilidade')&&(tracking||context==='wild')) found.push(edgeSource('Sobrevivência Selvagem'));
+  if (mind&&['search','clues'].includes(context)&&sheet.skills.includes('Olhar do Forasteiro')) {
+    found.push(edgeSource('Olhar do Forasteiro'));
+    if (knows(sheet,stats,'investigacao') && context==='search') found.push(knowledgeEdge('investigacao'));
+  }
+  if (mind&&tracking&&stats.powerGrade('hiperosmia')) found.push(edgeSource('Rastreador Supremo'));
+  const social=['social','disguise','authority','crime','peer'].includes(context);
+  const biochemical=social&&subject.trim()&&slug(subject)===slug(sheet.scene.biochemicalTarget);
+  if (biochemical) found.push(edgeSource('Análise Bioquímica'));
   const sensory=stats.powerRows.find(row=>['visao-especial','olfato-especial','audicao-especial'].includes(row.key)&&row.key===sense);
-  if(sense && (!sensory || !mind)) return false;
-  if(tracking && sensory?.choices?.some(c=>c.key==='olfato-especial:faro-rastreador')) sources.push('Faro Rastreador');
-  if(!Number.isInteger(tactical)||tactical<0||tactical>2*tierNumber(sheet.tier)||
-     (tactical && (!mind||sheet.origin!=='construto'||sheet.constructUpgrade!=='IA Tática'))) return false;
-  const prepaid=sense==='olfato-especial' && sheet.scene.sceneUses.includes('scent');
+  if (sense&&(!sensory||!mind)) return null;
+  if (tracking&&sensory?.choices?.some(c=>c.key==='olfato-especial:faro-rastreador')) found.push(edgeSource('Faro Rastreador'));
+  if (!Number.isInteger(tactical)||tactical<0||tactical>2*tierNumber(sheet.tier)||
+     (tactical&&(!mind||sheet.origin!=='construto'||sheet.constructUpgrade!=='IA Tática'))) return null;
+  const prepaid=sense==='olfato-especial'&&sheet.scene.sceneUses.includes('scent');
   const det=tactical+(sensory&&!paid&&!prepaid?detCost(sheet,1,0,true):0);
-  if(det>stats.currentDeterm) return false;
-  if(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) sources.push('Empatia Volátil');
-  edge+=sources.length-Number(['social','disguise','authority','crime','peer'].includes(context)&&sheet.scene.sceneUses.includes('case-active'));
-  const bonus = stats.attrs[attribute] + modifier + 2*(sensory?.grade||0) + tactical;
-  const finalEdge = edge + attributeEdge(sheet,attribute) + Number(actions === 2);
-  const roll = enteredFace ? {
-    dice:[enteredFace],face:enteredFace,modifier:bonus+edgeAdjustment(finalEdge),
-    total:enteredFace+bonus+edgeAdjustment(finalEdge),target,
-  } : rollCheck({modifier:bonus,target,edge:finalEdge,fixed:actions===3},crypto);
-  Object.assign(roll, resolveCheck({...roll,fixed:actions===3,opposed}));
-  if (biochemical) sheet.scene.biochemicalTarget = '';
-  sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='memory');
-  if(prepaid) sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='scent');
-  if (actions||det) payAction(sheet, stats, actions,det);
+  if (sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) found.push(edgeSource('Empatia Volátil'));
+  if (social&&sheet.scene.sceneUses.includes('case-active')) found.push(edgeSource('Caso Arquivado',-1));
+  if (actions===2) found.push(edgeSource('2 Ações de Resgate'));
+  const kind=opposed?'opposed':sheet.scene.mode==='resgate'?'rescue':'test';
+  const edges=settleEdges([...found,...attributeSources(sheet,attribute),...visibilitySources(sheet,stats,{fear,visual,needsSeen}),
+    ...sceneEdgeSources(sheet,stats,kind),...sources],{fixed:actions===3,legacy:edge});
+  const bonus=stats.attrs[attribute]+modifier+2*(sensory?.grade||0)+tactical;
+  return {edges,bonus,target,det,prepaid,sensory,biochemical};
+}
+
+export function rollAttribute(sheet,stats,args,crypto) {
+  const {attribute,opposed,actions=0,enteredFace=0,tactical=0}=args;
+  if (actionsForTurn(sheet)===0) return false;
+  if (actions&&(sheet.scene.mode!=='resgate'||opposed||!canPayAction(sheet,stats,actions,0,false))) return false;
+  if (enteredFace&&(!Number.isInteger(enteredFace)||enteredFace<1||enteredFace>20||actions===3)) return false;
+  const quote=testQuote(sheet,stats,args);
+  if (!quote) return false;
+  const {edges,bonus,target,det,prepaid,sensory,biochemical}=quote;
+  if (det>stats.currentDeterm) return false;
+  const roll=enteredFace?{
+    dice:[enteredFace],face:enteredFace,modifier:bonus+edges.adjustment,total:enteredFace+bonus+edges.adjustment,target,
+  }:rollCheck({modifier:bonus,target,edge:edges.net,fixed:edges.fixed},crypto);
+  Object.assign(roll,resolveCheck({...roll,fixed:edges.fixed,opposed}),{edges});
+  if (biochemical) sheet.scene.biochemicalTarget='';
+  sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='memory'&&(!prepaid||id!=='scent'));
+  if (actions||det) payAction(sheet,stats,actions,det);
+  consumeEdges(sheet.scene,edges);
   afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;
-  sheet.scene.lastTest = roll.almost || 0;
-  sheet.scene.lastTestCut = !!roll.mitigates;
-  recordPlay(sheet, [attribute,...sources,sensory && powerById[sensory.key].name+' +'+2*sensory.grade,tactical && 'IA +'+tactical,det && '−'+det+' DET'].filter(Boolean).join(' · ') + ' · ' + checkText(roll) + (opposed ? ' · total oposto ' + target : ' · Tensão ' + target));
+  sheet.scene.lastTest=roll.almost||0;
+  sheet.scene.lastTestCut=!!roll.mitigates;
+  recordPlay(sheet,[attribute,reportEdges(edges),sensory&&powerById[sensory.key].name+' +'+2*sensory.grade,
+    tactical&&'IA +'+tactical,det&&'−'+det+' DET'].filter(Boolean).join(' · ')+' · '+checkText(roll)+
+    (opposed?' · total oposto ':' · Tensão ')+target);
   return roll;
 }
 
@@ -287,7 +326,7 @@ export function attackOptions(sheet, stats) {
     const pierce=!ranged && item.weaponType==='Perfurante'?stats.pierce:0;
     const impact=!ranged && item.weaponType==='Contundente'?stats.impact:0;
     const weapon={ id: 'gear-' + item.id, label: (item.name || (ranged ? 'Arma à distância' : 'Arma marcial')) + ' · ' + reach,
-      ...melee, melee:!ranged, ignore:impact+(item.material==='promecio'?tierNumber(sheet.tier):0),
+      ...melee, melee:!ranged, ranged, reach, ignore:impact+(item.material==='promecio'?tierNumber(sheet.tier):0),
       note:[item.weaponType,item.material==='kryptonita'?'Kryptonita · fraqueza kryptoniana (p. 70)':'',
         ranged && ['promecio','kryptonita'].includes(item.material)?'Munição especial · no fim da Cena de uso, role '+stats.die+'. Com 1, ela acaba.':''].filter(Boolean).join(' · '),
       attack: stats.attack + Number(ranged) + atlante + iconic + pierce, bonus: (ranged ? stats.aim : melee.bonus + 1 + stats.rhythm) + iconic + pierce };
@@ -363,7 +402,8 @@ function parseDamage(value) {
   return { count: Number(match[1] || 1), sides: Number(match[2]), bonus: Number(match[3] || 0) };
 }
 
-export function attackQuote(sheet,stats,attack,{actions,edge=0,precise=false,powerful=false,penaltyStep=5}) {
+export function attackQuote(sheet,stats,attack,{actions,edge=0,precise=false,powerful=false,penaltyStep=5,
+    sources=[],damageSources=[],fear=false,visual=true,unseen=false,range=''}) {
   const id=attack.id;
   const extra = Boolean(powerful && attack.melee && stats.powerGrade('superforca'));
   if (!Number.isInteger(penaltyStep) || penaltyStep < 0 || penaltyStep > 5) return null;
@@ -373,17 +413,31 @@ export function attackQuote(sheet,stats,attack,{actions,edge=0,precise=false,pow
   const costDet = detCost(sheet, (attack.det ?? attack.traitCost ?? 0) + Number(extra) + Number(precise), costActions, Boolean(attack.det || extra || precise));
   if ((stats.naturalWeaponBonus>=2 && sheet.scene.sceneUses.includes('feral')) || (unarmed && stats.jab)) penaltyStep = Math.min(4,penaltyStep);
   const penalty = penaltyStep * (sheet.scene.attackCount + sheet.scene.recoveryActions);
-  return {extra,costActions,costDet,penalty,edge:edge + Number(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) + Number(!!stats.quickDraw && !sheet.scene.firstAttackDone) + attributeEdge(sheet, attack.attribute || 'Precisão', true) + Number(actions === 2 && !attack.required)};
+  const sourcesHere=[
+    ...attributeSources(sheet,attack.attribute||'Precisão',true),
+    ...visibilitySources(sheet,stats,{visual,unseen,fear}),
+    ...sceneEdgeSources(sheet,stats,'attack'),
+  ];
+  if (sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) sourcesHere.push(edgeSource('Empatia Volátil'));
+  if (stats.quickDraw&&!sheet.scene.firstAttackDone) sourcesHere.push(edgeSource('Saque Rápido'));
+  if (actions===2&&!attack.required) sourcesHere.push(edgeSource('Ataque Concentrado'));
+  const distance=['Adjacente','Próximo','Afastado','Distante'];
+  if (attack.ranged===true&&distance.includes(range)&&(range==='Adjacente'||distance.indexOf(range)>distance.indexOf(attack.reach)))
+    sourcesHere.push(edgeSource('Alcance do ataque à distância',-1));
+  const edges=settleEdges([...sourcesHere,...sources],{fixed:actions===3,legacy:edge});
+  const damageEdges=settleEdges([...sceneEdgeSources(sheet,stats,'damage'),...damageSources]);
+  return {extra,costActions,costDet,penalty,edge:edges.net,edges,damageEdges};
 }
 
-export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, reroll, powerful, precise = false, penaltyStep = 5 }, crypto) {
+export function rollAttack(sheet,stats,args,crypto) {
+  const {id,actions,target,modifier,edge=0,reroll,precise=false,damageMode='die'}=args;
   if(stats.energyForm||stats.swarm) return false;
   const attack = attackOptions(sheet, stats).find((item) => item.id === id);
   if (!attack || ![1, 2, 3].includes(actions) || !Number.isInteger(target) || !Number.isInteger(modifier) ||
       !Number.isInteger(edge) || (attack.det && actions !== (attack.required||1))) return false;
-  const quote=attackQuote(sheet,stats,attack,{actions,edge,precise,powerful,penaltyStep});
+  const quote=attackQuote(sheet,stats,attack,args);
   if(!quote) return false;
-  const {extra,costActions,costDet,penalty}=quote;
+  const {extra,costActions,costDet,penalty,edges,damageEdges}=quote;
   if (!canPayAction(sheet, stats, costActions, costDet, false)) return false;
   const precisionDie = precise ? rollDie(attack.sides,crypto) : 0;
   const roll = rollCheck({ modifier: attack.attack + modifier + precisionDie - penalty, target,
@@ -391,30 +445,64 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
     fixed: actions === 3, attack: true }, crypto);
   afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;
-  let message = attack.label + (precise ? ' · Golpe Preciso +' + precisionDie : '') + ' · ' + checkText(roll) + ' · Defesa ' + target;
+  roll.edges=edges;
+  const attackEdges=reportEdges(edges);
+  let message=attack.label+(precise?' · Golpe Preciso +'+precisionDie:'')+(attackEdges?' · '+attackEdges:'')+
+    ' · '+checkText(roll)+' · Defesa '+target;
   const critical = roll.outcome === 'Página Dupla';
   if (roll.total >= target) {
     if (attack.manualDamage) message += ' · Dano a resolver na mesa: ' + attack.manualDamage;
     else if (attack.fixedDamage != null) message += ' · Dano fixo ' + attack.fixedDamage;
     else {
-      const dice = Array.from({ length: (critical ? (attack.criticalCount ?? attack.count*2) : attack.count) + Number(extra)*(critical?2:1) }, () => {
-        const first = rollDie(attack.sides, crypto);
-        const second = attack.natural && reroll && first === 1 ? rollDie(attack.sides, crypto) : null;
-        return { value: second ?? first, text: second == null ? String(first) : '1→' + second };
-      });
-      const damage = Math.max(0, dice.reduce((sum, die) => sum + die.value, attack.bonus));
-      message += ' · Dano ' + damage + ' ' + attack.type + ' antes de RD [' + dice.map((die) => die.text).join(', ') +
-        ']' + (attack.bonus ? ' ' + (attack.bonus > 0 ? '+' : '−') + ' ' + Math.abs(attack.bonus) : '');
+      const count=(critical?(attack.criticalCount??attack.count*2):attack.count)+Number(extra)*(critical?2:1);
+      const damage=rollDamage({count,sides:attack.sides,modifier:attack.bonus,reroll:attack.natural&&reroll,
+        edges:damageEdges,mode:damageMode},crypto);
+      if (reportEdges(damageEdges)) message+=' · Fontes do Dano: '+
+        edgeSummary(damageEdges,'d'+attack.sides,damageEdgeInstruction(damageEdges,count,attack.sides,damageMode));
+      message+=' · Dano '+damage.total+' '+attack.type+' antes de RD ['+damage.dice+']'+
+        (damage.modifier?' '+(damage.modifier>0?'+':'−')+' '+Math.abs(damage.modifier):'');
+      roll.damage=damage;
+      consumeEdges(sheet.scene,damageEdges);
     }
     if (attack.note) message += ' · '+attack.note;
     if (attack.ignore) message += ' · Ignora ' + attack.ignore + ' de RD';
     if (attack.arc && critical) message += ' · Alvo Atordoado por 1 Rodada';
   }
   payAction(sheet, stats, costActions, costDet);
+  consumeEdges(sheet.scene,edges);
   sheet.scene.attackCount++;
   sheet.scene.firstAttackDone=true;
   recordPlay(sheet, message);
   return roll;
+}
+
+export function rollDamage({count,sides,modifier,edges,mode='die',reroll},crypto) {
+  const die=()=>{
+    const first=rollDie(sides,crypto);
+    if (!reroll||first!==1) return {value:first,text:String(first)};
+    const second=rollDie(sides,crypto);
+    return {value:second,text:'1→'+second};
+  };
+  const choose=(a,b)=>edges.net>0?a.value>=b.value?a:b:a.value<=b.value?a:b;
+  const pool=()=>{
+    const dice=Array.from({length:count},()=>{
+      const first=die();
+      if (!edges.net||mode==='pool') return first;
+      const second=die();
+      const chosen=choose(first,second);
+      return {value:chosen.value,text:first.text+'/'+second.text+'→'+chosen.value};
+    });
+    return {value:dice.reduce((sum,d)=>sum+d.value,0),text:dice.map(d=>d.text).join(', ')};
+  };
+  const first=pool();
+  let value=first.value,dice=first.text;
+  if (edges.net&&mode==='pool') {
+    const second=pool();
+    value=choose(first,second).value;
+    dice=first.text+' / '+second.text+' → '+value;
+  }
+  const bonus=modifier+edges.adjustment;
+  return {total:Math.max(0,value+bonus),modifier:bonus,dice};
 }
 
 export function resolveIncomingAttack(sheet, stats, {total, face, fixed, reaction, physical}) {

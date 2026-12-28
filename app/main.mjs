@@ -1,9 +1,10 @@
+import { edgeKinds } from './roll-edges.mjs';
 import { actorFields, publishedActorRows } from './editor-roster.mjs';
 import { actorFromBook, actorRules, normalizeActor, runActor } from './editor-actors.mjs';
 import { publishedActors } from './published-actors.mjs';
 import { buildFields, buildResult, planBuild } from './build-plan.mjs';
 import { effectTargets, effectWindows, normalizeEffects } from './scene-effects.mjs';
-import { consultResult, tensionOptions, updateConsult } from './table-consult.mjs';
+import { consultResult, tensionOptions, updateConsult, updateConsultEdges } from './table-consult.mjs';
 import { sheetPdf } from './sheet-pdf.mjs';
 import {changeEnvironment} from './origin-play.mjs';
 import { watchUpdates } from './updates.mjs';
@@ -23,7 +24,7 @@ import {
 } from './play.mjs';
 import { analyzeBiochemistry,resolveIncomingAttack,situationAttribute,cloneTest,cloneResolve,payAction,diceText,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
-import { updateAttackPreview,technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
+import { rollArgs,updateAttackPreview,updateTestPreview,technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
 import { archiveView, priceDescription, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
@@ -732,6 +733,11 @@ function openCombatDialog({ id }) {
       '<label class="field">Quantidade de Turnos ou Rodadas<input type="number" name="remaining" value="1" min="1" max="100" required></label>'+
       '<label class="field">Valor que muda<select name="target">'+options(effectTargets,'','Só acompanhar')+'</select></label>'+
       '<label class="field">Ajuste<input type="number" name="delta" value="0" min="-100" max="100" required></label></div>'+
+      '<div class="form-grid two"><label class="field">Rolagem afetada<select name="edgeKind">'+
+      options(Object.entries(edgeKinds).map(([id,name])=>({id,name})),'','Nenhuma')+'</select></label>'+
+      '<label class="field">Como afeta a rolagem<select name="edgeDirection">'+
+      options([{id:'0',name:'Sem efeito'},{id:'1',name:'Vantagem'},{id:'-1',name:'Desvantagem'}],'0')+'</select></label></div>'+
+      '<label class="checkbox"><input type="checkbox" name="once"> Vale apenas para a próxima rolagem desse tipo</label>'+
       '<label class="field">Efeito em jogo<textarea name="note" rows="2" maxlength="500"></textarea></label>';
   }
   else if (id === 'pocket') fields = gadgetDialog(sheet);
@@ -751,6 +757,7 @@ function openCombatDialog({ id }) {
     (references.length ? '<div class="context-rules">' + references.join('') + '</div>' : '') +
     '<div class="button-row"><button type="submit" class="btn primary">'+esc(id==='damage'?'Aplicar dano':id==='correct'?'Salvar correções':combatTitles[id])+'</button>'+button('Cancelar','close-dialog',null,'btn')+'</div></form>');
   if(id==='attack') updateAttackPreview(dialog.querySelector('#combat-form'),sheet);
+  if(id==='test') updateTestPreview(dialog.querySelector('#combat-form'),sheet);
 }
 
 const combatOperations = {
@@ -766,17 +773,8 @@ const combatOperations = {
   biochem: (sheet,stats,data) => analyzeBiochemistry(sheet,stats,{
     subject:data.get('subject'),social:data.has('social'),adjacent:data.has('adjacent'),
   }),
-  attack: (sheet, stats, data) => rollAttack(sheet, stats, {
-    id: data.get('id'), actions: Number(data.get('actions')), target: Number(data.get('target')),
-    edge: Number(data.get('edge'))-Number(data.has('fear')), modifier: Number(data.get('modifier')), reroll: data.has('reroll'),
-    precise: data.has('precise'), powerful: data.has('powerful'),
-  }),
-  test: (sheet, stats, data) => rollAttribute(sheet, stats, {
-    enteredFace:Number(data.get('enteredFace')),subject:data.get('subject')||'',
-    predator:data.has('predator'),context:data.get('context'),sense:data.get('sense'),tactical:Number(data.get('tactical')),
-    attribute: data.get('attribute'), target: Number(data.get('target')), edge: Number(data.get('edge'))-Number(data.has('fear')),
-    modifier: Number(data.get('modifier')), opposed: data.has('opposed'), actions: Number(data.get('actions')),
-  }),
+  attack: (sheet, stats, data) => rollAttack(sheet,stats,rollArgs(data,'attack')),
+  test: (sheet, stats, data) => rollAttribute(sheet,stats,rollArgs(data,'test')),
   damage: (sheet, stats, data) => receiveDamage(sheet, stats, {
     absorb:data.get('absorb'),physical:data.has('physical'),immune:data.has('immune'),trigger:data.has('trigger'),raw: Number(data.get('raw')), rd: data.get('rdMode')==='projectile'?'projectile':data.get('rdMode')==='ignore'?0:data.get('rdMode')==='custom'?Number(data.get('rd')):undefined, critical: data.has('critical'),
     condition: data.has('condition'), isAttack: data.has('isAttack'),
@@ -1460,8 +1458,10 @@ function findManual(query) {
 
 document.addEventListener('input', (event) => {
   const control = event.target;
-  if(['modifier','edge'].includes(control.name) && control.form?.dataset.kind==='attack') updateAttackPreview(control.form,currentSheet());
+  if(control.form?.dataset.kind==='attack' && (control.name==='modifier'||/^(roll|damage)-(advantage|disadvantage)$/.test(control.name)))
+    updateAttackPreview(control.form,currentSheet());
   if(control.name==="quantity" && control.form?.dataset.kind==="action") updateActionFields(control.form,currentSheet(),false);
+  if (control.form?.id==='table-consult' && control.name.startsWith('consult-')) updateConsultEdges(control.form);
   if (control.id==='actor-query') {
     main.querySelector('#actor-catalog').innerHTML=publishedActorRows(control.value);
     return;
@@ -1522,6 +1522,7 @@ document.addEventListener('input', (event) => {
     const group=dialog.querySelector('.mind-options');
     if(group) group.hidden=group.disabled=control.value!=='Mente';
   }
+  if(control.form?.dataset.kind==='test') updateTestPreview(control.form,currentSheet());
   if (control.id === 'catalog-query' && state.modal?.type === 'catalog') {
     const list=dialog.querySelector('#catalog-results');
     list.innerHTML=libraryRows(state.modal.list,control.value,currentSheet());
@@ -1575,6 +1576,7 @@ document.addEventListener('change', (event) => {
     }
   }
   if(control.form?.dataset.kind==='attack') updateAttackPreview(control.form,currentSheet());
+  if(control.form?.dataset.kind==='test') updateTestPreview(control.form,currentSheet());
   if (control.name === 'kind' && ['editor-scene-form', 'editor-scene-edit'].includes(control.form?.id)) {
     const catastrophe = control.value === 'catastrophe';
     control.form.querySelector('[data-catastrophe-fields]').hidden = !catastrophe;

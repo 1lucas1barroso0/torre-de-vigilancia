@@ -1,6 +1,7 @@
 // Referência em texto próprio. As páginas são da edição brasileira do Livro Básico.
 export const manualRules = [
   ['testes', 'Testes e recursos', [
+    ['Vantagem e Desvantagem', '34 e 209', 'Conte cada fonte independente uma vez e cancele Vantagem e Desvantagem em pares. A primeira que sobrar faz rolar duas vezes e escolher o maior ou o menor dado. A partir da segunda, some +2 ou −2 por fonte extra. Fontes de Teste de Ataque e de Dano são apuradas separadamente. Se a ficha já aplicou um efeito, use apenas aquela entrada. Com face fixa, use 20 e aplique os ajustes numéricos que restarem. Quando houver vários dados de Dano, combine com o Editor como a Vantagem afeta o conjunto.'],
     ['Quase! e Corte Editorial', '211–212', 'Se faltar pouco para alcançar a Tensão, você pode usar Quase! assim que souber o resultado. Gaste 1 DET por ponto que faltar. Se tirar 1 no dado ou ficar 10 pontos ou mais abaixo da Tensão, ocorre um Corte Editorial. Nesse caso, o gasto só permite transformar o Corte em uma falha comum.'],
     ['Teste Oposto', '212', 'Cada lado rola com o Atributo que corresponde à abordagem. Vence o maior total. Em empate, repita o Teste. Como a comparação é entre resultados, efeitos que precisam de uma Tensão não se aplicam.'],
     ['Dado de Dano em um passo', '209', 'A ordem é d6, d8, d12. Um aumento além do d12 concede Vantagem nesse dado. Divisões são arredondadas para baixo salvo quando uma regra especificar outra coisa.'],

@@ -1,3 +1,4 @@
+import { edgeKinds } from './roll-edges.mjs';
 import { effectWindows } from './scene-effects.mjs';
 import {powerEnabled,powerState} from './power-play.mjs';
 import {originPanel} from './origin-view.mjs';
@@ -468,7 +469,8 @@ function playView(sheet, base, crisisLocked, undo) {
   const effectActions=section('Efeitos em cena','Registre mudanças que ainda dependem das escolhas do Editor.',
     '<div class="button-row">'+button('Registrar efeito','combat-dialog','plus','btn','data-id="effect"')+'</div>'+
     sheet.scene.effects.map(effect=>'<p><strong>'+esc(effect.name)+'</strong> · '+esc([
-      effect.target&&effect.target+' '+sign(effect.delta),['turn','round'].includes(effect.window)?effect.remaining+' '+effectWindows[effect.window]:effectWindows[effect.window],
+      effect.target&&effect.target+' '+sign(effect.delta),effect.edgeKind&&effect.edgeDirection&&
+      (effect.edgeDirection>0?'Vantagem':'Desvantagem')+' em '+edgeKinds[effect.edgeKind],effect.once?'Próxima rolagem':'',['turn','round'].includes(effect.window)?effect.remaining+' '+effectWindows[effect.window]:effectWindows[effect.window],
       effect.power&&!stats.powerGrade(effect.power)?'Suspenso com o Poder':'',effect.note].filter(Boolean).join(' · '))+' '+
       button('Encerrar efeito','scene-end-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+'</p>').join('')+
     (base.powerRows.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+

@@ -70,7 +70,8 @@ export function rosterView(actors,scenes,undo) {
   return '<section id="fichas-do-editor" class="panel manual-chapter"><h3>Ameaças e Legados</h3>'+
     (undo?button('Desfazer alteração de ficha','undo','history','btn','data-scope="editorActors"'):'')+
     '<div class="manual-reference-grid">'+actors.map(actor=>actorCard(actor,scenes)).join('')+'</div>'+
-    '<div class="button-row">'+button('Criar ficha do Editor','editor-actor-new',null,'btn primary')+'</div>'+
+    '<div class="button-row">'+button('Criar ficha do Editor','editor-actor-new',null,'btn primary')+
+    '<a class="btn" href="#resolver-na-mesa">Resolver uma rolagem</a></div>'+
     '<details data-disclosure="actor-catalog"><summary>Consultas e fichas publicadas</summary>'+
     '<label class="field">Buscar por nome, Tier ou papel<input id="actor-query" type="search"></label>'+
     '<div id="actor-catalog" class="manual-reference-grid">'+publishedActorRows()+'</div></details></section>';
