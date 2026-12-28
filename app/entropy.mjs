@@ -1,3 +1,4 @@
+import { powerLimitations } from './power-limitations.mjs';
 import { normalizeEffects } from './scene-effects.mjs';
 import {originState} from './origin-play.mjs';
 import { decisions } from './decisions.mjs';
@@ -42,6 +43,7 @@ export function normalizeRow(raw) {
   const value = record(raw);
   return {
     id: safeId(value.id),
+    conflictId: typeof value.conflictId==='string'&&/^[\w-]{1,95}$/.test(value.conflictId)?value.conflictId:'',
     key: clean(value.key, 95),
     addedFor: clean(value.addedFor,95),
     name: clean(value.name, 180),
@@ -53,13 +55,15 @@ export function normalizeRow(raw) {
     gradeDiscount: integer(value.gradeDiscount, 0, 10000),
     extraFreeGrades: integer(value.extraFreeGrades, 0, 100),
     approvedLimitations: clean(value.approvedLimitations, 4000),
+    limitationDecision: ['distinct','included'].includes(value.limitationDecision)?value.limitationDecision:'',
     approvedAccess: value.approvedAccess === true,
+    grantCondition: clean(value.grantCondition, 350).trim(),
     approvedGrade: integer(value.approvedGrade, 0, 100),
     kitAdded: value.kitAdded === true,
     equipped: value.equipped === true,
     attack: integer(value.attack, -100, 100),
     damage: clean(value.damage, 85),
-    answers: Object.fromEntries(Object.entries(record(value.answers)).filter(([k])=>/^[a-z][a-zA-Z0-9]{0,32}$/.test(k)).slice(0,60).map(([k,v])=>[k,clean(v,350)])),
+    answers: Object.fromEntries(Object.entries(record(value.answers)).filter(([k])=>/^[a-z][a-zA-Z0-9]{0,32}$/.test(k)).slice(0,60).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,clean(v,350)])),
     damageAttribute: ['Potência', 'Espírito','Mente','Precisão'].includes(value.damageAttribute) ? value.damageAttribute : '',
     reach: clean(value.reach, 50),
     damageType: damageTypes.includes(value.damageType) ? value.damageType : '',
@@ -71,6 +75,57 @@ export function normalizeRow(raw) {
     equipmentKind: uniqueEquipmentKinds.includes(value.equipmentKind) ? value.equipmentKind : '',
     choices: Array.from(takeList(value.choices, 15), (row) => ({ key: clean(row?.key, 170), detail: clean(row?.detail, 120) })),
   };
+}
+
+function normalizePurchases(raw,type) {
+  const entries=new Set();
+  const versions=new Map();
+  const ids=new Set();
+  const result=[];
+  for (const row of takeList(raw).map(normalizeRow)) {
+    const {id,conflictId,...contents}=row;
+    const identity=conflictId||id;
+    const signature=JSON.stringify(contents);
+    if (!canRepeatPurchase(type,row.key)&&entries.has(signature)) continue;
+    entries.add(signature);
+    if (!versions.has(identity)) versions.set(identity,new Set());
+    const group=versions.get(identity);
+    if (group.has(signature)) continue;
+    group.add(signature);
+    if (ids.has(id)) {
+      row.id=uid();
+      row.conflictId=identity;
+    }
+    ids.add(row.id);
+    result.push(row);
+  }
+  for (const row of result) {
+    if (row.conflictId&&versions.get(row.conflictId).size===1) row.conflictId='';
+  }
+  return result;
+}
+
+const repeatablePurchases = {
+  powers:['treinamento-adicional','equipamento-unico'],
+  knowledge:['academico'],
+  traits:['pet','veiculo-especial'],
+  equipment:[],
+  attacks:[],
+};
+
+export const canRepeatPurchase=(type,key)=>!key||['equipment','attacks'].includes(type)||repeatablePurchases[type]?.includes(key);
+
+export function appliedPurchases(rows,type) {
+  const keys=new Set();
+  const identities=new Set();
+  const seen=rows.filter(row=>{
+    const identity=row.conflictId||row.id;
+    if (identities.has(identity)||(!canRepeatPurchase(type,row.key)&&keys.has(row.key))) return false;
+    if (identity) identities.add(identity);
+    keys.add(row.key);
+    return true;
+  });
+  return seen.length===rows.length?rows:seen;
 }
 
 function validDataImage(value) {
@@ -148,6 +203,8 @@ export function normalizeSheet(raw) {
       lastTest: integer(tracked.lastTest, 0, 1000),
       lastTestCut: tracked.lastTestCut === true,
       biochemicalTarget: clean(tracked.biochemicalTarget,120),
+      grantStates: Object.fromEntries(Object.entries(record(tracked.grantStates)).filter(([id,enabled])=>
+        /^[A-Za-z0-9_-]{1,95}$/.test(id)&&typeof enabled==='boolean').slice(0,100)),
       blockedPowers: [...new Set(takeList(tracked.blockedPowers,100).map(id=>known(id,powerById)).filter(Boolean))],
       effects: normalizeEffects(tracked.effects),
       reputation: integer(tracked.reputation ?? 0, -3, 3),
@@ -163,7 +220,7 @@ export function normalizeSheet(raw) {
     }
   }
   for (const field of textFields) sheet[field] = clean(value[field], ['history', 'notes'].includes(field) ? 9000 : 1200);
-  for (const field of listFields) sheet[field] = takeList(value[field]).map(normalizeRow);
+  for (const field of listFields) sheet[field] = normalizePurchases(value[field],field);
   // Guarde respostas de benefícios inativos sem convertê-los em compras.
   sheet.savedGrants={};
   for(const type of ['traits','knowledge','powers']){
@@ -243,10 +300,17 @@ export const royalOptions = ['aerocinese','criocinese','eletrocinese','hidrocine
 export function originBenefits(sheet) {
   const origin = originById[sheet.origin];
   const spec = origin?.grants ?? {};
-  const powers = { ...spec.powers };
+  const powers = {};
+  const powerSources = {};
+  const addPower=(key,amount,source)=>{
+    if (amount<=0) return;
+    powers[key]=(powers[key]??0)+amount;
+    (powerSources[key]??=[]).push({amount,source});
+  };
+  for (const [key,amount] of Object.entries(spec.powers??{})) addPower(key,amount,'Origem '+origin.name);
   const skills = new Set(spec.knowledge ?? []);
   const traits = new Set(spec.traits ?? []);
-  if (origin?.gift?.powers.includes(sheet.originGift)) powers[sheet.originGift] = 1;
+  if (origin?.gift?.powers.includes(sheet.originGift)) addPower(sheet.originGift,1-(powers[sheet.originGift]??0),origin.gift.label);
   if (sheet.origin === 'humano' || sheet.origin === 'clone') {
     if (known(sheet.originKnowledge, knowledgeById)) skills.add(sheet.originKnowledge);
   }
@@ -256,20 +320,19 @@ export function originBenefits(sheet) {
   if (sheet.skills.includes('Olhar do Forasteiro')) skills.add('investigacao');
   if (sheet.skills.includes('Criado em Laboratório') && labOptions.includes(sheet.labKnowledge)) skills.add(sheet.labKnowledge);
   if (sheet.skills.some(name => ['Sangue Azul','Auxílio da Tropa'].includes(name))) traits.add('afiliacao');
-  if (grantedOptions(sheet).includes(sheet.skillPower)) powers[sheet.skillPower] = (powers[sheet.skillPower] ?? 0) + 1;
+  if (grantedOptions(sheet).includes(sheet.skillPower)) {
+    const skill=['Artista Marcial','Fluidez Marcial','Conhecimento Tecnológico'].find(name=>sheet.skills.includes(name));
+    addPower(sheet.skillPower,1,skill);
+  }
   if (sheet.skills.includes('Herança Real') && royalOptions.includes(sheet.royalPower))
-    powers[sheet.royalPower] = Math.max(powers[sheet.royalPower] ?? 0, Math.min(3,tierNumber(sheet.tier)));
+    addPower(sheet.royalPower,Math.min(3,tierNumber(sheet.tier))-(powers[sheet.royalPower]??0),'Herança Real');
   const hasTrait = (id) => traits.has(id) || sheet.traits.some(({ key }) => key === id);
   const training=sheet.traits.find(t=>t.key==='metalutador')?.answers?.training;
   const martial=martialPowers.find(id=>powerById[id].name===training);
-  if(martial) powers[martial]=(powers[martial]||0)+1;
+  if(martial) addPower(martial,1,'Metalutador');
   if (hasTrait('bilionario')) traits.add('recursos-financeiros');
   if (hasTrait('perene') && pereneKnowledge.includes(sheet.pereneKnowledge)) skills.add(sheet.pereneKnowledge);
-  return { powers, knowledge: skills, traits };
-}
-
-export function approvedLimitations(item) {
-  return [...new Set((item.approvedLimitations ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+  return { powers, powerSources, knowledge: skills, traits };
 }
 
 const accessException = (sheet, item) => sheet.homebrew && item?.approvedAccess;
@@ -315,7 +378,7 @@ export function chooseKitPower(sheet,key){
   if(old?.kitAdded){
     if(old.grade<=(gifts[old.key]||0)+1 && !old.note && !old.limited && !old.equipped && !old.choices.length &&
        !old.damageAttribute && !Object.keys(old.answers).length && old.pax==null && old.gradePax==null &&
-       !old.approvedAccess && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
+       !old.approvedAccess && !old.grantCondition && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
       sheet.powers=sheet.powers.filter(t=>t!==old);
     else old.kitAdded=false;
   }
@@ -327,51 +390,64 @@ export function chooseKitPower(sheet,key){
   else sheet.powers.push(normalizeRow({key,grade,kitAdded:true}));
 }
 
-export function powerPrice(sheet, item, gifts = originBenefits(sheet).powers) {
-  const option = powerById[item.key];
-  const inherent = gifts[item.key] ?? 0;
-  const inside = inOriginKit(sheet, option);
-  const exception = accessException(sheet, item);
-  const free = Number(Boolean(item.key && sheet.freePower === item.key && qualifiesForFreeGrade(sheet, option, item)));
-  const extra = sheet.homebrew ? item.extraFreeGrades || 0 : 0;
-  const paid = Math.max(0, item.grade - inherent - free - extra);
-  const quoted = (total, rate = null) => ({ total, rate, paid, free: item.grade - paid });
-  if (item.pax != null && (sheet.homebrew || item.key === 'pedra-filosofal')) return quoted(item.pax);
-  if (item.key === 'treinamento-adicional' && !sheet.homebrew) return quoted(option.pax * (inside || !sheet.origin ? 1 : 2));
-  const unique = item.key === 'equipamento-unico';
-  const base = unique ? embeddedPowerById[item.embeddedPower]?.pax : option?.pax;
-  const custom = sheet.homebrew ? item.gradePax : null;
-  if (unique && custom == null && !(sheet.homebrew && (item.gradeDiscount || item.extraFreeGrades || item.approvedLimitations)))
-    return quoted(base == null ? null : item.grade * (base + 2), base == null ? null : base + 2);
-  if (!paid) return quoted(0);
-  if (custom == null && base == null) return quoted(null);
-  const elevated = sheet.origin === 'novo-deus' && tierNumber(sheet.tier) >= 4 && sheet.exclusivePower === item.key;
-  const carrier = option?.group === 'Artefato' && sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===option.name);
-  // Livro, pp. 53 e 191. Graus concedidos não alteram a tarifa das compras seguintes.
-  const martialRate = sheet.origin === 'metahumano' && martialPowers.includes(item.key) &&
-    sheet.traits.some(t=>t.key==='metalutador' && t.answers?.training===option.name);
-  const multiplier = inside || exception || martialRate || elevated || carrier || !sheet.origin || !option || unique ? 1 : 2;
-  const magicDiscount = Number(sheet.origin === 'homo-magi' && option?.group === 'Magia' && option.id === sheet.magicTradition);
-  const officialLimitation = Number(item.limited === true && option?.group !== 'Artefato');
-  const customLimitations = sheet.homebrew ? approvedLimitations(item).length : 0;
-  const discount = sheet.homebrew ? item.gradeDiscount || 0 : 0;
-  const initialRate = custom ?? (base + (unique ? 2 : 0));
-  const floor = officialLimitation || customLimitations ? 2 : 0;
-  const rate = Math.max(floor, initialRate - magicDiscount - officialLimitation - customLimitations - discount) * multiplier;
-  return quoted(paid * rate, rate);
-}
-
-export function quotePower(sheet, item, gifts) {
-  return powerPrice(sheet, item, gifts).total;
-}
-
-function duplicates(rows) {
-  const counts = new Map();
-  for (const item of rows) {
-    if (!item.key) continue;
-    counts.set(item.key, (counts.get(item.key) ?? 0) + 1);
+export function powerQuote(sheet,item,gifts=originBenefits(sheet)) {
+  const option=powerById[item.key];
+  const inherent=gifts.powers[item.key]??0;
+  const inside=inOriginKit(sheet,option);
+  const exception=accessException(sheet,item);
+  const free=Number(Boolean(item.key&&sheet.freePower===item.key&&qualifiesForFreeGrade(sheet,option,item)));
+  const extra=sheet.homebrew?item.extraFreeGrades||0:0;
+  const paid=Math.max(0,item.grade-inherent-free-extra);
+  const sources=[
+    ...(gifts.powerSources?.[item.key]??[]),...(free?[{amount:free,source:'Grau gratuito do kit de Origem'}]:[]),
+    ...(extra?[{amount:extra,source:'Homebrew aprovado'}]:[]),
+  ];
+  let slots=item.grade-paid;
+  const freeSources=sources.flatMap(({amount,source})=>{
+    const used=Math.min(slots,amount);
+    slots-=used;
+    return used?[{amount:used,source}]:[];
+  });
+  const unique=item.key==='equipamento-unico';
+  const base=unique?embeddedPowerById[item.embeddedPower]?.pax:option?.pax;
+  const custom=sheet.homebrew?item.gradePax:null;
+  const initialRate=custom??(base==null?null:base+(unique?2:0));
+  const limitations=powerLimitations(sheet,item,option);
+  const magicDiscount=Number(sheet.origin==='homo-magi'&&option?.group==='Magia'&&option.id===sheet.magicTradition);
+  const discount=sheet.homebrew?item.gradeDiscount||0:0;
+  const quoted=(total,rate=null,{manual=false,floor=0,multiplier=1}={})=>({
+    total,rate,paid,free:item.grade-paid,freeSources,initialRate,customRate:custom!=null,
+    limitations,magicDiscount,discount,manual,floor,multiplier,
+  });
+  if (item.pax!=null&&(sheet.homebrew||item.key==='pedra-filosofal')) return quoted(item.pax,null,{manual:true});
+  if (item.key==='treinamento-adicional'&&!sheet.homebrew) {
+    const multiplier=inside||!sheet.origin?1:2;
+    return quoted(option.pax*multiplier,option.pax*multiplier,{multiplier});
   }
-  return [...counts].filter(([, count]) => count > 1).map(([id]) => id);
+  if (unique&&custom==null&&!(sheet.homebrew&&(discount||extra||item.approvedLimitations)))
+    return quoted(base==null?null:item.grade*(base+2),base==null?null:base+2);
+  if (!paid) return quoted(0);
+  if (initialRate==null) return quoted(null);
+  const elevated=sheet.origin==='novo-deus'&&tierNumber(sheet.tier)>=4&&sheet.exclusivePower===item.key;
+  const carrier=option?.group==='Artefato'&&sheet.traits.some(t=>t.key==='portador'&&t.answers?.artifact===option.name);
+  // Livro, pp. 53 e 191. Graus concedidos não alteram a tarifa das compras seguintes.
+  const martialRate=sheet.origin==='metahumano'&&martialPowers.includes(item.key)&&
+    sheet.traits.some(t=>t.key==='metalutador'&&t.answers?.training===option.name);
+  const multiplier=inside||exception||martialRate||elevated||carrier||!sheet.origin||!option||unique?1:2;
+  const minimum=limitations.entries.length?2:0;
+  const net=initialRate-magicDiscount-limitations.entries.length-discount;
+  const rate=Math.max(minimum,net)*multiplier;
+  return quoted(paid*rate,rate,{floor:net<minimum?minimum:0,multiplier});
+}
+
+export function powerPrice(sheet,item,powers) {
+  const benefits=originBenefits(sheet);
+  const {total,rate,paid,free}=powerQuote(sheet,item,powers?{...benefits,powers}:benefits);
+  return {total,rate,paid,free};
+}
+
+export function quotePower(sheet,item,powers) {
+  return powerPrice(sheet,item,powers).total;
 }
 
 export function equipmentCost(item) {
@@ -400,16 +476,30 @@ export function calculate(sheet, activeRows) {
   const tier = tiers[sheet.tier];
   const number = tierNumber(sheet.tier);
   const gifts = originBenefits(sheet);
-  const powerRows = activeRows ?? resolvedPowers(sheet, gifts.powers);
+  const allPowerRows=activeRows??resolvedPowers(sheet,gifts.powers);
+  const powerRows=appliedPurchases(allPowerRows,'powers');
   const warnings = [];
   const errors = [];
   const review = [];
   const report = (list, message, step, resource, field) => {
     list.push(message);
-    if (step) review.push({ message, step, resource, field });
+    if (step&&!review.some(item=>item.message===message&&item.step===step&&item.resource===resource&&item.field===field))
+      review.push({ message, step, resource, field });
   };
   const warn = (...args) => report(warnings, ...args);
   const error = (message, step, resource) => report(errors, message, step, resource);
+  const selected={
+    powers:powerRows,knowledge:appliedPurchases(sheet.knowledge,'knowledge'),
+    traits:appliedPurchases(sheet.traits,'traits'),equipment:appliedPurchases(sheet.equipment,'equipment'),
+    attacks:appliedPurchases(sheet.attacks,'attacks'),
+  };
+  for (const [type,rows,index] of [['powers',allPowerRows,powerById],['knowledge',sheet.knowledge,knowledgeById],
+    ['traits',sheet.traits,traitById],['equipment',sheet.equipment,equipmentById],['attacks',sheet.attacks,{}]]) {
+    for (const row of rows.filter(item=>!selected[type].includes(item))) {
+      const name=row.name||index[row.key]?.name||'Item sem nome';
+      error(name+' tem outro registro na ficha. Confira qual deve contar.',type==='powers'?'powers':'resources',row.id);
+    }
+  }
   const attributeCost = attributes.reduce((sum, attr) => {
     const level = sheet.attrs[attr];
     if (level % 3 || (sheet.tier !== 'S' && level > tier.attribute)) {
@@ -519,9 +609,10 @@ export function calculate(sheet, activeRows) {
       }
       if (firstPassives > 1) error('Escolha até uma técnica passiva entre as duas iniciais de ' + title + '.', 'powers', item.id);
     }
-    const cost = quotePower(sheet, item, gifts.powers);
-    if (sheet.homebrew && item.pax != null && (item.gradePax != null || item.gradeDiscount || item.extraFreeGrades || item.approvedLimitations))
-      warn('Apague o custo total de '+title+' para aplicar as regras por Grau.', 'powers', item.id);
+    const price=powerQuote(sheet,item,gifts);
+    const cost=price.total;
+    if (price.limitations.conflict) warn('Confirme se a limitação opcional de '+title+' já está nas limitações aprovadas.',
+      'powers',item.id,'powers.'+item.id+'.limitationDecision');
     if (cost == null) warn('Informe o custo de ' + title + ' em PAX.', 'powers', item.id);
     else costs.powers += cost;
     if (power && origin) {
@@ -595,11 +686,8 @@ export function calculate(sheet, activeRows) {
   if (uniqueItems > Math.max(1, Math.floor(activeAttrs.Espírito / 3))) error('O limite de Equipamentos Únicos portados depende do Espírito. Confira quais o herói leva.', 'powers');
   if (metaMax > 1) error('Na criação de Metahumano, apenas um Poder pode alcançar o teto do Tier.', 'powers');
   if (outsideArtifacts > Number(portador)) error('Artefatos fora do kit exigem Portador para cada acesso permitido.', 'powers');
-  for (const key of duplicates(sheet.powers)) {
-    if (key !== 'treinamento-adicional' && key !== 'equipamento-unico') error('Poder repetido: ' + (powerById[key]?.name ?? key) + '.', 'powers');
-  }
-  const hasTrait = (id) => gifts.traits.has(id) || sheet.traits.some(({ key }) => key === id);
-  const hasKnowledge = (id) => gifts.knowledge.has(id) || sheet.knowledge.some(({ key }) => key === id);
+  const hasTrait=(id)=>gifts.traits.has(id)||selected.traits.some(({key})=>key===id);
+  const hasKnowledge=(id)=>gifts.knowledge.has(id)||selected.knowledge.some(({key})=>key===id);
   if (hasTrait('forca-interior')) {
     if (sheet.origin !== 'humano') error('Força Interior exige a Origem Humano.', 'resources');
     activeAttrs.Mente += 2;
@@ -614,12 +702,12 @@ export function calculate(sheet, activeRows) {
   if (hasTrait('magia-falada') && !powerRows.some(({ key }) => powerById[key]?.group === 'Magia')) error('Magia Falada exige Magia.', 'resources');
   if (hasTrait('motorista-fantastico') && !hasKnowledge('pilotagem')) error('Motorista Fantástico exige Pilotagem.', 'resources');
   if (hasTrait('metalutador') && sheet.origin !== 'metahumano') error('Metalutador exige a Origem Metahumano.', 'resources');
-  for (const item of sheet.knowledge) {
+  for (const item of selected.knowledge) {
     const option = knowledgeById[item.key];
     costs.knowledge += quoteResource(sheet, 'knowledge', item, gifts);
     if (!option && !item.name.trim()) warn('Complete o nome de um Conhecimento.', 'resources', item.id);
   }
-  for (const item of sheet.traits) {
+  for (const item of selected.traits) {
     const option = traitById[item.key];
     if (option?.expansion && !sheet.expansion) error('Ative Vanguard Bay para usar ' + option.name + '.', 'tier');
     costs.traits += quoteResource(sheet, 'traits', item, gifts);
@@ -627,14 +715,8 @@ export function calculate(sheet, activeRows) {
     if (!option && !item.name.trim()) warn('Complete o nome de um Traço.', 'resources', item.id);
   }
   if (hasTrait('casca-grossa')) rd += 2;
-  for (const key of duplicates(sheet.traits)) {
-    if (!['pet', 'veiculo-especial'].includes(key)) error('Traço repetido: ' + (traitById[key]?.name ?? key) + '.', 'resources');
-  }
-  for (const key of duplicates(sheet.knowledge)) {
-    if (key !== 'academico') error('Conhecimento repetido: ' + (knowledgeById[key]?.name ?? key) + '.', 'resources');
-  }
   let armorCount = 0;
-  for (const item of sheet.equipment) {
+  for (const item of selected.equipment) {
     const gear = equipmentById[item.key];
     costs.equipment += quoteResource(sheet, 'equipment', item, gifts);
     if (gear?.group === 'Arma' && item.key === 'arma-marcial' && !item.weaponType) warn('Escolha o tipo da arma marcial.', 'resources', item.id);
@@ -681,7 +763,7 @@ export function calculate(sheet, activeRows) {
   attackBonus += tier.attack + activeAttrs.Precisão;
   return {
     effects,attached,quickDraw,aim,rhythm,impact:blades('mestre-do-impacto'),pierce:blades('mestre-da-perfuracao'),
-    sniper:shooter('franco-atirador'),precise: !!trained('golpe-preciso'), jab: !!trained('jab-direto'), pugilist, martialArtist, budget, spent, left, costs, attrs: activeAttrs, powerRows, gifts, warnings, errors, review, maxDeterm, currentDeterm,
+    sniper:shooter('franco-atirador'),precise: !!trained('golpe-preciso'), jab: !!trained('jab-direto'), pugilist, martialArtist, budget, spent, left, costs, attrs: activeAttrs, powerRows:allPowerRows, selected, gifts, warnings, errors, review, maxDeterm, currentDeterm,
     defense, rd: Math.max(0, rd), initiative, attack: attackBonus, die: tier.die, naturalWeaponBonus,
   };
 }

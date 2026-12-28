@@ -1,5 +1,20 @@
-import { edgeKinds } from './roll-edges.mjs';
-import { attributes } from './entropy-data.mjs';
+import { attributes, slug } from './entropy-data.mjs';
+
+export const edgeKinds = {test:'Teste comum',opposed:'Teste Oposto',rescue:'Teste de Resgate',attack:'Teste de Ataque',damage:'Dano'};
+
+export const sceneEffectIdentity = effect => JSON.stringify([
+  slug(effect.name),effect.power,slug(effect.source??''),effect.target,effect.edgeKind,
+]);
+
+export function activeSceneEffects(effects) {
+  const seen=new Set();
+  return effects.filter(effect=>{
+    const id=sceneEffectIdentity(effect);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
 
 const integer = (value,min,max) => Math.max(min,Math.min(max,Math.trunc(Number(value))||0));
 export const effectTargets = [...attributes,'Defesa','RD','Iniciativa','Determinação máxima'];
@@ -7,14 +22,26 @@ export const effectWindows = {'turn':'Turnos','round':'Rodadas','scene':'Até o 
 const clean=(value,size)=>typeof value==='string'?value.trim().slice(0,size):'';
 
 export function normalizeEffects(raw) {
-  return (Array.isArray(raw)?raw:[]).slice(0,30).filter(row=>row&&typeof row.id==='string'&&/^[\w-]{1,95}$/.test(row.id)&&clean(row.name,120))
+  const rows=(Array.isArray(raw)?raw:[]).slice(0,30).filter(row=>row&&typeof row.id==='string'&&/^[\w-]{1,95}$/.test(row.id)&&clean(row.name,120))
     .map(row=>({
-      id:row.id,name:clean(row.name,120),note:clean(row.note,500),power:clean(row.power,95),
+      id:row.id,name:clean(row.name,120),note:clean(row.note,500),power:clean(row.power,95),source:clean(row.source,120),
       window:Object.hasOwn(effectWindows,row.window)?row.window:'scene',remaining:integer(row.remaining,1,100),
       target:effectTargets.includes(row.target)?row.target:'',delta:integer(row.delta,-100,100),
       edgeKind:Object.hasOwn(edgeKinds,row.edgeKind)?row.edgeKind:'',
       edgeDirection:integer(row.edgeDirection,-1,1),once:row.once===true||row.once==='on',
     }));
+  const seen=new Map();
+  const result=[];
+  for (const row of rows) {
+    const {id,...data}=row;
+    const versions=seen.get(id)??new Set();
+    const signature=JSON.stringify(data);
+    if (versions.has(signature)) continue;
+    result.push(versions.size?{...row,id:globalThis.crypto.randomUUID()}:row);
+    versions.add(signature);
+    seen.set(id,versions);
+  }
+  return result;
 }
 
 export function tickEffects(scene,window) {

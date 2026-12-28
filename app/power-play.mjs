@@ -1,5 +1,13 @@
 import {effectivePower,linkedPowers} from './rule-options.mjs';
 
+export function grantCondition(sheet,item){
+  if(sheet.homebrew&&item.grantCondition&&linkedPowers(item).length)
+    return {label:item.grantCondition,enabled:sheet.scene.grantStates?.[item.id]===true,custom:true};
+  if(item.key==='pedra-filosofal')
+    return {label:'Pedra em mãos',enabled:sheet.scene.grantStates?.[item.id]!==false,custom:false};
+  return null;
+}
+
 export function powerEnabled(sheet,item){
   if(['exoesqueleto','equipamento-unico','armadura-egide','garra-de-horus'].includes(item.key)) return item.equipped;
   const gate={'ampulheta-do-homem-hora':'hour','mochila-a-jato':'jet','o-escaravelho':'scarab',
@@ -13,7 +21,7 @@ export function withGrants(sheet,rows){
   let changed=false,flight=false;
   for(const item of rows){
     if(!powerEnabled(sheet,item)||['aliado-robotico','mecha-gigante'].includes(item.key)) continue;
-    const granted=linkedPowers(item);
+    const granted=grantCondition(sheet,item)?.enabled===false ? [] : linkedPowers(item);
     if(item.key==='equipamento-unico') granted.push(effectivePower(item));
     for(const child of granted){
       const key=child.key;
@@ -21,7 +29,7 @@ export function withGrants(sheet,rows){
       if(key==='disparo-energetico') continue;
       const prev=byKey.get(key);
       if(!prev || prev.grade<child.grade){
-        const row={...child,id:'grant-'+item.id+'-'+key,source:item.key,pax:null,granted:true};
+        const row={...child,id:'grant-'+item.id+'-'+key,source:item.key,parentId:item.id,pax:null,granted:true};
         byKey.set(key,row);
         changed=true;
       }

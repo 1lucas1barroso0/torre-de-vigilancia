@@ -1,8 +1,10 @@
+import { powerById } from './entropy-data.mjs';
+import { activeSceneEffects } from './scene-effects.mjs';
+export { edgeKinds } from './scene-effects.mjs';
 import { slug } from './entropy-data.mjs';
 
 export const edgeAdjustment = value => Math.sign(value)*Math.max(0,Math.abs(value)-1)*2;
 export const edgeSource = (label, direction=1, details={}) => ({label,direction,...details});
-export const edgeKinds = {test:'Teste comum',opposed:'Teste Oposto',rescue:'Teste de Resgate',attack:'Teste de Ataque',damage:'Dano'};
 
 const aliases = new Map([
   ['investigacao','lupa-na-mao'],
@@ -22,14 +24,17 @@ export function readEdgeSources(data, prefix='roll') {
 export function settleEdges(sources=[], {fixed=false, legacy=0}={}) {
   const advantages=[], disadvantages=[], excluded=[];
   const seen=new Set();
+  const names=new Set();
   for(const source of sources) {
     if (!source?.label || ![1,-1].includes(source.direction)) continue;
-    const key=source.direction+':'+sourceKey(source.label);
-    if (seen.has(key)) {
+    const name=source.direction+':'+sourceKey(source.label);
+    const key=source.source?name+':'+sourceKey(source.source):name;
+    if (seen.has(key)||!source.source&&names.has(name)) {
       excluded.push({...source,reason:'Fonte já contada'});
       continue;
     }
     seen.add(key);
+    names.add(name);
     if (source.reason) excluded.push(source);
     else (source.direction>0?advantages:disadvantages).push(source);
   }
@@ -57,20 +62,22 @@ export function damageEdgeInstruction(result,count,sides,mode) {
 
 export function edgeSummary(result, roll, instruction=edgeInstruction(result,roll)) {
   const {advantages,disadvantages,canceled,excluded}=result;
-  const names = (items) => items.map(item=>item.label).join(', ');
+  const names = (items) => items.map(edgeLabel).join(', ');
   return [
     advantages.length && 'Vantagem: '+names(advantages),
     disadvantages.length && 'Desvantagem: '+names(disadvantages),
-    excluded.length && excluded.map(item=>item.label+' · '+item.reason).join(', '),
+    excluded.length && excluded.map(item=>edgeLabel(item)+' · '+item.reason).join(', '),
     canceled>0 && canceled+' '+(canceled===1?'par cancelado':'pares cancelados'),
     instruction,
   ].filter(Boolean).join(' · ');
 }
 
+export const edgeLabel=source=>[source.label,source.source].filter(Boolean).join(' · ');
+
 export function sceneEdgeSources(sheet,stats,kind) {
-  return sheet.scene.effects.filter(effect=>effect.edgeKind===kind&&effect.edgeDirection)
+  return activeSceneEffects(sheet.scene.effects).filter(effect=>effect.edgeKind===kind&&effect.edgeDirection)
     .map(effect=>edgeSource(effect.name,effect.edgeDirection,{
-      effectId:effect.id,once:effect.once,
+      effectId:effect.id,once:effect.once,source:effect.source||powerById[effect.power]?.name,
       reason:effect.power&&!stats.powerGrade(effect.power)?'Poder suspenso':'',
     }));
 }

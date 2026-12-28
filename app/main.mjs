@@ -3,9 +3,10 @@ import { actorFields, publishedActorRows } from './editor-roster.mjs';
 import { actorFromBook, actorRules, normalizeActor, runActor } from './editor-actors.mjs';
 import { publishedActors } from './published-actors.mjs';
 import { buildFields, buildResult, planBuild } from './build-plan.mjs';
-import { effectTargets, effectWindows, normalizeEffects } from './scene-effects.mjs';
+import { effectTargets, effectWindows, normalizeEffects, sceneEffectIdentity } from './scene-effects.mjs';
 import { consultResult, tensionOptions, updateConsult, updateConsultEdges } from './table-consult.mjs';
 import { sheetPdf } from './sheet-pdf.mjs';
+import {grantCondition} from './power-play.mjs';
 import {changeEnvironment} from './origin-play.mjs';
 import { watchUpdates } from './updates.mjs';
 import { beginTransfer, hasWorkspaceData, mergeWorkspace, receiveTransfer } from './address-transfer.mjs';
@@ -13,7 +14,7 @@ import { canonicalUrl, legacyOrigin, publicRoutes, siteName } from './site.mjs';
 import { categoryById, dcById } from './dc-data.mjs';
 import { available, compatibleDraft, conceptToSheet, nextRouletteStage, normalizeDraft, settle, stages } from './concept.mjs';
 import { attributes, conditions, equipmentById, powerById, slug } from './entropy-data.mjs';
-import { removeLinkedPurchase, catalogPlan, normalizeRow, chooseKitPower, archetypeSlots, calculate, inOriginKit, integer, newSheet, normalizeSheet, powerPrice, quotePower, quoteResource, sheetIssues, sheetReview, sign, uid } from './entropy.mjs';
+import { canRepeatPurchase, removeLinkedPurchase, catalogPlan, normalizeRow, chooseKitPower, archetypeSlots, calculate, inOriginKit, integer, newSheet, normalizeSheet, powerQuote, quotePower, quoteResource, sheetIssues, sheetReview, sign, uid } from './entropy.mjs';
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
@@ -27,7 +28,7 @@ import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAb
 import { rollArgs,updateAttackPreview,updateTestPreview,technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
 import { editorSceneFields } from './editor-view.mjs';
-import { archiveView, priceDescription, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
+import { archiveView, powerPriceLines, collections, libraryRows, printableSheet, sheetGuide, sheetView, suggestedSheetStep, tabs } from './sheet-view.mjs';
 import { createBackup, loadCrisisEdition, loadWorkspace, parseBackup, saveWorkspace } from './storage.mjs';
 import { button, esc, icon, options } from './ui.mjs';
 import { dcReferenceView, footer, header, homeView, randomPool, randomView, roletasView, sourcesView } from './views.mjs';
@@ -302,7 +303,18 @@ function updateInline(sheet) {
   }
   for (const cell of main.querySelectorAll('[data-price-detail]')) {
     const row=stats.powerRows.find(item=>item.id===cell.dataset.priceDetail);
-    if (row) cell.textContent=priceDescription(powerPrice(sheet,row,stats.gifts.powers));
+    if (!row) continue;
+    const price=powerQuote(sheet,row,stats.gifts);
+    const content=powerPriceLines(price);
+    if (cell.innerHTML!==content) cell.innerHTML=content;
+    const panel=cell.closest('.resource-row');
+    const optional=panel?.querySelector('[data-optional-description]');
+    if(optional) optional.hidden=price.limitations.mirrored;
+    const decision=panel?.querySelector('[data-price-decision]');
+    if (decision) {
+      decision.hidden=!price.limitations.overlap;
+      decision.querySelector('select').value=row.limitationDecision;
+    }
   }
   for (const cell of main.querySelectorAll('[data-cost]')) cell.textContent = number(stats.costs[cell.dataset.cost]) + ' PAX';
   for (const cell of main.querySelectorAll('[data-attr]')) {
@@ -323,8 +335,8 @@ function updateInline(sheet) {
     const row = (type === 'powers' ? stats.powerRows : sheet[type]).find((item) => item.id === id);
     if (!row) continue;
     if (type === 'powers') {
-      const price = quotePower(sheet, row, stats.gifts.powers);
-      label.textContent = (price == null ? 'Definir custo' : price + ' PAX') + ' · Grau ' + row.grade;
+      const price = powerQuote(sheet, row, stats.gifts).total;
+      label.textContent = (!stats.selected.powers.includes(row)?'Em revisão · fora do total':price == null ? 'Definir custo' : price + ' PAX') + ' · Grau ' + row.grade;
     } else if (type === 'attacks') {
       label.textContent = [sign(stats.attack + row.attack), diceText(row.damage)].filter(Boolean).join(' · ');
     } else {
@@ -502,6 +514,7 @@ function addRow(type, key) {
   const group = collections[type];
   if (!sheet || !group || (key && !Object.hasOwn(group.index, key))) return;
   if (!key && type !== 'attacks' && !sheet.homebrew) return;
+  if (!canRepeatPurchase(type,key)&&sheet[type].some(item=>item.key===key)) return;
   const plan=catalogPlan(sheet,type,key);
   if(plan.reason && !(sheet.homebrew && type==='powers' && key)) return;
   if (dialog.open) dialog.close();
@@ -720,25 +733,28 @@ const combatReferences = {
   initiative: ['Iniciativa, Turno e Rodada'], plot: ['Pontos de Roteiro', ...reviravoltas], edition: ['Pontos de Roteiro'],
 };
 
-function openCombatDialog({ id }) {
+function openCombatDialog({ id, effectId }) {
   const sheet = currentSheet();
   if (!sheet || !Object.hasOwn(combatTitles, id)) return;
   let fields;
   if (id==='effect') {
     const stats=calculate(sheet);
-    fields='<p>Use para uma transformação, configuração ou consequência que o Editor confirmou. Registre apenas o que ainda não foi aplicado pela Torre.</p>'+
-      '<label class="field">Nome<input name="name" required maxlength="120"></label>'+
-      '<label class="field">Poder que sustenta o efeito<select name="power">'+options(stats.powerRows.filter(row=>powerById[row.key]).map(row=>({id:row.key,name:powerById[row.key].name})),'','Independente de Poder')+'</select></label>'+
-      '<div class="form-grid two"><label class="field">Duração<select name="window">'+options(Object.entries(effectWindows).map(([id,name])=>({id,name})),'scene')+'</select></label>'+
-      '<label class="field">Quantidade de Turnos ou Rodadas<input type="number" name="remaining" value="1" min="1" max="100" required></label>'+
-      '<label class="field">Valor que muda<select name="target">'+options(effectTargets,'','Só acompanhar')+'</select></label>'+
-      '<label class="field">Ajuste<input type="number" name="delta" value="0" min="-100" max="100" required></label></div>'+
+    const effect=sheet.scene.effects.find(item=>item.id===effectId)??{};
+    fields='<p>Registre o ajuste que o Editor confirmou. Se duas fontes concedem o mesmo efeito, identifique cada fonte.</p>'+
+      '<input type="hidden" name="effectId" value="'+esc(effect.id)+'">'+
+      '<div class="form-grid two"><label class="field">Nome<input name="name" required maxlength="120" value="'+esc(effect.name)+'"></label>'+
+      '<label class="field">Fonte na cena<input name="source" maxlength="120" value="'+esc(effect.source)+'" placeholder="Ex. nome do aliado"></label></div>'+
+      '<label class="field">Poder que sustenta o efeito<select name="power">'+options(stats.selected.powers.filter(row=>powerById[row.key]).map(row=>({id:row.key,name:powerById[row.key].name})),effect.power??'','Independente de Poder')+'</select></label>'+
+      '<div class="form-grid two"><label class="field">Duração<select name="window">'+options(Object.entries(effectWindows).map(([id,name])=>({id,name})),effect.window??'scene')+'</select></label>'+
+      '<label class="field">Quantidade de Turnos ou Rodadas<input type="number" name="remaining" value="'+(effect.remaining??1)+'" min="1" max="100" required></label>'+
+      '<label class="field">Valor que muda<select name="target">'+options(effectTargets,effect.target??'','Só acompanhar')+'</select></label>'+
+      '<label class="field">Ajuste<input type="number" name="delta" value="'+(effect.delta??0)+'" min="-100" max="100" required></label></div>'+
       '<div class="form-grid two"><label class="field">Rolagem afetada<select name="edgeKind">'+
-      options(Object.entries(edgeKinds).map(([id,name])=>({id,name})),'','Nenhuma')+'</select></label>'+
+      options(Object.entries(edgeKinds).map(([id,name])=>({id,name})),effect.edgeKind??'','Nenhuma')+'</select></label>'+
       '<label class="field">Como afeta a rolagem<select name="edgeDirection">'+
-      options([{id:'0',name:'Sem efeito'},{id:'1',name:'Vantagem'},{id:'-1',name:'Desvantagem'}],'0')+'</select></label></div>'+
-      '<label class="checkbox"><input type="checkbox" name="once"> Vale apenas para a próxima rolagem desse tipo</label>'+
-      '<label class="field">Efeito em jogo<textarea name="note" rows="2" maxlength="500"></textarea></label>';
+      options([{id:'0',name:'Sem efeito'},{id:'1',name:'Vantagem'},{id:'-1',name:'Desvantagem'}],String(effect.edgeDirection??0))+'</select></label></div>'+
+      '<label class="checkbox"><input type="checkbox" name="once"'+(effect.once?' checked':'')+'> Vale apenas para a próxima rolagem desse tipo</label>'+
+      '<label class="field">Efeito em jogo<textarea name="note" rows="2" maxlength="500">'+esc(effect.note)+'</textarea></label>';
   }
   else if (id === 'pocket') fields = gadgetDialog(sheet);
   else if (id === 'correct') fields = playCorrectionFields(sheet, combatValues(sheet));
@@ -762,9 +778,12 @@ function openCombatDialog({ id }) {
 
 const combatOperations = {
   effect: (sheet,stats,data) => {
-    if (!data.get('name')?.trim() || sheet.scene.effects.length>=30) return false;
-    sheet.scene.effects=normalizeEffects([...sheet.scene.effects,{...Object.fromEntries(data),id:uid()}]);
-    recordPlay(sheet,'Efeito em cena · '+data.get('name').trim());
+    const list=sheet.scene.effects;
+    const before=list.find(item=>item.id===data.get('effectId'));
+    const [effect]=normalizeEffects([{...Object.fromEntries(data),id:before?.id??uid()}]);
+    if (!effect||!before&&list.length>=30||list.some(item=>item!==before&&sceneEffectIdentity(item)===sceneEffectIdentity(effect))) return false;
+    sheet.scene.effects=before?list.map(item=>item===before?effect:item):[...list,effect];
+    recordPlay(sheet,(before?'Efeito atualizado':'Efeito em cena')+' · '+effect.name);
   },
   defend: (sheet,stats,data) => resolveIncomingAttack(sheet,stats,{
     total:Number(data.get('total')), face:Number(data.get('face')), fixed:data.has('fixed'),
@@ -948,7 +967,9 @@ document.addEventListener('submit', (event) => {
       const notice={scene:'Cena encerrada.',reset:'Mesa reiniciada.',edition:'Nova Edição iniciada.',correct:'Ajustes salvos.'}[form.dataset.kind];
       if(notice) toast(notice+' Você pode desfazer no painel de mesa.');
     }
-    else toast('Confira as Ações, a Determinação e os usos disponíveis.');
+    else toast(form.dataset.kind==='effect'?
+      'Confira se já existe um efeito com esse nome, fonte e finalidade. Edite o efeito existente ou identifique a outra fonte.':
+      'Confira as Ações, a Determinação e os usos disponíveis.');
   } catch {
     toast('A operação não pôde ser concluída. Confira o histórico antes de repetir.');
   }
@@ -964,12 +985,21 @@ const actions = {
     const sheet=currentSheet();
     if (sheet) openDialog('Planejar evolução',buildFields(sheet));
   },
+  'scene-grant': ({id}) => applyPlay(sheet=>{
+    const item=calculate(sheet).selected.powers.find(row=>row.id===id);
+    const condition=item&&grantCondition(sheet,item);
+    if(!condition) return false;
+    sheet.scene.grantStates[id]=!condition.enabled;
+    recordPlay(sheet,(item.name||powerById[item.key]?.name||'Poder')+
+      (condition.enabled?' · condição de acesso deixou de valer':' · condição de acesso cumprida'));
+  }),
   'scene-block-power': ({id}) => applyPlay(sheet=>{
     if (!calculate(sheet).powerRows.some(row=>row.key===id)) return false;
     const blocked=sheet.scene.blockedPowers;
     sheet.scene.blockedPowers=blocked.includes(id)?blocked.filter(key=>key!==id):[...blocked,id];
     recordPlay(sheet,powerById[id].name+(blocked.includes(id)?' · voltou a estar disponível':' · suspenso nesta Cena'));
   }),
+  'scene-edit-effect': ({id})=>openCombatDialog({id:'effect',effectId:id}),
   'scene-end-effect': ({id}) => applyPlay(sheet=>{
     sheet.scene.effects=sheet.scene.effects.filter(effect=>effect.id!==id);
   }),
@@ -1399,6 +1429,8 @@ function updateField(control, fullRender) {
       if(count) target.choices=target.choices.slice(0,count);
     }
     if(field==='origin' && target.origin==='mitico' && raw!=='mitico' && !target.limitName) target.limitType='';
+    if (path[0]==='powers'&&['note','approvedLimitations','limited'].includes(field)&&target[field]!==raw) target.limitationDecision='';
+    if(field==='grantCondition'&&target[field]!==raw) delete next.scene.grantStates[target.id];
     target[field] = raw;
     if (field === 'equipped' && raw) makeEquipped(next, path[0], target);
     if (field==='approvedAccess' && !raw && next.freePower===target.key && !inOriginKit(next,powerById[target.key])) next.freePower='';
@@ -1589,7 +1621,7 @@ document.addEventListener('change', (event) => {
     refreshRecovery();
   }
   else if (control.dataset.draft) changeDraft(control.dataset.draft, control.type === 'checkbox' ? control.checked : control.value);
-  else if (control.dataset.field && (['select-one', 'select-multiple', 'checkbox'].includes(control.type)||control.dataset.field.endsWith('.approvedGrade'))) updateField(control, true);
+  else if (control.dataset.field && (['select-one', 'select-multiple', 'checkbox'].includes(control.type)||/\.(?:approvedGrade|grantCondition)$/.test(control.dataset.field))) updateField(control, true);
   else if (control.dataset.skill) {
     const skill = control.dataset.skill;
     const sheet = currentSheet();

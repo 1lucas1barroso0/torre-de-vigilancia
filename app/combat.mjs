@@ -1,5 +1,5 @@
 import { consumeEdges, damageEdgeInstruction, edgeAdjustment, edgeSource, edgeSummary, sceneEdgeSources, settleEdges } from './roll-edges.mjs';
-import { applyEffectValues, tickEffects } from './scene-effects.mjs';
+import { activeSceneEffects, applyEffectValues, tickEffects } from './scene-effects.mjs';
 import { defendAgainst, resolveCheck } from './check-resolution.mjs';
 import {withGrants,powerEnabled,actionQuote} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
@@ -55,11 +55,11 @@ export function combatValues(sheet, stats = calculate(sheet)) {
   if(stats.inCombat) return stats;
   const blocked=sheet.scene.blockedPowers;
   const allowed=rows=>blocked.length ? rows.filter(row=>!blocked.includes(row.key)) : rows;
-  const rows=allowed(activePowers(sheet,withGrants(sheet,allowed(stats.powerRows))));
+  const rows=allowed(activePowers(sheet,withGrants(sheet,allowed(stats.selected.powers))));
   const env=sheet.scene.environment;
   if(rows!==stats.powerRows){
     const active=calculate(sheet,rows);
-    stats={...active,spent:stats.spent,left:stats.left,costs:stats.costs,review:stats.review,errors:stats.errors,warnings:stats.warnings};
+    stats={...active,powerRows:active.selected.powers,spent:stats.spent,left:stats.left,costs:stats.costs,review:stats.review,errors:stats.errors,warnings:stats.warnings};
   }
   if(sheet.origin==='amazona' && env.sister){
     const bonus=Math.max(tierNumber(sheet.tier),tierNumber(env.sister));
@@ -85,7 +85,7 @@ export function combatValues(sheet, stats = calculate(sheet)) {
     attrs: { ...stats.attrs, Potência: stats.attrs.Potência + 2 * giant+(charged==='Potência'?energy:0),
       Agilidade:stats.attrs.Agilidade+(charged==='Agilidade'?energy:0),
       Resistência: stats.attrs.Resistência + 2 * giant+(charged==='Resistência'?energy:0) },
-  },sheet.scene.effects.filter(effect=>!effect.power||powerGrade(effect.power)>0));
+  },activeSceneEffects(sheet.scene.effects.filter(effect=>!effect.power||powerGrade(effect.power)>0)));
 }
 
 export function actionPenalty(sheet) {
@@ -316,7 +316,7 @@ export function attackOptions(sheet, stats) {
   const natural={...melee,sides:attacks[0].sides,type:attacks[0].type};
   if(sheet.origin==='meta-animal' && !stats.naturalWeaponBonus) attacks.push({id:'natural',label:'Armas naturais · presas, garras ou chifres',attack,...natural,bonus:bonus+1});
   if (stats.naturalWeaponBonus) attacks.push({ id: 'natural', label: 'Presas / Garras', attack, ...natural, bonus: bonus + Number(sheet.origin === 'meta-animal'), natural: true, ignore: stats.naturalWeaponBonus >= 3 ? stats.naturalWeaponBonus : 0 });
-  for (const item of sheet.equipment) {
+  for (const item of stats.selected.equipment) {
     const ranged = item.key === 'arma-a-distancia';
     if (!ranged && item.key !== 'arma-marcial') continue;
     const atlante = sheet.origin==='atlante' && (item.atlante||item.answers?.model==='Tridente') ? tierNumber(sheet.tier) : 0;
@@ -386,7 +386,7 @@ export function attackOptions(sheet, stats) {
     if(option.fixedDamage!=null) option.fixedDamage+=stats.attached;
     else option.bonus+=stats.attached;
   }
-  for (const item of sheet.attacks) {
+  for (const item of stats.selected.attacks) {
     const damage = parseDamage(item.damage);
     attacks.push({ id: 'custom-' + item.id, label: [item.name||'Ataque',item.reach].filter(Boolean).join(' · '), note:item.note, attack: stats.attack + item.attack,
       ...damage, type: item.damageType, manualDamage: damage ? '' : item.damage });

@@ -1,4 +1,4 @@
-import { edgeInstruction, settleEdges } from './roll-edges.mjs';
+import { edgeInstruction, edgeLabel, settleEdges } from './roll-edges.mjs';
 import { esc } from './ui.mjs';
 
 export function edgeFields(prefix='roll',title='Vantagens e Desvantagens',fromSheet=true) {
@@ -16,9 +16,9 @@ export function edgeResult(result, die='d20',instruction=edgeInstruction(result,
     (advantages.length||disadvantages.length?'<p>'+advantages.length+' '+(advantages.length===1?'Vantagem':'Vantagens')+
       ' · '+disadvantages.length+' '+(disadvantages.length===1?'Desvantagem':'Desvantagens')+
       (canceled?' · '+canceled+(canceled===1?' par cancelado':' pares cancelados'):'')+'</p>':'')+
-    (advantages.length?'<p>Vantagens · '+advantages.map(item=>esc(item.label)).join(', ')+'</p>':'')+
-    (disadvantages.length?'<p>Desvantagens · '+disadvantages.map(item=>esc(item.label)).join(', ')+'</p>':'')+
-    excluded.map(item=>'<p>'+esc(item.label)+' · '+esc(item.reason)+'</p>').join('');
+    (advantages.length?'<p>Vantagens · '+advantages.map(item=>esc(edgeLabel(item))).join(', ')+'</p>':'')+
+    (disadvantages.length?'<p>Desvantagens · '+disadvantages.map(item=>esc(edgeLabel(item))).join(', ')+'</p>':'')+
+    excluded.map(item=>'<p>'+esc(edgeLabel(item))+' · '+esc(item.reason)+'</p>').join('');
 }
 
 export function showEdges(form,prefix,result=settleEdges(),die='d20',instruction) {

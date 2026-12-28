@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {calculate,chooseKitPower,maxPowerGrade,newSheet,powerPrice,quotePower} from '../app/entropy.mjs';
+import {calculate,chooseKitPower,maxPowerGrade,newSheet,normalizeSheet,powerPrice,powerQuote,quotePower,sheetIssues} from '../app/entropy.mjs';
 import {analyzeBiochemistry,beginCombatRound,combatValues,resolveIncomingAttack,rollAttribute,useAlmost} from '../app/combat.mjs';
 import {resolveCheck,tension} from '../app/check-resolution.mjs';
 import {createBackup,parseBackup} from '../app/storage.mjs';
@@ -9,7 +9,8 @@ import {publishedActors} from '../app/published-actors.mjs';
 import {planBuild} from '../app/build-plan.mjs';
 import {finishScene} from '../app/play.mjs';
 import {powerById} from '../app/entropy-data.mjs';
-import {sheetView} from '../app/sheet-view.mjs';
+import {guidedActions} from '../app/combat-view.mjs';
+import {printableSheet,sheetView} from '../app/sheet-view.mjs';
 
 test('Pedra Filosofal em Homebrew conserva os Graus grátis e o custo ao evoluir e importar',()=>{
   const masked=newSheet({name:'Masked Magician',origin:'humano',tier:'C',homebrew:true,homebrewNote:'Artefato e limitações aprovados.',
@@ -126,4 +127,84 @@ test('A evolução simula compras, benefícios e pré-requisitos sem alterar a f
   assert.equal(plan.next.powers[0].key,'atirador');
   assert.equal(before.powers.length,0);
   assert.equal(before.attrs.Precisão,3);
+});
+
+test('Uma limitação idêntica nas duas regras tem um desconto, e redações incertas exigem revisão',()=>{
+  const base='Base Marcial: benefícios ofensivos suspensos enquanto Caído.';
+  const repair='Reparo em Repouso: só em solo, fora de voo.';
+  const draft=newSheet({name:'Ficha de validação',origin:'humano',archetype:'emissario-da-paz',tier:'C',
+    skills:['Fluidez Marcial','Voz do Embaixador'],skillPower:'artes-marciais',homebrew:true,
+    powers:[
+      {key:'artes-marciais',id:'martial',grade:3,limited:true,note:base,approvedLimitations:base.toLowerCase()+'\n'+base},
+      {key:'exoesqueleto',id:'armor',grade:3,limited:true,note:base,approvedLimitations:repair},
+    ]});
+  const [artes,exo]=draft.powers;
+  assert.equal(powerQuote(draft,artes).limitations.entries.length,1);
+  assert.equal(quotePower(draft,artes),10);
+  assert.equal(quotePower(draft,exo),21);
+  assert.equal(calculate(draft).costs.powers,31);
+  assert.match(sheetIssues(draft).join(),/Confirme se a limitação opcional de Exoesqueleto/);
+  assert.equal(exo.note,base);
+  exo.note=repair;
+  const imported=parseBackup(createBackup([draft]))[0];
+  const restored=normalizeSheet(JSON.parse(JSON.stringify(imported)));
+  assert.equal(calculate(restored).costs.powers,31);
+  assert.doesNotMatch(sheetIssues(restored).join(),/Confirme se a limitação opcional/);
+  assert.equal((printableSheet(restored).match(/Reparo em Repouso/g)||[]).length,1);
+  assert.match(sheetView(restored,'powers'),/21 PAX · Grau 3/);
+  assert.match(sheetView(restored,'review'),/2 × 5 PAX/);
+  assert.match(sheetView(restored,'review'),/3 × 7 PAX/);
+  restored.powers[1].pax=19;
+  assert.equal(calculate(restored).costs.powers,29);
+  assert.match(printableSheet(restored),/Custo manual em uso · 19 PAX/);
+});
+
+test('A condição de acesso e as escolhas concedidas sobrevivem à importação sem mudar o catálogo',()=>{
+  const stone='pedra-filosofal';
+  const custom=newSheet({tier:'C',homebrew:true,origin:'humano',freePower:stone,powers:[{
+    key:stone,id:'stone',grade:3,gradePax:12,grantCondition:'Enquanto estiver transformado',
+    approvedLimitations:Array.from({length:10},(_,i)=>'Restrição de teste '+(i+1)).join('\n'),
+    answers:{android1:'Módulo de Voo',android2:'Blindagem Reforçada',android3:'Sincronicidade'},
+  }]});
+  const official=newSheet({tier:'C',powers:[{key:stone,id:'stone',grade:3,pax:36}]});
+  const alternate=newSheet({...custom,powers:[{...custom.powers[0],grantCondition:'Durante a configuração alternativa'}]});
+  assert.equal(combatValues(custom).powerGrade('geocinese'),0);
+  assert.equal(combatValues(alternate).powerGrade('geocinese'),0);
+  assert.equal(combatValues(official).powerGrade('geocinese'),3);
+  custom.scene.grantStates.stone=true;
+  const [imported]=parseBackup(createBackup([custom]));
+  assert.equal(quotePower(imported,imported.powers[0]),4);
+  for(const key of ['criacao-tecnologica','geocinese']) assert.equal(combatValues(imported).powerGrade(key),3);
+  const action=guidedActions(imported,combatValues(imported)).find(x=>x.title==='Androide de Combate');
+  for(const output of [printableSheet(imported),printableSheet(imported,calculate(imported),true),action.text]){
+    for(const name of ['Módulo de Voo','Blindagem Reforçada','Sincronicidade'])
+      assert.equal(output.split(name).length-1,1);
+  }
+  assert.match(printableSheet(imported),/Homebrew · Enquanto estiver transformado/);
+  assert.doesNotMatch(printableSheet(imported),/Segurando a Pedra/);
+  assert.match(printableSheet(official),/Segurando a Pedra/);
+  assert.equal(combatValues(alternate).powerGrade('geocinese'),0);
+  Object.assign(imported.powers[0].answers,{android1:'Estrutura Robusta',android2:'Estrutura Robusta',android3:'Módulo de Voo'});
+  assert.match(printableSheet(imported),/Estrutura Robusta ×2/);
+  imported.powers[0].grantCondition='';
+  assert.match(printableSheet(imported),/Segurando a Pedra/);
+  assert.doesNotMatch(printableSheet(imported),/Enquanto estiver transformado/);
+});
+
+test('Registros importados iguais não duplicam o custo, efeitos independentes mantêm suas fontes',()=>{
+  const draft=newSheet({homebrew:true,powers:[
+    {key:'superforca',id:'power1',grade:1},{key:'superforca',id:'power2',grade:1},{key:'superforca',id:'power2',grade:2},
+  ],scene:{effects:[
+    {id:'effect1',name:'Amparo',source:'Aliada',target:'Defesa',delta:2},
+    {id:'effect2',name:'Amparo',source:'Aliada',target:'Defesa',delta:2},
+    {id:'effect3',name:'Amparo',source:'Talismã',target:'Defesa',delta:3},
+  ]}});
+  const [imported]=parseBackup(createBackup([draft]));
+  const stats=calculate(imported);
+  assert.equal(imported.powers.length,2);
+  assert.equal(stats.selected.powers.length,1);
+  assert.match(sheetIssues(imported).join(),/Confira qual deve contar/);
+  assert.equal(stats.attrs.Potência,2);
+  assert.equal(imported.scene.effects.length,3);
+  assert.equal(combatValues(imported,stats).defense,stats.defense+5);
 });

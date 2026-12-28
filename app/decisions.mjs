@@ -102,8 +102,21 @@ export function decisions(row,sheet) {
   }
   return result;
 }
-export function decisionText(item,sheet){
-  return decisions(item,sheet).map(({label,value,options,id,effect})=>{
+export function androidDetails(item,sheet) {
+  const fields=decisions(item,sheet);
+  const configured=new Map();
+  for(const field of fields.filter(f=>/^android[1-5]$/.test(f.id)&&f.effect)){
+    const target=fields.find(f=>f.id===field.id+'attr')?.value;
+    const key=field.value+'|'+(target||'');
+    if(configured.has(key)) configured.get(key).count++;
+    else configured.set(key,{name:field.value,target,effect:field.effect,count:1});
+  }
+  return [...configured.values()].map(({name,target,effect,count})=>
+    [name+(count>1?' ×'+count:''),target,effect].filter(Boolean).join(' · '));
+}
+
+export function decisionText(item,sheet,{skipAndroid=false}={}){
+  return decisions(item,sheet).filter(f=>!skipAndroid||!/^android[1-5](?:$|attr$)/.test(f.id)).map(({label,value,options,id,effect})=>{
     if(!value.trim() || options && !options.includes(value)) return label+' · pendente';
     const spell=id==='amulet'?amuletSpells.find(x=>x[2]===value):id==='spell'?spells.find(x=>x[2]===value):/tech[12]$/.test(id)?martialPowers.flatMap(referenceForPower).find(x=>x[2]===value):null;
     return [label,value,effect,...(spell?[...(id==='amulet'?['Sem custo · uma vez por Edição']:powerFacts[spell[1]]?.[value]||[]),powerEffects[spell[1]][value]]:[])].filter(Boolean).join(' · ');

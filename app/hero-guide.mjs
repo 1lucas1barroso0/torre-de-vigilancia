@@ -1,3 +1,5 @@
+import { androidDetails } from './decisions.mjs';
+import { grantCondition, powerEnabled } from './power-play.mjs';
 import { detCost, sumText } from './combat.mjs';
 import { powerById } from './entropy-data.mjs';
 import { knowledgeRules, traitRules, equipmentRules, powerEffects } from './manual-catalog.mjs';
@@ -126,14 +128,17 @@ const introductions = {
   'aliado-robotico':'Defesa 12, RD 1 e uma caixa. Usa sua Iniciativa e bônus de Ataque. Gaste uma Ação para comandá-lo em combate.',
   'esferas-tecnologicas':'Mantenha até uma função por Grau, sem acumular iguais. Ao zerar DET, todas se desligam.',
 };
-export function learned(sheet, item, stats) {
+export function learned(sheet, item, stats, {availableOnly=false}={}) {
   if(item.key==='equipamento-unico' && item.embeddedPower) return [...learned(sheet,{...item,embeddedPower:''},stats),...learned(sheet,effectivePower(item),stats)];
   const slots = item.choices ?? [];
   const selected = item.key === 'treinamento-adicional' ? additionalTrainingOptions(sheet) : choicesForPower(item.key, item.grade);
+  const seen = new Set();
   const refs = choicePowers.includes(item.key) || item.key === 'treinamento-adicional'
     ? slots.flatMap(slot => {
       const c = selected.find(entry => entry.id === slot.key);
-      return c ? [[c.rank,c.page,c.name,slot.detail]] : [];
+      if (!c || !c.repeatable && seen.has(c.id)) return [];
+      seen.add(c.id);
+      return [[c.rank,c.page,c.name,slot.detail]];
     }) : referenceForPower(item.key).filter(([rank]) => rank <= item.grade);
   if (splitChoices.includes(item.key)) {
     refs.push(...referenceForPower(item.key).filter(([grade,,name])=>grade<=item.grade && !isSelection(item.key,name)));
@@ -152,19 +157,33 @@ export function learned(sheet, item, stats) {
     const cost=active?'Já ativado para o próximo teste':detCost(sheet,1,0,true)+' DET por teste';
     lines.push([cost,'Quando o teste de Mente depender '+sense+', role '+sumText('1d20',stats.attrs.Mente+bonus)+'. Esse modificador já inclui sua Mente ('+(stats.attrs.Mente<0?'−':'+')+Math.abs(stats.attrs.Mente)+') e o bônus do Poder (+'+bonus+').']);
   }
+  const condition=grantCondition(sheet,item);
   for (const [rank,page,name,note] of refs) {
     if(item.key==='criacao-tecnologica'&&name==='Lista de Aprimoramentos') continue;
     const title = name.replace(/\s*\(.*\)$/,'');
 
     const facts = powerFacts[page]?.[name] ?? [];
-    const effect = powerEffects[page][name];
-    const hint = title === 'Golpe Preciso' ? 'Na sua ficha, esse dado é '+stats.die+'.' : '';
+    const effect = condition?.custom&&name==='Núcleo da Criação'
+      ? 'Criação Tecnológica e Geocinese no Grau do artefato.' : powerEffects[page][name];
+    let hint=title==='Golpe Preciso'?'Na sua ficha, esse dado é '+stats.die+'.':'';
+    if(item.key==='artes-marciais'){
+      if(title==='Artista Marcial') hint='No Grau '+item.grade+', +'+item.grade+' em Espírito e no Ataque desarmado.';
+      if(title==='Fortificação Corporal') hint='No Grau '+item.grade+', +'+item.grade+' de RD e de Determinação máxima.';
+      if(title==='Pugilista') hint='No Grau '+item.grade+', +'+item.grade+' em Potência e no Dano desarmado.';
+    }
+    if(item.key==='exoesqueleto'){
+      if(title==='Sistemas de Força') hint='Potência do traje no Grau '+item.grade+' · '+(10+3*(item.grade-1))+'.';
+      if(title==='Blindagem Composta') hint='No Grau '+item.grade+', +'+item.grade+' de Defesa e +2 de RD enquanto estiver em uso.';
+    }
+    if(item.key==='voo'&&title==='Evasão Aérea') hint='Bônus à Esquiva no Grau '+item.grade+' · +'+(item.grade+1)+'.';
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
-      [...facts,effect,hint,note].filter(Boolean).join(' · '),{name,title,effect,page,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
+      [...facts,effect,hint,note].filter(Boolean).join(' · ')+(title==='Androide de Combate'?'\n'+androidDetails(item,sheet).join('\n'):''),{name,title,effect,page,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
   }
-  for(const child of linkedPowers(item)){
-    lines.push([powerById[child.key].name+' · Grau '+child.grade,'Concedido por '+powerById[item.key].name+'. Use nas condições descritas acima.']);
-    lines.push(...learned(sheet,child,stats));
+  const enabled=powerEnabled(sheet,item)&&condition?.enabled!==false;
+  if(!availableOnly||enabled) for(const child of linkedPowers(item)){
+    if(availableOnly&&!stats.powerRows.some(row=>row.key===child.key&&row.parentId===item.id)) continue;
+    lines.push([powerById[child.key].name+' · Grau '+child.grade,enabled?'Concedido por '+powerById[item.key].name+'.':'Indisponível agora.']);
+    lines.push(...learned(sheet,child,stats,{availableOnly}));
   }
   if(item.key==='livro-do-destino') for(const [rank,page,name] of referenceForPower('manipulacao-cronal')){
     if(rank<=item.grade && ['Percepção Acelerada','Revisão de Evento','Ficou No Passado'].includes(name))
