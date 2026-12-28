@@ -1,3 +1,5 @@
+import { rosterView } from './editor-roster.mjs';
+import { tableConsult } from './table-consult.mjs';
 import { crisisTable } from './crisis.mjs';
 import { archetypes, attributes, conditions, equipment, knowledge, limitationTypes, origins, powers, tiers, traits } from './entropy-data.mjs';
 import { equipmentRules, knowledgeRules, powerEffects, traitRules } from './manual-catalog.mjs';
@@ -172,7 +174,7 @@ function specificReferences() {
     }).join('') + '</div></details></section>';
 }
 
-export function manualView(crisisRolls, edition, master = null, scenes = [], undo = {}) {
+export function manualView(crisisRolls, edition, master = null, scenes = [], undo = {}, actors = []) {
   const groups = [['Origens', origins, 'origins'], ['Arquétipos', archetypes, 'archetypes'], ['Poderes', powers, 'powers'],
     ['Conhecimentos', knowledge, 'knowledge'], ['Traços', traits, 'traits'], ['Equipamentos', equipment, 'equipment']];
   return '<div class="page-heading"><div><h1>' + (master ? 'Manual mestre do JLU RPG' : 'Manual da Torre') +
@@ -181,6 +183,7 @@ export function manualView(crisisRolls, edition, master = null, scenes = [], und
     '<input id="manual-find" type="search" placeholder="Ex. Bloquear, Imortal ou PAX" autocomplete="off"></label>' +
     '<a class="btn" href="' + (master ? '/manual' : '/manual?leitura=completa') + '">' +
     (master ? 'Consulta rápida' : 'Ler manual completo') + '</a>' +
+    '<a class="btn" href="' + (master ? '/manual' : '') + '#resolver-na-mesa">Resolver um caso</a>' +
     '<a class="btn" href="' + (master ? '/manual' : '') + '#dado-de-crise">Dado de Crise</a>' +
     '<a class="btn" href="' + (master ? '/manual' : '') + '#mesa-do-editor">Mesa do Editor</a></div>' +
     '<section id="manual-results" class="manual-results" aria-label="Resultados da busca" hidden>' +
@@ -189,7 +192,7 @@ export function manualView(crisisRolls, edition, master = null, scenes = [], und
     [['jogar','Como jogar'], ['narrar','Como narrar'], ['dado-de-crise','Dado de Crise'], ['criar','Criar um herói'], ['consulta','Tabelas'],
       ...manualRules.map(([id, title]) => [id, title]), ['tipos-de-missao','Tipos de missão'], ['exemplos-de-limitacao','Exemplos de Limitação'],
       ['cenario-jlu','Cenário do JLURPG'], ['catalogos','Catálogos']].map(([id, label]) => '<a class="btn" href="#' + id + '">' + label + '</a>').join('') + '</nav>' +
-    '<div class="manual-content">' + playing + editing + crisisView(crisisRolls, edition, undo.crisis) + editorView(scenes, undo.editor) + creation + glossary + rulesReference() + specificReferences() +
+    '<div class="manual-content">' + tableConsult() + playing + editing + crisisView(crisisRolls, edition, undo.crisis) + editorView(scenes, undo.editor) + rosterView(actors,scenes,undo.actors) + creation + glossary + rulesReference() + specificReferences() +
     '<section id="catalogos" class="panel manual-chapter"><h2>Catálogos</h2><p>Consulte os efeitos de Conhecimentos, Traços e Equipamentos. Em Poderes, abra a lista por Grau para ver as Habilidades, as páginas e os custos disponíveis. As opções de Vanguard Bay vêm da prévia.</p>' +
     '<label class="field manual-search">Buscar em todos os catálogos<input id="manual-query" type="search" placeholder="Nome ou grupo"></label>' +
     '<p id="manual-empty" hidden>Nenhum resultado. Tente uma palavra do título ou apague a busca para ver todos os assuntos.</p>' +

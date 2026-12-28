@@ -1,3 +1,4 @@
+import { normalizeEffects } from './scene-effects.mjs';
 import {originState} from './origin-play.mjs';
 import { decisions } from './decisions.mjs';
 import { weaponModels, personalLimit, selectionPower, attributeOptions, attributeLabel, techniqueField } from './rule-options.mjs';
@@ -48,6 +49,12 @@ export function normalizeRow(raw) {
     grade: integer(value.grade ?? 1, 1, 100),
     pax: value.pax === '' || value.pax == null ? null : integer(value.pax),
     limited: value.limited === true,
+    gradePax: value.gradePax === '' || value.gradePax == null ? null : integer(value.gradePax, 0, 10000),
+    gradeDiscount: integer(value.gradeDiscount, 0, 10000),
+    extraFreeGrades: integer(value.extraFreeGrades, 0, 100),
+    approvedLimitations: clean(value.approvedLimitations, 4000),
+    approvedAccess: value.approvedAccess === true,
+    approvedGrade: integer(value.approvedGrade, 0, 100),
     kitAdded: value.kitAdded === true,
     equipped: value.equipped === true,
     attack: integer(value.attack, -100, 100),
@@ -109,7 +116,7 @@ export function normalizeSheet(raw) {
       adaptations: [...new Set(takeList(tracked.adaptations,8).filter(x=>typeof x==='string').map(x=>clean(x,60)))],
       current: tracked.current == null ? null : integer(tracked.current, 0, 100000),
       actions: integer(tracked.actions ?? 3, 0, 3),
-      mode: tracked.mode === 'resgate' ? 'resgate' : 'combate',
+      mode: ['resgate','livre'].includes(tracked.mode) ? tracked.mode : 'combate',
       actionTaken: tracked.actionTaken === true,
       points: integer(tracked.points, 0, 999),
       conditions: conditions.slice(0, marked + 1),
@@ -138,7 +145,11 @@ export function normalizeSheet(raw) {
       pocket: [...new Set(takeList(tracked.pocket, 20).filter((id) =>
         Object.hasOwn(equipmentById, id) && equipmentById[id].group === 'Apetrecho'))],
       log: takeList(tracked.log, 20).map((entry) => clean(entry, 1500)).filter(Boolean),
-      lastTest: integer(tracked.lastTest, 0, 9),
+      lastTest: integer(tracked.lastTest, 0, 1000),
+      lastTestCut: tracked.lastTestCut === true,
+      biochemicalTarget: clean(tracked.biochemicalTarget,120),
+      blockedPowers: [...new Set(takeList(tracked.blockedPowers,100).map(id=>known(id,powerById)).filter(Boolean))],
+      effects: normalizeEffects(tracked.effects),
       reputation: integer(tracked.reputation ?? 0, -3, 3),
       uses: Object.fromEntries(Object.entries(record(tracked.uses)).slice(0, 120).map(([id, count]) => [clean(id, 95), integer(count, 0, 3)])),
     },
@@ -257,13 +268,21 @@ export function originBenefits(sheet) {
   return { powers, knowledge: skills, traits };
 }
 
+export function approvedLimitations(item) {
+  return [...new Set((item.approvedLimitations ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+}
+
+const accessException = (sheet, item) => sheet.homebrew && item?.approvedAccess;
+const qualifiesForFreeGrade = (sheet, power, item) => inOriginKit(sheet, power) || accessException(sheet, item);
+
 export function maxPowerGrade(sheet, power) {
   let ceiling = tiers[sheet.tier].grade ?? Infinity;
   if (!inOriginKit(sheet, power)) ceiling -= 1;
   if (sheet.origin === 'metahumano' && sheet.powers.some(t=>t.key!==power?.id && t.grade===tiers[sheet.tier].grade)) ceiling=Math.min(ceiling,tiers[sheet.tier].grade-1);
   if (sheet.origin === 'clone' && sheet.cloneKit.includes(power?.id) && sheet.cloneExtra !== power.id) ceiling = Math.min(ceiling, 4);
   if (sheet.archetype === 'cavaleiro-das-trevas' && !['Tecnologia','Treinamento Marcial'].includes(power?.group)) ceiling = Math.min(1, ceiling);
-  return Math.min(ceiling, power?.max ?? ceiling);
+  const approved = sheet.homebrew && sheet.powers.find(row => row.key === power?.id)?.approvedGrade;
+  return Math.max(Math.min(ceiling, power?.max ?? ceiling), approved || 0);
 }
 
 export function archetypeSlots(sheet) {
@@ -282,7 +301,7 @@ export function resolvedPowers(sheet, gifts = originBenefits(sheet).powers) {
 }
 
 export function kitChoices(sheet, gifts=originBenefits(sheet).powers) {
-  return Object.values(powerById).filter(p=>inOriginKit(sheet,p) && !blockedByOrigin(sheet,p) &&
+  return Object.values(powerById).filter(p=>(accessException(sheet,sheet.powers.find(row=>row.key===p.id)) || (inOriginKit(sheet,p) && !blockedByOrigin(sheet,p))) &&
     !['treinamento-adicional','equipamento-unico'].includes(p.id) &&
     maxPowerGrade(sheet,p)>(gifts[p.id]||0) && !sheet.powers.some(t=>t.key===p.id && t.pax!=null));
 }
@@ -295,7 +314,8 @@ export function chooseKitPower(sheet,key){
   const old=sheet.powers.find(t=>t.key===sheet.freePower);
   if(old?.kitAdded){
     if(old.grade<=(gifts[old.key]||0)+1 && !old.note && !old.limited && !old.equipped && !old.choices.length &&
-       !old.damageAttribute && !Object.keys(old.answers).length && old.pax==null)
+       !old.damageAttribute && !Object.keys(old.answers).length && old.pax==null && old.gradePax==null &&
+       !old.approvedAccess && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
       sheet.powers=sheet.powers.filter(t=>t!==old);
     else old.kitAdded=false;
   }
@@ -307,29 +327,42 @@ export function chooseKitPower(sheet,key){
   else sheet.powers.push(normalizeRow({key,grade,kitAdded:true}));
 }
 
-export function quotePower(sheet, item, gifts = originBenefits(sheet).powers) {
+export function powerPrice(sheet, item, gifts = originBenefits(sheet).powers) {
   const option = powerById[item.key];
   const inherent = gifts[item.key] ?? 0;
   const inside = inOriginKit(sheet, option);
-  const free = sheet.freePower === item.key && inside ? 1 : 0;
-  const paid = Math.max(0, item.grade - inherent - free);
-  if (item.pax != null) return item.pax;
-  if (item.key === 'equipamento-unico') {
-    const unit = embeddedPowerById[item.embeddedPower]?.pax;
-    return unit == null ? null : item.grade * (unit + 2);
-  }
-  if (item.key === 'treinamento-adicional') return inside || !sheet.origin ? option.pax : option.pax * 2;
-  if (!paid) return 0;
-  if (!option || option.pax == null) return null;
-  const elevated = sheet.origin === 'novo-deus' && tierNumber(sheet.tier) >= 4 && sheet.exclusivePower === option.id;
-  const carrier = option.group === 'Artefato' && sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===option.name);
-  // Livro, pp. 53 e 191. Graus concedidos não tornam as compras seguintes parte do kit.
+  const exception = accessException(sheet, item);
+  const free = Number(Boolean(item.key && sheet.freePower === item.key && qualifiesForFreeGrade(sheet, option, item)));
+  const extra = sheet.homebrew ? item.extraFreeGrades || 0 : 0;
+  const paid = Math.max(0, item.grade - inherent - free - extra);
+  const quoted = (total, rate = null) => ({ total, rate, paid, free: item.grade - paid });
+  if (item.pax != null && (sheet.homebrew || item.key === 'pedra-filosofal')) return quoted(item.pax);
+  if (item.key === 'treinamento-adicional' && !sheet.homebrew) return quoted(option.pax * (inside || !sheet.origin ? 1 : 2));
+  const unique = item.key === 'equipamento-unico';
+  const base = unique ? embeddedPowerById[item.embeddedPower]?.pax : option?.pax;
+  const custom = sheet.homebrew ? item.gradePax : null;
+  if (unique && custom == null && !(sheet.homebrew && (item.gradeDiscount || item.extraFreeGrades || item.approvedLimitations)))
+    return quoted(base == null ? null : item.grade * (base + 2), base == null ? null : base + 2);
+  if (!paid) return quoted(0);
+  if (custom == null && base == null) return quoted(null);
+  const elevated = sheet.origin === 'novo-deus' && tierNumber(sheet.tier) >= 4 && sheet.exclusivePower === item.key;
+  const carrier = option?.group === 'Artefato' && sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===option.name);
+  // Livro, pp. 53 e 191. Graus concedidos não alteram a tarifa das compras seguintes.
   const martialRate = sheet.origin === 'metahumano' && martialPowers.includes(item.key) &&
     sheet.traits.some(t=>t.key==='metalutador' && t.answers?.training===option.name);
-  const authorized = martialRate || elevated || carrier;
-  const magicDiscount = Number(sheet.origin === 'homo-magi' && option.group === 'Magia' && option.id === sheet.magicTradition);
-  const cost = item.limited && option.group !== 'Artefato' ? Math.max(2, option.pax - magicDiscount - 1) : option.pax - magicDiscount;
-  return paid * cost * (inside || authorized || !sheet.origin ? 1 : 2);
+  const multiplier = inside || exception || martialRate || elevated || carrier || !sheet.origin || !option || unique ? 1 : 2;
+  const magicDiscount = Number(sheet.origin === 'homo-magi' && option?.group === 'Magia' && option.id === sheet.magicTradition);
+  const officialLimitation = Number(item.limited === true && option?.group !== 'Artefato');
+  const customLimitations = sheet.homebrew ? approvedLimitations(item).length : 0;
+  const discount = sheet.homebrew ? item.gradeDiscount || 0 : 0;
+  const initialRate = custom ?? (base + (unique ? 2 : 0));
+  const floor = officialLimitation || customLimitations ? 2 : 0;
+  const rate = Math.max(floor, initialRate - magicDiscount - officialLimitation - customLimitations - discount) * multiplier;
+  return quoted(paid * rate, rate);
+}
+
+export function quotePower(sheet, item, gifts) {
+  return powerPrice(sheet, item, gifts).total;
 }
 
 function duplicates(rows) {
@@ -350,9 +383,9 @@ export function equipmentCost(item) {
 }
 
 export function quoteResource(sheet, type, item, gifts = originBenefits(sheet)) {
-  if (type === 'equipment') return item.pax ?? equipmentCost(item);
+  if (type === 'equipment') return (sheet.homebrew ? item.pax : null) ?? equipmentCost(item);
   if (gifts[type].has(item.key) && (item.key!=='academico'||sheet.knowledge.find(t=>t.key==='academico')?.id===item.id)) return 0;
-  if (item.pax != null) return item.pax;
+  if (sheet.homebrew && item.pax != null) return item.pax;
   const hasTrait = (id) => gifts.traits.has(id) || sheet.traits.some(({ key }) => key === id);
   if (type === 'knowledge') {
     const base = knowledgeById[item.key]?.pax ?? 4;
@@ -430,7 +463,7 @@ export function calculate(sheet, activeRows) {
 
   if (origin && sheet.freePower !== 'sem-beneficio') {
     const picked = powerRows.find(p=>p.key===sheet.freePower);
-    if (!picked || !inOriginKit(sheet,powerById[picked.key]) || ['treinamento-adicional','equipamento-unico'].includes(picked.key)) {
+    if (!picked || !qualifiesForFreeGrade(sheet,powerById[picked.key],picked) || ['treinamento-adicional','equipamento-unico'].includes(picked.key)) {
       warn('Escolha qual Poder do kit recebe o Grau gratuito ou indique que prefere seguir sem ele.', 'powers', undefined, 'freePower');
     } else if (picked.grade <= (gifts.powers[picked.key] ?? 0) || picked.pax != null) {
       warn('O Grau gratuito ainda não reduziu o custo de '+powerById[picked.key].name+'. Escolha um Grau acima do já concedido, sem custo manual, ou mude a seleção.', 'powers', picked.id, 'freePower');
@@ -449,7 +482,7 @@ export function calculate(sheet, activeRows) {
     const configured=selectionPower(item);
     const attrsForPower=attributeOptions(item);
     if(attrsForPower.length && !attrsForPower.includes(item.damageAttribute)) warn('Escolha '+attrsForPower.join(' ou ')+' em '+title+' para definir '+attributeLabel(item)+'.', 'powers',item.id,'powers.'+item.id+'.damageAttribute');
-    if(power?.group==='Artefato' && !inside && !gifts.powers[item.key] && item.key!=='equipamento-unico' && portador && !sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===power.name)) warn('Selecione '+title+' no Traço Portador.', 'resources');
+    if(power?.group==='Artefato' && !inside && !gifts.powers[item.key] && !accessException(sheet,item) && item.key!=='equipamento-unico' && portador && !sheet.traits.some(t=>t.key==='portador' && t.answers?.artifact===power.name)) warn('Selecione '+title+' no Traço Portador.', 'resources');
     const inherent = gifts.powers[item.key] ?? 0;
     if (!power && !item.name.trim()) warn('Dê um nome ao Poder personalizado.', 'powers', item.id);
     if (item.key === 'equipamento-unico') {
@@ -487,18 +520,20 @@ export function calculate(sheet, activeRows) {
       if (firstPassives > 1) error('Escolha até uma técnica passiva entre as duas iniciais de ' + title + '.', 'powers', item.id);
     }
     const cost = quotePower(sheet, item, gifts.powers);
+    if (sheet.homebrew && item.pax != null && (item.gradePax != null || item.gradeDiscount || item.extraFreeGrades || item.approvedLimitations))
+      warn('Apague o custo total de '+title+' para aplicar as regras por Grau.', 'powers', item.id);
     if (cost == null) warn('Informe o custo de ' + title + ' em PAX.', 'powers', item.id);
     else costs.powers += cost;
     if (power && origin) {
       const isArtifact = power.group === 'Artefato';
-      if (isArtifact && item.key !== 'equipamento-unico' && !inside && !inherent) outsideArtifacts++;
-      if (blockedByOrigin(sheet, power)) {
+      if (isArtifact && item.key !== 'equipamento-unico' && !inside && !inherent && !accessException(sheet,item)) outsideArtifacts++;
+      if (blockedByOrigin(sheet, power) && !accessException(sheet,item)) {
         error(title + ' fica fora do kit permitido para ' + origin.name + '.', 'powers', item.id);
       }
       if (item.grade > Math.max(inherent, maxPowerGrade(sheet, power))) {
         error(title + ' excede o Grau disponível para este Tier e Origem.', 'powers', item.id);
       }
-      if (origin.id === 'metahumano' && item.grade === tier.grade) metaMax++;
+      if (origin.id === 'metahumano' && item.grade === tier.grade && !(sheet.homebrew && item.approvedGrade >= item.grade)) metaMax++;
       if (item.limited && isArtifact) error('A Limitação de Poder com desconto não se aplica a Artefatos.', 'powers', item.id);
       if (item.limited && !item.note?.trim()) warn('Descreva a Limitação de ' + title + ' nas notas do Poder.', 'powers', item.id);
     }
@@ -709,7 +744,7 @@ export function sheetReview(sheet, stats = calculate(sheet)) {
       const name = item.name.trim() || spec?.name || label + ' sem nome';
       const variableCost = item.key === 'pedra-filosofal';
       const step = label === 'Poder' ? 'powers' : 'resources';
-      if (!spec && (!item.name.trim() || item.pax == null || !item.note.trim())) {
+      if (!spec && (!item.name.trim() || (item.pax == null && (label !== 'Poder' || item.gradePax == null)) || !item.note.trim())) {
         add('Preencha nome, PAX e efeito de ' + name + '.', step, item.id);
       }
       if ((!spec || (item.pax != null && !variableCost)) && !sheet.homebrew) {

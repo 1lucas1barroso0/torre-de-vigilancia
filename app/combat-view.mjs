@@ -1,3 +1,4 @@
+import { tensionOptions } from './table-consult.mjs';
 import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.mjs';
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
@@ -130,6 +131,19 @@ export function combatDialog(kind, sheet, base) {
       (stats.naturalWeaponBonus ? check('reroll', 'Rolar de novo cada 1 no Dano de Presas / Garras e manter o novo resultado', true) : '') +
       (stats.powerGrade('superforca') ? check('powerful', 'Golpe Poderoso · use mais 1 Ação para somar um dado de Dano no corpo a corpo') : '');
   }
+  if (kind === 'defend') {
+    const defense=defenseValues(sheet,stats);
+    return '<div class="form-grid two">'+numeric('Total do ataque recebido','total','',-500,500)+
+      '<label class="field">Dado que valeu (opcional)<input name="face" type="number" min="1" max="20"></label>'+
+      select('Como se defender?','reaction',option('','Defesa passiva · '+stats.defense)+
+        (canReact(sheet)?option('block','Bloqueio físico · '+defense.block)+option('dodge','Esquiva · '+defense.dodge):''))+'</div>'+
+      check('physical','É um golpe físico')+check('fixed','Foi um Ataque Total · 20 fixo')+
+      '<p class="fine muted">Bloquear ou esquivar gasta 1 Ação e a Reação da Rodada. Se o ataque acertar, use Receber Dano.</p>';
+  }
+  if (kind === 'biochem') return '<label class="field">O que está analisando?<input name="subject" required maxlength="120"></label>'+
+    check('adjacent','A fonte está ao alcance Próximo ou mais perto',true)+
+    check('social','Estou detectando uma mentira pelo suor desta pessoa')+
+    '<p class="fine muted">Custa 1 Ação e 1 DET. A composição química é identificada sem Teste. Se detectar uma mentira, registre o mesmo nome na próxima interação social com o alvo.</p>';
   if (kind === 'damage') {
     const trigger=new Map([['meta-animal','Pulso sônico, granada de luz e som ou ataque químico ou de gás agressivo'],['novo-deus','Rádion · ignora RD e dobra o Dano'],['mitico',[sheet.limitName,sheet.limitNote].filter(Boolean).join(' · ')],['marciano','Dano de fogo'],['velocista','Dano Elemental de frio']]).get(sheet.origin);
     return '<p>Digite o dano antes de descontar a proteção. A Torre aplica a Redução de Dano (RD) que você escolher abaixo.</p><div class="form-grid two">' + numeric('Dano bruto', 'raw', '', 0, 100000) +
@@ -149,7 +163,7 @@ export function combatDialog(kind, sheet, base) {
     const presets=guidedActions(sheet,stats);
     return '<p>Use esta opção para gastar os recursos de uma ação feita fora da Torre. Se já rolou o ataque aqui, o custo já foi descontado.</p>'+(presets.length?select('Usar uma habilidade','preset',option(-1,'Outra ação')+presets.map((p,i)=>p.blocked?'<option disabled>'+esc(p.label+' · '+p.blocked)+'</option>':option(i,p.label)).join(''))+
       '<p class="rule-hint action-guide" aria-live="polite"></p><div class="action-extra"></div>':'')+'<label class="field">Ação, técnica ou poder<input name="label" required maxlength="180"></label>' +
-      '<div class="form-grid two">' + numeric('Ações', 'actions', 1, 0, sheet.scene.actions) +
+      '<div class="form-grid two">' + numeric('Ações', 'actions', 1, 0, sheet.scene.mode==='livre'?3:sheet.scene.actions) +
       numeric('Custo base em DET', 'det', 0, 0, 100000) + '</div>' +
       check('attack', 'Conta como um Ataque') + check('reaction', 'É uma Reação') + (sheet.origin==='mitico'&&sheet.scene.environment.lost?'<p>Reconecte-se à Fonte para ativar Poderes.</p>':check('power', 'Ativação de um Poder'));
   }
@@ -164,7 +178,8 @@ export function combatDialog(kind, sheet, base) {
   const senses=stats.powerRows.filter(p=>['visao-especial','olfato-especial','audicao-especial'].includes(p.key));
   const ia=sheet.origin==='construto'&&sheet.constructUpgrade==='IA Tática';
   return penalty+'<p>A Tensão é o número que você precisa alcançar. Pergunte ao Editor qual é a Tensão. Se estiver disputando com alguém, informe o total que essa pessoa tirou.</p><div class="form-grid two">' + select('Atributo', 'attribute', attributes.map((item) => option(item, item)).join('')) +
-    numeric('Tensão ou total do oponente', 'target', 15, -500, 500) + edge +
+    numeric('Tensão ou total do oponente', 'target', 15, -500, 500) +
+    select('Referência de dificuldade · Tier '+sheet.tier,'difficulty',tensionOptions(sheet.tier,sheet.attrs[attributes[0]])) + edge +
     (stats.predator?check('predator','Teste de visão ou olfato · Vantagem'):'')+
     numeric('Outro ajuste no Teste', 'modifier', 0, -100, 100) + rescue + '</div>' +
     (contexts.length?select('Situação', 'context',option('','Teste comum')+contexts.map(([id,label])=>option(id,label)).join('')):'')+
@@ -172,6 +187,8 @@ export function combatDialog(kind, sheet, base) {
       (senses.length?select('Sentido usado','sense',option('','Sem sentido especial')+senses.map(p=>option(p.key,powerById[p.key].name+' · '+sumText('1d20',stats.attrs.Mente+2*p.grade)+
         (p.key==='olfato-especial'&&sheet.scene.sceneUses.includes('scent')?' · já ativado':' · '+detCost(sheet,1,0,true)+' DET'))).join(''))+'<p class="rule-hint">A rolagem já inclui Mente e o bônus do sentido. A Torre desconta o custo ao rolar, a menos que você já tenha pago.</p>':'')+
       (ia?select('IA Tática','tactical',Array.from({length:1+Math.min(stats.currentDeterm,tierNumber(sheet.tier)*2)},(_,n)=>option(n,'+'+n+' · '+n+' DET')).join('')):'')+'</fieldset>':'')+
+    (sheet.scene.biochemicalTarget ? '<label class="field">Alvo da interação<input name="subject" maxlength="120" value="'+esc(sheet.scene.biochemicalTarget)+'"></label>' : '')+
+    '<label class="field">Dado que valeu (se já rolou)<input type="number" name="enteredFace" min="1" max="20"></label>'+
     check('opposed', 'Teste Oposto · compare os totais') +
     '<p class="fine muted">A Torre já considera a condição Ferido e os Status que afetam o Atributo. Em uma disputa, marque Teste Oposto. Se houver empate, role de novo.</p>';
 }
@@ -189,8 +206,9 @@ export function playCorrectionFields(sheet, stats) {
     numeric('Ataques que contam neste Turno', 'attackCount', scene.attackCount, 0, 30) +
     numeric('Ações gastas em Recuperar-se neste Turno', 'recoveryActions', scene.recoveryActions, 0, 3) +
     numeric('Ajuste de Iniciativa da Cena', 'initiativeBoost', scene.initiativeBoost, 0, 100000) +
-    numeric('DET para Quase! (0 cancela)', 'lastTest', scene.lastTest, 0, 9) + '</div>' +
+    numeric('DET para Quase! (0 cancela)', 'lastTest', scene.lastTest, 0, 1000) + '</div>' +
     '<div class="form-grid two">' + check('reacted', 'Reação usada nesta Rodada', scene.reacted) +
+    check('lastTestCut','Quase! reduz Corte a Fracasso',scene.lastTestCut) +
     check('recovered', 'Recuperar-se usado nesta Cena', scene.recovered) +
     check('actionTaken', 'Primeira Ação da Cena já realizada', scene.actionTaken) +
     (stats.powerGrade('forma-gigante') ? check('giant', 'Gigantificação ativa', scene.giant) : '') +
@@ -204,23 +222,25 @@ export function playCorrectionFields(sheet, stats) {
 export function combatPanel(sheet, base, reference = '') {
   const stats = combatValues(sheet, base);
   const available = actionsForTurn(sheet) > 0;
-  const actions = available && sheet.scene.actions > 0 && !stats.swarm && !stats.energyForm;
+  const actions = sheet.scene.mode!=='livre' && available && sheet.scene.actions > 0 && !stats.swarm && !stats.energyForm;
   const choices = combatAbilities(sheet, stats);
   const statuses = sheet.scene.statuses;
   const turns = '<div class="button-row">' +
     button('Rolar Teste', 'combat-dialog', 'shuffle', 'btn', 'data-id="test"' + (available ? '' : ' disabled')) +
     button('Rolar Ataque', 'combat-dialog', 'target', 'btn', 'data-id="attack"' + (actions ? '' : ' disabled')) +
+    (sheet.scene.mode!=='livre' ? button('Resolver ataque recebido','combat-dialog','shield','btn','data-id="defend"') : '')+
     button('Receber Dano', 'combat-dialog', 'shield', 'btn', 'data-id="damage"') +
+    (stats.powerGrade('hiperosmia') ? button('Análise Bioquímica','combat-dialog',null,'btn','data-id="biochem"'+(available?'':' disabled')) : '')+
     button('Registrar Ação', 'combat-dialog', 'plus', 'btn', 'data-id="action"' + (available ? '' : ' disabled')) +
-    button('Nova Rodada', 'combat-round', 'history', 'btn') + '</div>';
-  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><p class="fine muted">Toque para usar. A Torre desconta o custo indicado. Para conferir o efeito antes, abra Minha ficha e efeitos logo acima.</p><div class="button-row ability-buttons">' + choices.map(({ id, name, det, actions, disabled, reason }) =>
+    (sheet.scene.mode!=='livre' ? button('Nova Rodada', 'combat-round', 'history', 'btn') : '') + '</div>';
+  const details = '<details class="learned" data-disclosure="quick-actions"><summary>Movimentos e habilidades</summary><p class="fine muted">Toque para usar. A Torre desconta o custo indicado. Para conferir o efeito antes, abra Minha ficha e efeitos logo acima.</p><div class="button-row ability-buttons">' + choices.filter(({id})=>id!=='biochem').map(({ id, name, det, actions, disabled, reason }) =>
     button(name + (reason ? ' · '+reason : '') + (actions ? ' · '+actions+(actions===1?' Ação':' Ações') : '') + (det ? ' · ' + det + ' DET' : ''), 'combat-ability', null, 'btn', 'data-id="' + id + '"' +
       (disabled || !available ? ' disabled' : ''))).join('') +
     (stats.giant ? button('Voltar ao tamanho normal', 'combat-ability', null, 'btn', 'data-id="end-giant"') : '') + '</div></details>';
   const defenses=defenseValues(sheet,stats);
   const initiative = stats.initiative + sheet.scene.initiativeBoost;
   const reason=!available ? (sheet.scene.conditions.includes('K.O.')?'Seu herói está em K.O.':'Seu herói está Adormecido.')+' Só volte a agir quando esse efeito acabar.' :
-    stats.swarm||stats.energyForm?'Saia da forma atual para voltar a atacar.':!sheet.scene.actions?'Você usou todas as Ações. Quando chegar sua vez, toque em Novo turno.':'';
+    stats.swarm||stats.energyForm?'Saia da forma atual para voltar a atacar.':sheet.scene.mode!=='livre'&&!sheet.scene.actions?'Você usou todas as Ações. Quando chegar sua vez, toque em Novo turno.':'';
   const facts = (reason?'<p class="rule-hint">'+reason+'</p>':'')+
     '<dl class="combat-numbers">'+[
       ['Iniciativa',initiative],['Defesa',stats.defense],['Redução de Dano',stats.rd],
@@ -228,7 +248,7 @@ export function combatPanel(sheet, base, reference = '') {
       ['Penalidade de ataque',actionPenalty(sheet)?'−'+actionPenalty(sheet):'0']
     ].map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
     choices.filter(a=>['sonic','deflect'].includes(a.id)).map(a=>'<p class="fine">'+esc(a.name)+' · Defesa '+defenses[a.id]+' contra ataques à distância · '+a.det+' DET'+(a.disabled?' · indisponível agora':'')+'</p>').join('')+
-    '<p class="fine muted">'+(sheet.scene.reacted?'Você já reagiu. A Reação volta na próxima Rodada.':canReact(sheet)?'Guarde 1 Ação para reagir com Bloqueio ou Esquiva.':'Você não pode reagir agora. Confira suas Ações e Condições.')+'</p>'+
+    (sheet.scene.mode==='livre'?'':'<p class="fine muted">'+(sheet.scene.reacted?'Você já reagiu. A Reação volta na próxima Rodada.':canReact(sheet)?'Guarde 1 Ação para reagir com Bloqueio ou Esquiva.':'Você não pode reagir agora. Confira suas Ações e Condições.')+'</p>')+
     '<details class="learned" data-disclosure="combat-help"><summary>Como usar estes valores?</summary>'+
     '<p>Iniciativa define quem age primeiro. Para acertar você, o ataque precisa alcançar sua Defesa. A Redução de Dano (RD) diminui o dano recebido.</p>'+
     '<p>Bloqueio e Esquiva já incluem sua Defesa. Use uma Reação para escolher um deles. A Torre desconta a penalidade no próximo ataque. Ela zera no seu novo turno.</p>'+
@@ -245,7 +265,7 @@ export function combatPanel(sheet, base, reference = '') {
   const boost = available && stats.currentDeterm > 0 && !sheet.scene.initiativeBoost ?
     button('Aumentar Iniciativa', 'combat-dialog', null, 'btn', 'data-id="initiative"') : '';
   const almost = sheet.scene.lastTest && sheet.scene.lastTest <= stats.currentDeterm && available ?
-    button('Quase! · ' + sheet.scene.lastTest + ' DET', 'combat-almost', 'plus', 'btn') : '';
+    button((sheet.scene.lastTestCut ? 'Atenuar Corte Editorial · ' : 'Quase! · ') + sheet.scene.lastTest + ' DET', 'combat-almost', 'plus', 'btn') : '';
   const immortal = sheet.scene.immortalPending ? '<p class="fine">Imortal · retorno previsto na próxima Rodada.</p>' +
     button('Cancelar retorno de Imortal', 'combat-immortal', 'x', 'btn subtle') :
     sheet.scene.immortalOffered && sheet.scene.conditions.includes('K.O.') ?
@@ -255,7 +275,7 @@ export function combatPanel(sheet, base, reference = '') {
     sheet.scene.log.map((entry, index) => '<li>' + esc(entry) + ' ' +
       button('Excluir registro', 'remove-combat-log', 'x', 'btn subtle compact', 'data-index="' + index + '"') + '</li>').join('') +
     '</ol>' + button('Limpar histórico de jogo', 'clear-combat-log', 'trash', 'btn') + '</details>' : '';
-  return section('Combate e Testes', 'Quando todos tiverem jogado, use Nova Rodada. Isso libera a Reação e os usos por Rodada. Quando chegar sua vez, use Novo turno.', turns + facts + reference + details + boost + almost + immortal + log, 'target');
+  return section('Combate e Testes', sheet.scene.mode==='livre'?'Role quando houver risco. O Editor define o Atributo e a Tensão.':'Quando todos tiverem jogado, use Nova Rodada. Isso libera a Reação e os usos por Rodada. Quando chegar sua vez, use Novo turno.', turns + facts + reference + details + boost + almost + immortal + log, 'target');
 }
 
 export function gadgetDialog(sheet) {
@@ -273,7 +293,7 @@ export function gadgetPanel(sheet, stats, tracker) {
     const uses = sheet.scene.uses[id] ?? 3;
     return '<div>' + tracker(equipmentById[key].name, 'use:' + id, uses, 'Usos restantes', 0, 3) +
       button('Usar · 1 Ação', 'combat-gadget', null, 'btn', 'data-id="' + esc(id) + '"' +
-        (uses && sheet.scene.actions && actionsForTurn(sheet) ? '' : ' disabled')) +
+        (uses && (sheet.scene.mode==='livre'||sheet.scene.actions) && actionsForTurn(sheet) ? '' : ' disabled')) +
       (id.startsWith('pocket:') ? button('Remover ' + equipmentById[key].name, 'drop-gadget', 'x', 'btn subtle compact',
         'data-id="' + esc(key) + '"') : '') +
       '<details data-disclosure="gadget-' + esc(id) + '" open><summary>Efeito</summary><p class="fine">' +

@@ -1,3 +1,4 @@
+import { tickEffects } from './scene-effects.mjs';
 import { conditions } from './entropy-data.mjs';
 
 export function conditionCount(sheet) {
@@ -70,12 +71,14 @@ export function recoverDetermination(sheet, stats, actions, rolled) {
 }
 
 export function newTurn(sheet) {
+  tickEffects(sheet.scene,'turn');
   sheet.scene.actions = actionsForTurn(sheet);
   sheet.scene.recoveryTurn = false;
   sheet.scene.recoveryActions = 0;
   sheet.scene.attackCount = 0;
   sheet.scene.brace = false;
   sheet.scene.lastTest = 0;
+  sheet.scene.lastTestCut = false;
   sheet.scene.turnUses = [];
   sheet.scene.confusion = 0;
 }
@@ -99,6 +102,9 @@ function resetScene(sheet) {
   sheet.scene.reacted = false;
   sheet.scene.roundUses = [];
   sheet.scene.sceneUses = [];
+  sheet.scene.biochemicalTarget = '';
+  sheet.scene.blockedPowers = [];
+  sheet.scene.effects=sheet.scene.effects.filter(effect=>effect.window==='manual');
   sheet.scene.recovered = false;
   newTurn(sheet);
 }

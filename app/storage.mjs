@@ -1,3 +1,4 @@
+import { normalizeActor } from './editor-actors.mjs';
 import { normalizeSheet, uid } from './entropy.mjs';
 import { normalizeCrisisEdition } from './crisis.mjs';
 import { normalizeEditorScene } from './editor-scenes.mjs';
@@ -43,6 +44,7 @@ export function normalizeWorkspace(saved) {
     randomScope: saved?.randomScope === 'all' ? 'all' : 'current',
     draft: saved?.draft && typeof saved.draft === 'object' ? saved.draft : {},
     crisisEdition: saved?.crisisEdition ? normalizeCrisisEdition(saved.crisisEdition) : null,
+    editorActors: Array.isArray(saved?.editorActors) ? saved.editorActors.map(normalizeActor).filter(({name})=>name) : [],
     editorScenes: Array.isArray(saved?.editorScenes) ? saved.editorScenes.map(normalizeEditorScene).filter(({ title }) => title) : [],
   };
 }

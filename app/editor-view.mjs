@@ -21,9 +21,11 @@ function sceneView(scene) {
     'data-id="' + esc(scene.id) + '" data-value="' + value + '"');
   return '<details class="manual-rule editor-card" data-disclosure="scene-' + esc(scene.id) + '" open><summary><strong>' +
     esc(scene.title) + '</strong></summary><p>' +
-    (scene.catastrophe ? 'Catástrofe · Tensão ' + scene.target + ' · Desastre ' + scene.disaster : 'Relógio de Resgate') +
+    (scene.catastrophe ? 'Catástrofe · Tensão ' + scene.target + ' · Desastre ' + scene.disaster : scene.combat ? 'Combate' : 'Relógio de Resgate') +
     (scene.tier ? ' · Tier ' + scene.tier : '') +
-    '</p><p>' + esc(scene.consequence) + '</p><label>Relógio · ' + scene.clock + '/' + scene.size +
+    '</p>'+(scene.combat?'<p>Vincule fichas em Ameaças e Legados. Cada ficha controla suas Ações, Reação e Condições.</p>'+
+      '<div class="button-row">'+act('rodada','Nova Rodada das Ameaças')+(status?'':act('objetivo','Concluir Combate'))+
+      act('editar','Editar Cena')+act('excluir','Excluir Cena')+'</div></details>':'<p>' + esc(scene.consequence) + '</p><label>Relógio · ' + scene.clock + '/' + scene.size +
     '<progress value="' + scene.clock + '" max="' + scene.size + '"></progress></label>' +
     (!status?'<p>'+(scene.catastrophe?'Reduza o Desastre a zero antes de completar o Relógio. Sucesso reduz 1 e Página Dupla reduz 3.':'Toque em Concluir Resgate quando os heróis cumprirem o objetivo.')+' Cada fracasso avança o Relógio em 1 e cada Corte Editorial, em 2. '+(scene.size-scene.clock===1?'Falta 1 avanço':'Faltam '+(scene.size-scene.clock)+' avanços')+' para a consequência.</p>':'')+
     (scene.protocol ? '<p>' + esc(scene.protocol) + '</p>' : '') +
@@ -34,7 +36,7 @@ function sceneView(scene) {
       actions.filter(([id]) => scene.catastrophe || !['sucesso', 'dupla'].includes(id)).map(([id, label]) => act(id, label)).join('') +
       (!scene.catastrophe ? act('objetivo', 'Concluir Resgate') : '') + '</div>') +
     '<div class="button-row">' + (scene.integrity > 1 ? act('integridade', 'Dano colateral · −1 Integridade') : '') +
-    act('editar', 'Editar Cena') + act('excluir', 'Excluir Cena') + '</div></details>';
+    act('editar', 'Editar Cena') + act('excluir', 'Excluir Cena') + '</div></details>');
 }
 
 export function editorSceneFields(scene = null) {
@@ -43,8 +45,8 @@ export function editorSceneFields(scene = null) {
   const catastrophe = scene?.catastrophe ?? false;
   return '<div class="form-grid two">' +
     '<label class="field">Título<input name="title" required maxlength="120" value="' + esc(scene?.title) + '"></label>' +
-    '<label class="field">Tipo<select name="kind">' + options([{ id: 'rescue', name: 'Resgate' }, { id: 'catastrophe', name: 'Catástrofe' }],
-      catastrophe ? 'catastrophe' : 'rescue') + '</select></label>' +
+    '<label class="field">Tipo<select name="kind">' + options([{ id: 'rescue', name: 'Resgate' }, { id: 'catastrophe', name: 'Catástrofe' }, {id:'combat',name:'Combate'}],
+      catastrophe ? 'catastrophe' : scene?.combat?'combat':'rescue') + '</select></label>' +
     '<label class="field">Segmentos do Relógio<select name="size">' + clockSizes.map((size) =>
       '<option' + (size === (scene?.size ?? 4) ? ' selected' : '') + '>' + size + '</option>').join('') + '</select></label>' +
     numeric(scene ? 'Integridade atual' : 'Integridade inicial', 'integrity', scene?.integrity ?? 10, 1, 10) +
@@ -73,7 +75,7 @@ export function editorView(scenes, undo = false) {
     (undo ? '<div class="button-row">' +
       button('Desfazer alteração de Cena', 'undo', 'history', 'btn', 'data-scope="editorScenes"') + '</div>' : '') +
     '<div class="manual-reference-grid">' + scenes.map(sceneView).join('') + '</div>' +
-    '<details data-disclosure="editor-new"' + (scenes.length ? '' : ' open') + '><summary>Preparar Resgate ou Catástrofe</summary>' +
+    '<details data-disclosure="editor-new"' + (scenes.length ? '' : ' open') + '><summary>Preparar uma Cena</summary>' +
     '<form id="editor-scene-form"><div class="button-row editor-templates">' + Object.entries(editorTemplates).map(([id, rule]) =>
       button('Preencher ' + rule.title, 'editor-template', null, 'btn compact', 'data-id="' + id + '"')).join('') + '</div>' + editorSceneFields() +
     '<div class="button-row"><button type="submit" class="btn primary">Criar Cena</button>' +

@@ -1,3 +1,5 @@
+import { applyEffectValues, tickEffects } from './scene-effects.mjs';
+import { defendAgainst, resolveCheck } from './check-resolution.mjs';
 import {withGrants,powerEnabled,actionQuote} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
 import { attributes, knowledgeById, powerById, tierNumber, slug } from './entropy-data.mjs';
@@ -16,11 +18,7 @@ export function rollCheck({ modifier, target, edge = 0, fixed = false, attack = 
   const face = edge < 0 ? Math.min(...dice) : Math.max(...dice);
   const adjustment = edgeAdjustment(edge);
   const total = face + modifier + adjustment;
-  const margin = total - target;
-  const failed = margin < 0 || (!attack && face === 1);
-  const outcome = failed ? (margin <= -10 || (!attack && face === 1) ? 'Corte Editorial' : 'Fracasso')
-    : margin >= 10 || (face === 20 && (!attack || !fixed || margin > 0)) ? 'Página Dupla' : 'Sucesso';
-  return { dice, face, modifier: modifier + adjustment, total, outcome, target };
+  return {dice,face,modifier:modifier+adjustment,total,target,...resolveCheck({total,target,face,fixed,attack})};
 }
 
 export function attributeEdge(sheet, attribute, attack = false) {
@@ -34,7 +32,9 @@ export function attributeEdge(sheet, attribute, attack = false) {
 
 export function combatValues(sheet, stats = calculate(sheet)) {
   if(stats.inCombat) return stats;
-  const rows=activePowers(sheet,withGrants(sheet,stats.powerRows));
+  const blocked=sheet.scene.blockedPowers;
+  const allowed=rows=>blocked.length ? rows.filter(row=>!blocked.includes(row.key)) : rows;
+  const rows=allowed(activePowers(sheet,withGrants(sheet,allowed(stats.powerRows))));
   const env=sheet.scene.environment;
   if(rows!==stats.powerRows){
     const active=calculate(sheet,rows);
@@ -53,7 +53,7 @@ export function combatValues(sheet, stats = calculate(sheet)) {
   const swarm=mimic>=3 && adapted('Forma de Enxame');
   const predator=mimic>=2 && adapted('Sentidos de Predador');
   const giant = sheet.scene.giant && stats.currentDeterm > 0 && !sheet.scene.conditions.includes('K.O.') ? powerGrade('forma-gigante') : 0;
-  return {
+  return applyEffectValues({
     ...stats, inCombat:true, giant, powerGrade, rd: stats.rd + giant,
     swarm,predator,energyForm,adapted,mimic,
     defense:stats.defense+(adapted('Couro Reforçado')?mimic:0),
@@ -64,14 +64,14 @@ export function combatValues(sheet, stats = calculate(sheet)) {
     attrs: { ...stats.attrs, Potência: stats.attrs.Potência + 2 * giant+(charged==='Potência'?energy:0),
       Agilidade:stats.attrs.Agilidade+(charged==='Agilidade'?energy:0),
       Resistência: stats.attrs.Resistência + 2 * giant+(charged==='Resistência'?energy:0) },
-  };
+  },sheet.scene.effects.filter(effect=>!effect.power||powerGrade(effect.power)>0));
 }
 
 export function actionPenalty(sheet) {
   return (sheet.scene.sceneUses.includes('feral') ? 4 : 5) * (sheet.scene.attackCount + sheet.scene.recoveryActions);
 }
 
-export const canReact = (sheet) => !sheet.scene.reacted && sheet.scene.actions > 0 && actionsForTurn(sheet) > 0;
+export const canReact = (sheet) => sheet.scene.mode!=='livre' && !sheet.scene.reacted && sheet.scene.actions > 0 && actionsForTurn(sheet) > 0;
 export function detCost(sheet, cost, actions = 0, power = false) {
   const rescue = sheet.scene.mode === 'resgate';
   if (rescue && actions > 0 && !sheet.scene.actionTaken && sheet.skills.includes('Heroísmo Clássico')) return 0;
@@ -81,18 +81,19 @@ export function detCost(sheet, cost, actions = 0, power = false) {
 }
 
 function canPayAction(sheet, stats, actions, det, reaction) {
-  return Number.isInteger(actions) && actions >= 0 && actions <= sheet.scene.actions &&
+  return Number.isInteger(actions) && actions >= 0 && (sheet.scene.mode === 'livre' ? actions <= 3 : actions <= sheet.scene.actions) &&
     Number.isInteger(det) && det >= 0 && det <= stats.currentDeterm && actionsForTurn(sheet) > 0 &&
-    (!reaction || (actions >= 1 && canReact(sheet)));
+    (!reaction || (sheet.scene.mode !== 'livre' && actions >= 1 && canReact(sheet)));
 }
 
 export function payAction(sheet, stats, actions, det = 0, reaction = false) {
   if (!canPayAction(sheet, stats, actions, det, reaction)) return false;
-  sheet.scene.actions -= actions;
+  if (sheet.scene.mode !== 'livre') sheet.scene.actions -= actions;
   if (actions > 0) sheet.scene.actionTaken = true;
   if (reaction) sheet.scene.reacted = true;
   if (det) setCurrentDetermination(sheet, stats.currentDeterm, stats.currentDeterm - det);
   sheet.scene.lastTest = 0;
+  sheet.scene.lastTestCut = false;
   return true;
 }
 
@@ -176,14 +177,15 @@ export function testContexts(sheet,stats){
   if(sheet.origin==='meta-animal') options.push(['wild','Orientação ou emboscada · Mente ou Agilidade']);
   if(knows(sheet,stats,'investigacao')||knows(sheet,stats,'sobrevivencia')||sheet.origin==='meta-animal'||stats.powerGrade('hiperosmia')||stats.powerGrade('olfato-especial'))
     options.push(['track','Rastrear · Investigação ou Sobrevivência']);
-  if(sheet.archetype==='detetive' && sheet.scene.sceneUses.includes('case-active')) options.push(['social','Interação social · Caso Arquivado']);
+  if (sheet.scene.biochemicalTarget || sheet.archetype==='detetive' && sheet.scene.sceneUses.includes('case-active')) options.push(['social','Interagir com alguém']);
   if(sheet.skills.includes('Olhar do Forasteiro')) options.push(['search','Procurar ou perceber · Mente']);
   return options;
 }
-export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0, context='',sense='',predator=false, paid=false, tactical=0 }, crypto) {
+export function rollAttribute(sheet, stats, { attribute, target, edge, modifier, opposed, actions = 0, context='',sense='',predator=false, paid=false, tactical=0, enteredFace=0, subject='' }, crypto) {
   if (!attributes.includes(attribute) || !Number.isInteger(target) || !Number.isInteger(edge) ||
       !Number.isInteger(modifier) || actionsForTurn(sheet) === 0) return false;
   if (actions && (sheet.scene.mode !== 'resgate' || opposed || !canPayAction(sheet, stats, actions, 0, false))) return false;
+  if (enteredFace && (!Number.isInteger(enteredFace) || enteredFace < 1 || enteredFace > 20 || actions === 3)) return false;
   const mind=attribute==='Mente';
   const tracking=context==='track';
   const sources=[];
@@ -201,6 +203,9 @@ export function rollAttribute(sheet, stats, { attribute, target, edge, modifier,
   if(sheet.origin==='meta-animal' && (mind||attribute==='Agilidade') && (tracking||context==='wild')) sources.push('Sobrevivência Selvagem');
   if(mind && context==='search' && sheet.skills.includes('Olhar do Forasteiro')) sources.push('Olhar do Forasteiro');
   if(mind && tracking && stats.powerGrade('hiperosmia')) sources.push('Rastreador Supremo');
+  const social = ['social','disguise','authority','crime','peer'].includes(context);
+  const biochemical = social && subject.trim() && slug(subject) === slug(sheet.scene.biochemicalTarget);
+  if (biochemical) sources.push('Análise Bioquímica');
   const sensory=stats.powerRows.find(row=>['visao-especial','olfato-especial','audicao-especial'].includes(row.key)&&row.key===sense);
   if(sense && (!sensory || !mind)) return false;
   if(tracking && sensory?.choices?.some(c=>c.key==='olfato-especial:faro-rastreador')) sources.push('Faro Rastreador');
@@ -212,24 +217,32 @@ export function rollAttribute(sheet, stats, { attribute, target, edge, modifier,
   if(sheet.origin==='tamaraneano'&&sheet.scene.environment.emotion) sources.push('Empatia Volátil');
   edge+=sources.length-Number(['social','disguise','authority','crime','peer'].includes(context)&&sheet.scene.sceneUses.includes('case-active'));
   const bonus = stats.attrs[attribute] + modifier + 2*(sensory?.grade||0) + tactical;
-  const roll = rollCheck({ modifier: bonus, target, edge: edge + attributeEdge(sheet, attribute) + Number(actions === 2), fixed: actions === 3 }, crypto);
+  const finalEdge = edge + attributeEdge(sheet,attribute) + Number(actions === 2);
+  const roll = enteredFace ? {
+    dice:[enteredFace],face:enteredFace,modifier:bonus+edgeAdjustment(finalEdge),
+    total:enteredFace+bonus+edgeAdjustment(finalEdge),target,
+  } : rollCheck({modifier:bonus,target,edge:finalEdge,fixed:actions===3},crypto);
+  Object.assign(roll, resolveCheck({...roll,fixed:actions===3,opposed}));
+  if (biochemical) sheet.scene.biochemicalTarget = '';
   sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='memory');
   if(prepaid) sheet.scene.sceneUses=sheet.scene.sceneUses.filter(id=>id!=='scent');
   if (actions||det) payAction(sheet, stats, actions,det);
   afterOriginRoll(sheet,roll);
   sheet.scene.sensoryPenalty=false;
-  if (opposed) roll.outcome = roll.total === target ? 'Empate · repita o Teste' : roll.total > target ? 'Vitória' : 'Derrota';
-  sheet.scene.lastTest = !opposed && roll.outcome === 'Fracasso' ? target - roll.total : 0;
+  sheet.scene.lastTest = roll.almost || 0;
+  sheet.scene.lastTestCut = !!roll.mitigates;
   recordPlay(sheet, [attribute,...sources,sensory && powerById[sensory.key].name+' +'+2*sensory.grade,tactical && 'IA +'+tactical,det && '−'+det+' DET'].filter(Boolean).join(' · ') + ' · ' + checkText(roll) + (opposed ? ' · total oposto ' + target : ' · Tensão ' + target));
   return roll;
 }
 
 export function useAlmost(sheet, stats) {
   const cost = sheet.scene.lastTest;
+  const mitigates = sheet.scene.lastTestCut;
   if (cost < 1 || cost > stats.currentDeterm || actionsForTurn(sheet) === 0) return false;
   setCurrentDetermination(sheet, stats.currentDeterm, stats.currentDeterm - cost);
   sheet.scene.lastTest = 0;
-  recordPlay(sheet, 'Quase! · ' + cost + ' DET · Fracasso convertido em Sucesso');
+  sheet.scene.lastTestCut = false;
+  recordPlay(sheet, 'Quase! · ' + cost + ' DET · ' + (mitigates ? 'Corte Editorial reduzido a Fracasso' : 'Fracasso convertido em Sucesso'));
   return true;
 }
 
@@ -404,6 +417,28 @@ export function rollAttack(sheet, stats, { id, actions, target, modifier, edge, 
   return roll;
 }
 
+export function resolveIncomingAttack(sheet, stats, {total, face, fixed, reaction, physical}) {
+  if (!Number.isInteger(total) || (face && (!Number.isInteger(face) || face < 1 || face > 20))) return false;
+  const defenses = defenseValues(sheet,stats);
+  const result = defendAgainst({total,defense:stats.defense,bonus:(defenses[reaction] ?? stats.defense)-stats.defense,
+    reaction,physical,canReact:sheet.scene.mode!=='livre' && canReact(sheet),
+    face:fixed ? 20 : face,fixed});
+  if (reaction && !result.accepted) return false;
+  if (result.accepted && !payAction(sheet,stats,1,0,true)) return false;
+  recordPlay(sheet, 'Ataque recebido · '+total+' contra '+(result.accepted ? (reaction==='block'?'Bloqueio ':'Esquiva ') : 'Defesa ')+
+    result.target+' · '+(result.hit ? result.outcome+' · aplique o Dano' : 'Errou · sem Dano do ataque'));
+  return result;
+}
+
+export function analyzeBiochemistry(sheet, stats, {subject, social, adjacent}) {
+  if (!stats.powerGrade('hiperosmia') || !adjacent || !subject?.trim() || !payAction(sheet,stats,1,detCost(sheet,1,1,true))) return false;
+  if (social) sheet.scene.biochemicalTarget = subject.trim();
+  recordPlay(sheet, 'Análise Bioquímica · '+subject.trim()+' · '+(social ?
+    'Detecta mentira pelo suor. Vantagem na próxima interação social com esse alvo.' :
+    'A composição química é identificada. O Editor informa o que foi encontrado.'));
+  return true;
+}
+
 export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAttack, trigger=false, immune=false, absorb, physical }) {
   if(immune && !trigger && ['novo-deus','tamaraneano'].includes(sheet.origin)){
     recordPlay(sheet,'Imunidade da Origem · nenhum Dano');
@@ -440,6 +475,7 @@ export function receiveDamage(sheet, stats, { raw, rd, condition, critical, isAt
     else setCurrentDetermination(sheet, stats.currentDeterm, Math.max(0, stats.currentDeterm - net));
   }
   sheet.scene.lastTest = 0;
+  sheet.scene.lastTestCut = false;
   const effect = conditionCount(sheet) > before ? ' · Condição marcada' : '';
   recordPlay(sheet, 'Dano recebido · ' + raw + ' − RD ' + rd + ' = ' + net + effect + (vulnerable?' · Vulnerável contra esta fonte':'')+(sensory?' · Desvantagem na próxima rolagem':''));
   return true;
@@ -467,6 +503,7 @@ export function beginCombatTurn(sheet, crypto) {
 }
 
 export function beginCombatRound(sheet) {
+  tickEffects(sheet.scene,'round');
   if(sheet.scene.energyRounds>0) sheet.scene.energyRounds--;
   if(sheet.scene.sceneUses.includes('scarab')){
     const det=combatValues(sheet).currentDeterm;

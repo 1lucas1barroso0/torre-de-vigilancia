@@ -26,7 +26,7 @@ export function normalizeEditorScene(raw) {
     protocol: typeof raw?.protocol === 'string' ? raw.protocol.trim().slice(0, 1200) : '',
     tier: tierOrder.includes(raw?.tier) ? raw.tier : '',
     template: Object.hasOwn(editorTemplates, raw?.template) ? raw.template : '',
-    catastrophe, size,
+    catastrophe, combat: !catastrophe && raw?.combat === true, size,
     clock: integer(raw?.clock ?? 0, 0, size),
     target: catastrophe ? integer(raw?.target ?? 15, 1, 500) : null,
     disaster: catastrophe ? integer(raw?.disaster ?? 8, 0, 100) : null,
@@ -42,7 +42,7 @@ export function resolveEditorScene(scene, outcome) {
   if (outcome === 'integridade') return { ...scene, integrity: Math.max(1, scene.integrity - 1) };
   if (scene.result) return scene;
   if (outcome === 'objetivo' && !scene.catastrophe) return { ...scene, result: 'contida' };
-  if (!Object.hasOwn(outcomes, outcome)) return scene;
+  if (scene.combat || !Object.hasOwn(outcomes, outcome)) return scene;
   const next = { ...scene };
   const effect = outcomes[outcome];
   if (next.catastrophe) {

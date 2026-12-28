@@ -126,7 +126,7 @@ export function combatAbilities(sheet, stats) {
       item.use&&scene[item.use].includes(item.id)?reset[item.use]:
       item.reaction&&scene.reacted?'Você já reagiu nesta rodada':
       movement&&movementBlocked?'Movimento impedido por '+scene.statuses.filter(s=>['Imobilizado','Congelado'].includes(s)).join(' e '):
-      actions>scene.actions?'Ações insuficientes':det>stats.currentDeterm?'Determinação insuficiente':
+      sheet.scene.mode!=='livre'&&actions>scene.actions?'Ações insuficientes':det>stats.currentDeterm?'Determinação insuficiente':
       item.reaction&&!canReact(sheet)?'Reação indisponível':'';
     return { ...item, actions, det, reason, disabled:Boolean(reason) };
   });

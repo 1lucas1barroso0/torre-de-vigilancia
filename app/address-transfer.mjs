@@ -10,7 +10,7 @@ function hasDraftData(draft) {
 
 export function hasWorkspaceData(workspace) {
   return workspace.characters.length > 0 || workspace.bookmarks.length > 0 || workspace.history.length > 0 ||
-    workspace.randomScope === 'all' || hasDraftData(workspace.draft) || workspace.editorScenes?.length > 0 ||
+    workspace.randomScope === 'all' || hasDraftData(workspace.draft) || workspace.editorScenes?.length > 0 || workspace.editorActors?.length > 0 ||
     hasCrisisData(workspace.crisisEdition);
 }
 
@@ -35,6 +35,7 @@ export function mergeWorkspace(existing, incoming) {
     randomScope: isFresh ? previous.randomScope : current.randomScope,
     crisisEdition: hasCrisisData(current.crisisEdition) ? current.crisisEdition : previous.crisisEdition ?? current.crisisEdition,
     editorScenes: current.editorScenes.length ? current.editorScenes : previous.editorScenes,
+    editorActors: [...new Map([...previous.editorActors,...current.editorActors].map(actor=>[actor.id,actor])).values()],
   };
 }
 
