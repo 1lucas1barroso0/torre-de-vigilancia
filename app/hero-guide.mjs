@@ -163,26 +163,31 @@ export function learned(sheet, item, stats, {availableOnly=false}={}) {
     const title = name.replace(/\s*\(.*\)$/,'');
 
     const facts = powerFacts[page]?.[name] ?? [];
-    const effect = condition?.custom&&name==='Núcleo da Criação'
-      ? 'Criação Tecnológica e Geocinese no Grau do artefato.' : powerEffects[page][name];
-    let hint=title==='Golpe Preciso'?'Na sua ficha, esse dado é '+stats.die+'.':'';
+    let effect=powerEffects[page][name];
+    const hint=title==='Golpe Preciso'?'Na sua ficha, esse dado é '+stats.die+'.':'';
+    if(condition?.custom&&name==='Núcleo da Criação')
+      effect='Criação Tecnológica e Geocinese no Grau do artefato.';
     if(item.key==='artes-marciais'){
-      if(title==='Artista Marcial') hint='No Grau '+item.grade+', +'+item.grade+' em Espírito e no Ataque desarmado.';
-      if(title==='Fortificação Corporal') hint='No Grau '+item.grade+', +'+item.grade+' de RD e de Determinação máxima.';
-      if(title==='Pugilista') hint='No Grau '+item.grade+', +'+item.grade+' em Potência e no Dano desarmado.';
+      if(title==='Artista Marcial') effect='Some +'+item.grade+' ao Espírito e ao Ataque desarmado.';
+      if(title==='Fortificação Corporal') effect='Some +'+item.grade+' à RD e à Determinação máxima.';
+      if(title==='Pugilista') effect='Some +'+item.grade+' à Potência e +'+item.grade+' ao Dano dos ataques desarmados.';
     }
     if(item.key==='exoesqueleto'){
-      if(title==='Sistemas de Força') hint='Potência do traje no Grau '+item.grade+' · '+(10+3*(item.grade-1))+'.';
-      if(title==='Blindagem Composta') hint='No Grau '+item.grade+', +'+item.grade+' de Defesa e +2 de RD enquanto estiver em uso.';
+      if(title==='Sistemas de Força') effect='Com o traje em uso, sua Potência passa a '+(10+3*(item.grade-1))+'.';
+      if(title==='Blindagem Composta') effect='Com o traje em uso, some +'+item.grade+' à Defesa e +2 à RD.';
+      if(title==='Protocolos de Autorreparo') effect='Uma vez por Cena, desmarque sua última Condição.';
     }
-    if(item.key==='voo'&&title==='Evasão Aérea') hint='Bônus à Esquiva no Grau '+item.grade+' · +'+(item.grade+1)+'.';
+    if(item.key==='voo'&&title==='Evasão Aérea')
+      effect=effect.replace('bônus igual ao Grau em Voo + 1','bônus de +'+(item.grade+1));
     lines.push([[name, rank && 'Grau '+rank,'p. '+page].filter(Boolean).join(' · '),
       [...facts,effect,hint,note].filter(Boolean).join(' · ')+(title==='Androide de Combate'?'\n'+androidDetails(item,sheet).join('\n'):''),{name,title,effect,page,activation:facts[0]||name.match(/\(([^()]+)\)$/)?.[1],cost:facts[1]}]);
   }
   const enabled=powerEnabled(sheet,item)&&condition?.enabled!==false;
   if(!availableOnly||enabled) for(const child of linkedPowers(item)){
     if(availableOnly&&!stats.powerRows.some(row=>row.key===child.key&&row.parentId===item.id)) continue;
-    lines.push([powerById[child.key].name+' · Grau '+child.grade,enabled?'Concedido por '+powerById[item.key].name+'.':'Indisponível agora.']);
+    const reason=condition?.enabled===false?'A condição de acesso ainda não foi cumprida.':
+      !enabled?'Disponível com '+powerById[item.key].name+' em uso.':'Concedido por '+powerById[item.key].name+'.';
+    lines.push([powerById[child.key].name+' · Grau '+child.grade,reason]);
     lines.push(...learned(sheet,child,stats,{availableOnly}));
   }
   if(item.key==='livro-do-destino') for(const [rank,page,name] of referenceForPower('manipulacao-cronal')){

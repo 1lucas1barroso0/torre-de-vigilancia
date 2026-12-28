@@ -6,7 +6,6 @@ import { buildFields, buildResult, planBuild } from './build-plan.mjs';
 import { effectTargets, effectWindows, normalizeEffects, sceneEffectIdentity } from './scene-effects.mjs';
 import { consultResult, tensionOptions, updateConsult, updateConsultEdges } from './table-consult.mjs';
 import { sheetPdf } from './sheet-pdf.mjs';
-import {grantCondition} from './power-play.mjs';
 import {changeEnvironment} from './origin-play.mjs';
 import { watchUpdates } from './updates.mjs';
 import { beginTransfer, hasWorkspaceData, mergeWorkspace, receiveTransfer } from './address-transfer.mjs';
@@ -23,7 +22,7 @@ import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
 } from './play.mjs';
-import { analyzeBiochemistry,resolveIncomingAttack,situationAttribute,cloneTest,cloneResolve,payAction,diceText,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
+import { analyzeBiochemistry,resolveIncomingAttack,situationAttribute,cloneTest,cloneResolve,payAction,diceText,attackOptions,beginCombatRound, beginCombatTurn, boostInitiative, combatValues, receiveDamage, recordAction, recordPlay, updateGrantAccess, rollAttack, rollAttribute, useAlmost } from './combat.mjs';
 import { combatAbilities, hasTrait, obtainGadget, startSheetEdition, useCombatAbility, useGadget } from './combat-abilities.mjs';
 import { rollArgs,updateAttackPreview,updateTestPreview,technologyChoice,guidedActions,updateActionFields,combatDialog, gadgetDialog, playCorrectionFields } from './combat-view.mjs';
 import { editorTemplates, normalizeEditorScene, resolveEditorScene, reviseEditorScene } from './editor-scenes.mjs';
@@ -852,6 +851,13 @@ const combatOperations = {
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
+  if(form.dataset.grantSwitch){
+    event.preventDefault();
+    const name=form.elements.configuration.value;
+    if(!applyPlay((sheet,stats)=>updateGrantAccess(sheet,stats,form.dataset.grantSwitch,name)))
+      toast('Escolha uma configuração diferente e confira as Ações disponíveis.');
+    return;
+  }
   if(form.id==='counter-form'){
     event.preventDefault();
     if(!form.reportValidity()) return;
@@ -985,13 +991,10 @@ const actions = {
     const sheet=currentSheet();
     if (sheet) openDialog('Planejar evolução',buildFields(sheet));
   },
-  'scene-grant': ({id}) => applyPlay(sheet=>{
-    const item=calculate(sheet).selected.powers.find(row=>row.id===id);
-    const condition=item&&grantCondition(sheet,item);
-    if(!condition) return false;
-    sheet.scene.grantStates[id]=!condition.enabled;
-    recordPlay(sheet,(item.name||powerById[item.key]?.name||'Poder')+
-      (condition.enabled?' · condição de acesso deixou de valer':' · condição de acesso cumprida'));
+  'scene-grant': ({id}) => applyPlay((sheet,stats)=>updateGrantAccess(sheet,stats,id)),
+  'scene-flight': () => applyPlay(sheet=>{
+    sheet.scene.airborne=!sheet.scene.airborne;
+    recordPlay(sheet,sheet.scene.airborne?'Em voo':'Em solo');
   }),
   'scene-block-power': ({id}) => applyPlay(sheet=>{
     if (!calculate(sheet).powerRows.some(row=>row.key===id)) return false;
@@ -1430,7 +1433,7 @@ function updateField(control, fullRender) {
     }
     if(field==='origin' && target.origin==='mitico' && raw!=='mitico' && !target.limitName) target.limitType='';
     if (path[0]==='powers'&&['note','approvedLimitations','limited'].includes(field)&&target[field]!==raw) target.limitationDecision='';
-    if(field==='grantCondition'&&target[field]!==raw) delete next.scene.grantStates[target.id];
+    if(field==='grantCondition'&&target[field]!==raw) delete next.scene.customGrantStates[target.id];
     target[field] = raw;
     if (field === 'equipped' && raw) makeEquipped(next, path[0], target);
     if (field==='approvedAccess' && !raw && next.freePower===target.key && !inOriginKit(next,powerById[target.key])) next.freePower='';

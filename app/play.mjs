@@ -80,6 +80,7 @@ export function newTurn(sheet) {
   sheet.scene.lastTest = 0;
   sheet.scene.lastTestCut = false;
   sheet.scene.turnUses = [];
+  sheet.scene.grantSwitches = [];
   sheet.scene.confusion = 0;
 }
 
@@ -97,6 +98,7 @@ function resetScene(sheet) {
   sheet.scene.immortalOffered = false;
   sheet.scene.immortalPending = false;
   sheet.scene.giant = false;
+  sheet.scene.airborne = false;
   sheet.scene.initiativeBoost = 0;
   sheet.scene.actionTaken = false;
   sheet.scene.reacted = false;

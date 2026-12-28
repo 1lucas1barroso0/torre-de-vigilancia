@@ -2,7 +2,7 @@ import { damageEdgeInstruction, readEdgeSources } from './roll-edges.mjs';
 import { edgeFields, showEdges } from './roll-edge-view.mjs';
 import { reachOptions } from './rule-options.mjs';
 import { tensionOptions } from './table-consult.mjs';
-import {activationCost,powerEnabled,usageWindow,actionQuote} from './power-play.mjs';
+import {activationCost,powerEnabled,usageWindow,actionQuote,isMartialAttack,repairBlockReason} from './power-play.mjs';
 import { learned } from './hero-guide.mjs';
 import { powerById,tierNumber,attributes, equipment, equipmentById } from './entropy-data.mjs';
 import {manualLink,rulePath} from './jlu-reference.mjs';
@@ -37,8 +37,10 @@ export function guidedActions(sheet,stats){
       const adaptation=activation==='Pela Cena';
       const charge=Number(rule.cost?.match(/^(\d+) de Carga/)?.[1]||0);
       const used=use && sheet.scene[use].includes(id);
-      const blocked=used?'Já usada':adaptation&&(sheet.scene.adaptations.includes(title)||sheet.scene.adaptations.length>=stats.powerGrade('mimetismo-animal'))?'Limite de adaptações':
-        charge>sheet.scene.charge||title==='Detonação Total'&&!sheet.scene.charge?'Carga insuficiente':'';
+      const restriction=stats.martialRestricted&&isMartialAttack(rule)?'Indisponível enquanto estiver Caído':
+        title==='Protocolos de Autorreparo'?repairBlockReason(sheet,stats):'';
+      const blocked=used?'Já usada':restriction|| (adaptation&&(sheet.scene.adaptations.includes(title)||sheet.scene.adaptations.length>=stats.powerGrade('mimetismo-animal'))?'Limite de adaptações':
+        charge>sheet.scene.charge||title==='Detonação Total'&&!sheet.scene.charge?'Carga insuficiente':'');
       const android=title==='Androide de Combate';
       const entry={label,text,title,actions,det:activationCost(rule),use,id,blocked,adaptation,charge,condition:rule.cost==='1 Condição'};
       if(!reaction||/ou reação/i.test(activation)) entries.set(android?id+'-'+item.id:id,entry);

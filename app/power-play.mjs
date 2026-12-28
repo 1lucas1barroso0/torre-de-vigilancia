@@ -2,10 +2,28 @@ import {effectivePower,linkedPowers} from './rule-options.mjs';
 
 export function grantCondition(sheet,item){
   if(sheet.homebrew&&item.grantCondition&&linkedPowers(item).length)
-    return {label:item.grantCondition,enabled:sheet.scene.grantStates?.[item.id]===true,custom:true};
+    return {
+      label:item.grantCondition,enabled:sheet.scene.customGrantStates?.[item.id]===true,custom:true,
+      actions:item.grantActions||0, configurationActions:item.configurationActions??null,
+      configuration:sheet.scene.grantConfigurations?.[item.id]??'',
+      configurationUsed:!!item.configureOnce&&sheet.scene.mode!=='livre'&&sheet.scene.grantSwitches?.includes(item.id),
+    };
   if(item.key==='pedra-filosofal')
     return {label:'Pedra em mãos',enabled:sheet.scene.grantStates?.[item.id]!==false,custom:false};
   return null;
+}
+
+const martialAttacks = new Set(['Golpe Preciso','Chutes Acrobáticos','Punhos de Aço','Rasteira Veloz','Arremesso de Judô',
+  'Pontos de Pressão','Golpe Martelo','Nocautes em Série','O Golpe dos Cinco Pontos']);
+export const isMartialAttack=rule=>[74,75].includes(rule.page)&&martialAttacks.has(rule.title);
+
+export function repairBlockReason(sheet,stats) {
+  const suit=stats.powerRows.find(item=>item.key==='exoesqueleto'&&item.equipped&&
+    item.choices?.some(choice=>choice.key==='exoesqueleto:protocolos-de-autorreparo'));
+  if(!suit) return 'O traje precisa estar em uso';
+  if(sheet.homebrew&&suit.repairOnGround&&sheet.scene.airborne) return 'Use apenas em solo';
+  if(!sheet.scene.conditions.length&&!sheet.scene.extraMarked) return 'Nenhuma Condição marcada';
+  return '';
 }
 
 export function powerEnabled(sheet,item){
@@ -59,7 +77,7 @@ export function activationCost(rule){
   const fixed=raw.match(/^(\d+) (?:DET|de Determinação)(?: \+ Carga| \(.*)?$/);
   if(fixed) return Number(fixed[1]);
   if(raw==='–'||raw==='1 Condição'||/^\d+ de Carga$/.test(raw)) return 0;
-  if(!raw && ['Recarga Energética','Absorção de Memória','Espírito Errante','Propulsão a Jato'].includes(rule.title)) return 0;
+  if(!raw && ['Recarga Energética','Absorção de Memória','Espírito Errante','Propulsão a Jato','Protocolos de Autorreparo'].includes(rule.title)) return 0;
   return null;
 }
 export function usageWindow(effect){

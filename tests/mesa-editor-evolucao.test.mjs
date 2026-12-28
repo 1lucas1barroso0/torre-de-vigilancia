@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate,chooseKitPower,maxPowerGrade,newSheet,normalizeSheet,powerPrice,powerQuote,quotePower,sheetIssues} from '../app/entropy.mjs';
-import {analyzeBiochemistry,beginCombatRound,combatValues,resolveIncomingAttack,rollAttribute,useAlmost} from '../app/combat.mjs';
+import {analyzeBiochemistry,attackOptions,beginCombatRound,combatValues,recordAction,resolveIncomingAttack,rollAttribute,updateGrantAccess,useAlmost} from '../app/combat.mjs';
 import {resolveCheck,tension} from '../app/check-resolution.mjs';
 import {createBackup,parseBackup} from '../app/storage.mjs';
 import {actorFromBook,actorRules,normalizeActor,runActor} from '../app/editor-actors.mjs';
 import {publishedActors} from '../app/published-actors.mjs';
 import {planBuild} from '../app/build-plan.mjs';
-import {finishScene} from '../app/play.mjs';
+import {finishScene,newTurn} from '../app/play.mjs';
 import {powerById} from '../app/entropy-data.mjs';
 import {guidedActions} from '../app/combat-view.mjs';
 import {priceDescription,printableSheet,sheetView} from '../app/sheet-view.mjs';
@@ -171,7 +171,7 @@ test('A condição de acesso e as escolhas concedidas sobrevivem à importação
   assert.equal(combatValues(custom).powerGrade('geocinese'),0);
   assert.equal(combatValues(alternate).powerGrade('geocinese'),0);
   assert.equal(combatValues(official).powerGrade('geocinese'),3);
-  custom.scene.grantStates.stone=true;
+  custom.scene.customGrantStates.stone=true;
   const [imported]=parseBackup(createBackup([custom]));
   assert.equal(quotePower(imported,imported.powers[0]),4);
   for(const key of ['criacao-tecnologica','geocinese']) assert.equal(combatValues(imported).powerGrade(key),3);
@@ -237,4 +237,72 @@ test('A conta agrupa limitações e mostra só o desconto que altera o preço',(
   assert.equal(powerQuote(sheet,row).total,8);
   row.pax=7;
   assert.equal(priceDescription(powerQuote(sheet,row),true),'Custo manual em uso · 7 PAX');
+});
+
+test('Ativação e troca configuradas na ficha gastam Ações separadas e preservam o acesso oficial',()=>{
+  const key='pedra-filosofal';
+  const sheet=newSheet({tier:'C',homebrew:true,powers:[{
+    key,id:'pedra',grade:3,grantCondition:'Enquanto estiver transformado',grantActions:1,configurationActions:1,configureOnce:true,
+  }],scene:{blockedPowers:[key]}});
+  const toggle=()=>updateGrantAccess(sheet,combatValues(sheet),'pedra');
+  const switchTo=name=>updateGrantAccess(sheet,combatValues(sheet),'pedra',name);
+  assert.equal(toggle(),false);
+  sheet.scene.blockedPowers=[];
+  assert.equal(sheet.scene.actions,3);
+  assert.equal(toggle(),true);
+  assert.equal(sheet.scene.actions,2);
+  assert.equal(combatValues(sheet).powerGrade('geocinese'),3);
+  assert.equal(switchTo('Configuração de teste'),true);
+  assert.equal(sheet.scene.actions,1);
+  assert.equal(switchTo('Outra'),false);
+  assert.equal(sheet.scene.grantConfigurations.pedra,'Configuração de teste');
+  newTurn(sheet);
+  assert.equal(switchTo('configuração de teste'),false);
+  assert.equal(switchTo('Outra'),true);
+  assert.equal(sheet.scene.actions,2);
+  assert.equal(toggle(),true);
+  assert.equal(sheet.scene.actions,2);
+  assert.equal(combatValues(sheet).powerGrade('geocinese'),0);
+  const [restored]=parseBackup(createBackup([sheet]));
+  assert.match(printableSheet(restored),/Configuração · Outra/);
+  restored.homebrew=false;
+  assert.equal(combatValues(restored).powerGrade('geocinese'),3);
+  assert.doesNotMatch(printableSheet(restored),/Configuração · Outra|Enquanto estiver transformado/);
+  const old=normalizeSheet({...sheet,scene:{grantStates:{pedra:true}}});
+  assert.equal(combatValues(old).powerGrade('geocinese'),3);
+  assert.ok(!Object.hasOwn(old.scene.grantStates,'pedra'));
+});
+
+test('Limitações de Caído e solo são opcionais e afetam apenas os usos indicados',()=>{
+  const choices=(key,names)=>names.map(name=>({key:key+':'+name}));
+  const sheet=newSheet({tier:'C',homebrew:true,attrs:{Precisão:6,Potência:3},scene:{statuses:['Caído'],conditions:['Cansado'],airborne:true},
+    powers:[
+      {key:'artes-marciais',grade:3,proneOffense:true,choices:choices('artes-marciais',
+        ['artista-marcial','golpe-preciso','fortificacao-corporal','pugilista'])},
+      {key:'exoesqueleto',grade:3,equipped:true,repairOnGround:true,choices:choices('exoesqueleto',
+        ['sistemas-de-forca','blindagem-composta','protocolos-de-autorreparo','propulsores-de-voo'])},
+    ]});
+  const stats=combatValues(sheet);
+  assert.equal(stats.precise,false);
+  assert.equal(stats.martialRestricted,true);
+  assert.equal(attackOptions(sheet,stats)[0].attack,stats.attack);
+  assert.equal(attackOptions(sheet,stats)[0].bonus,16);
+  assert.equal(stats.rd,5);
+  const repair=()=>guidedActions(sheet,combatValues(sheet)).find(choice=>choice.title==='Protocolos de Autorreparo');
+  assert.equal(repair().blocked,'Use apenas em solo');
+  assert.equal(recordAction(sheet,stats,{choice:repair()}),false);
+  sheet.homebrew=false;
+  assert.ok(combatValues(sheet).precise);
+  assert.equal(repair().blocked,'');
+  sheet.homebrew=true;
+  sheet.scene.airborne=false;
+  assert.equal(recordAction(sheet,combatValues(sheet),{choice:repair()}),true);
+  assert.deepEqual(sheet.scene.conditions,[]);
+  assert.equal(sheet.scene.actions,2);
+  assert.equal(repair().blocked,'Já usada');
+  const flight=guidedActions(sheet,combatValues(sheet)).find(choice=>choice.title==='Voo Tático');
+  assert.equal(recordAction(sheet,combatValues(sheet),{choice:flight}),true);
+  assert.equal(sheet.scene.airborne,true);
+  finishScene(sheet);
+  assert.equal(sheet.scene.airborne,false);
 });

@@ -58,6 +58,11 @@ export function normalizeRow(raw) {
     limitationDecision: ['distinct','included'].includes(value.limitationDecision)?value.limitationDecision:'',
     approvedAccess: value.approvedAccess === true,
     grantCondition: clean(value.grantCondition, 350).trim(),
+    grantActions: integer(value.grantActions, 0, 3),
+    configurationActions: value.configurationActions==null||value.configurationActions===''?null:integer(value.configurationActions, 0, 3),
+    configureOnce: value.configureOnce === true,
+    proneOffense: value.proneOffense === true,
+    repairOnGround: value.repairOnGround === true,
     approvedGrade: integer(value.approvedGrade, 0, 100),
     kitAdded: value.kitAdded === true,
     equipped: value.equipped === true,
@@ -136,6 +141,16 @@ export function normalizeSheet(raw) {
   const value = record(raw);
   const tracked = record(value.scene);
   const manualBoxes = integer(value.manualBoxes ?? value.extraConditions ?? 0, 0, 20);
+  const grantFlags=entries=>Object.fromEntries(Object.entries(record(entries)).filter(([id,enabled])=>
+    /^[A-Za-z0-9_-]{1,95}$/.test(id)&&typeof enabled==='boolean').slice(0,100));
+  const grantStates=grantFlags(tracked.grantStates);
+  const customGrantStates=grantFlags(tracked.customGrantStates);
+  if(!tracked.customGrantStates&&value.homebrew===true) for(const row of takeList(value.powers)){
+    if(row?.grantCondition&&Object.hasOwn(grantStates,row.id)){
+      customGrantStates[row.id]=grantStates[row.id];
+      delete grantStates[row.id];
+    }
+  }
   const suspended=value.origin==='mitico' && tracked.environment?.owner==='mitico' && tracked.environment.lost===true;
   const perfectBody=!suspended && takeList(value.powers).some(p=>p?.key==='artes-marciais') &&
     takeList(value.powers).some(p=>['artes-marciais','treinamento-adicional'].includes(p?.key) &&
@@ -188,6 +203,7 @@ export function normalizeSheet(raw) {
       reacted: tracked.reacted === true,
       confusion: integer(tracked.confusion, 0, 6),
       giant: tracked.giant === true,
+      airborne: tracked.airborne === true,
       brace: tracked.brace === true,
       immortalOffered: tracked.immortalOffered === true,
       immortalPending: tracked.immortalPending === true,
@@ -203,8 +219,10 @@ export function normalizeSheet(raw) {
       lastTest: integer(tracked.lastTest, 0, 1000),
       lastTestCut: tracked.lastTestCut === true,
       biochemicalTarget: clean(tracked.biochemicalTarget,120),
-      grantStates: Object.fromEntries(Object.entries(record(tracked.grantStates)).filter(([id,enabled])=>
-        /^[A-Za-z0-9_-]{1,95}$/.test(id)&&typeof enabled==='boolean').slice(0,100)),
+      grantStates,customGrantStates,
+      grantConfigurations: Object.fromEntries(Object.entries(record(tracked.grantConfigurations)).filter(([id,name])=>
+        /^[A-Za-z0-9_-]{1,95}$/.test(id)&&typeof name==='string'&&name.trim()).slice(0,100).map(([id,name])=>[id,clean(name.trim(),100)])),
+      grantSwitches: [...new Set(takeList(tracked.grantSwitches,100).filter(id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,95}$/.test(id)))],
       blockedPowers: [...new Set(takeList(tracked.blockedPowers,100).map(id=>known(id,powerById)).filter(Boolean))],
       effects: normalizeEffects(tracked.effects),
       reputation: integer(tracked.reputation ?? 0, -3, 3),
@@ -378,7 +396,7 @@ export function chooseKitPower(sheet,key){
   if(old?.kitAdded){
     if(old.grade<=(gifts[old.key]||0)+1 && !old.note && !old.limited && !old.equipped && !old.choices.length &&
        !old.damageAttribute && !Object.keys(old.answers).length && old.pax==null && old.gradePax==null &&
-       !old.approvedAccess && !old.grantCondition && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
+       !old.approvedAccess && !old.grantCondition && !old.proneOffense && !old.repairOnGround && !old.approvedGrade && !old.approvedLimitations && !old.gradeDiscount && !old.extraFreeGrades)
       sheet.powers=sheet.powers.filter(t=>t!==old);
     else old.kitAdded=false;
   }
@@ -748,9 +766,11 @@ export function calculate(sheet, activeRows) {
   const budget = tier.pax + sheet.earned;
   const left = budget - spent;
   if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento. Reduza uma compra ou confira onde aplicou o Grau gratuito em Poderes.', 'review');
+  let suitStrength=false;
   for(const item of powerRows.filter(p=>p.key==='exoesqueleto' && p.equipped)){
     const has=key=>item.choices?.some(c=>c.key==='exoesqueleto:'+key);
     if(has('sistemas-de-forca')){
+      suitStrength=true;
       activeAttrs.Potência=10+3*(item.grade-1);
       effects.push('Exoesqueleto em uso • Potência definida em '+activeAttrs.Potência);
     }
@@ -764,7 +784,7 @@ export function calculate(sheet, activeRows) {
   if(hasTrait('forca-interior')) effects.push('Força Interior • Mente e Espírito +2');
   if(intellect) effects.push('Intelecto Brilhante • Mente +3 e desconto em Conhecimentos');
   if(sheet.archetype==='genio') effects.push('Gênio • Iniciativa −'+activeAttrs.Mente);
-  if(pugilist) effects.push('Pugilista · +'+pugilist+' em Potência e +'+pugilist+' no Dano de ataques desarmados');
+  if(pugilist) effects.push('Pugilista • '+(suitStrength?'':'Potência +'+pugilist+' e ')+'Dano desarmado +'+pugilist);
   if(martialArtist) effects.push('Artista Marcial • Espírito e Ataque desarmado +'+martialArtist);
   if(trained('lutador-acrobata')) effects.push('Lutador Acrobata • Defesa +'+trained('lutador-acrobata'));
   const maxDeterm = Math.max(0, tier.determ + fortification + activeAttrs.Resistência + activeAttrs.Espírito + sheet.determinationPax + sheet.bonus.determ);
@@ -773,7 +793,7 @@ export function calculate(sheet, activeRows) {
   attackBonus += tier.attack + activeAttrs.Precisão;
   return {
     effects,attached,quickDraw,aim,rhythm,impact:blades('mestre-do-impacto'),pierce:blades('mestre-da-perfuracao'),
-    sniper:shooter('franco-atirador'),precise: !!trained('golpe-preciso'), jab: !!trained('jab-direto'), pugilist, martialArtist, budget, spent, left, costs, attrs: activeAttrs, powerRows:allPowerRows, selected, gifts, warnings, errors, review, maxDeterm, currentDeterm,
+    sniper:shooter('franco-atirador'),precise: !!trained('golpe-preciso'), jab: !!trained('jab-direto'), pugilist, martialArtist, suitStrength, budget, spent, left, costs, attrs: activeAttrs, powerRows:allPowerRows, selected, gifts, warnings, errors, review, maxDeterm, currentDeterm,
     defense, rd: Math.max(0, rd), initiative, attack: attackBonus, die: tier.die, naturalWeaponBonus,
   };
 }

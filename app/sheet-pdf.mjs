@@ -66,7 +66,6 @@ function render(node) {
   const items=children(node).map(render);
   // Mantém seções curtas juntas. Seções extensas podem continuar na folha seguinte.
   if(has(node,'power-summary') || has(node,'print-block')) {
-    if(node.dataset.topic==='Consulta rápida') return {stack:items,headlineLevel:4};
     const compact = !['Poderes','História e anotações','Consulta rápida','Ataques e defesas'].includes(node.dataset.topic);
     if(compact && items.length<=7 && text(node).length<1200 && text(node).split("\n").length<18 && !node.querySelector(".print-facts,.applied-list")) return {stack:items,unbreakable:true};
     return {stack:items,headlineLevel:compact ? 2 : 3};
@@ -103,7 +102,6 @@ export async function sheetPdf(sheet) {
       if(!headlineLevel || startPosition.verticalRatio<0.01) return false;
       if(headlineLevel===1) return !following.length;
       if(pageNumbers.length===1) return false;
-      if(headlineLevel===4) return startPosition.verticalRatio>0.30;
       return startPosition.verticalRatio>(headlineLevel===2 ? 0.58 : 0.88);
     }
   };

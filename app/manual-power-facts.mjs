@@ -83,7 +83,7 @@ export const powerFacts = {
   163: {"Correntes Infernais": ["1 Ação"], "Dreno de Alma": ["1 Ação"], "Invocar Diabrete": ["2 Ações"], "Marca Infernal": ["1 Ação"], "Passo das Trevas": ["1 Ação"], "Sussurros Sombrios": ["1 Ação"]},
   164: {"Avatar do Pacto": ["2 Ações"], "Corrupção": ["3 Ações"], "Domínio das Trevas": ["2 Ações"], "Dádiva Infernal": ["2 Ações"], "Fogo Infernal": ["1 Ação"], "Invocação Superior": ["2 Ações"]},
   166: {"Arma Embutida": ["Passiva"], "Armadura Reforçada": ["Passiva"], "Disparo Amplificado": ["Passiva"], "Projetor de Campo de Força": ["1 Ação", "1 de Determinação"], "Protocolos Médicos": ["1 Ação", "6 de Determinação"]},
-  167: {"Modo Defesa": ["Ação Livre", "2 de Determinação"]},
+  167: {"Modo Defesa": ["Ação Livre", "2 de Determinação"], "Protocolos de Autorreparo": ["1 Ação"]},
   168: {"Modo Ataque": ["1 Ação", "2 de Determinação"], "Modo Propulsão": ["1 Ação", "2 de Determinação"], "Propulsão a Jato": ["1 Ação"], "Pulso Eletromagnético (P.E.M.)": ["1 Ação", "3 de Determinação"], "Varredura Tática": ["1 Ação", "1 de Determinação"]},
   169: {"Aperte Para Ejetar": ["Reação", "4 de Determinação"], "Implantação Orbital": ["1 Ação", "1 de Determinação"]},
   170: {"Defensor da Terra": ["3 Ações", "8 de Determinação"], "Protocolo de Ancoragem": ["3 Ações", "8 de Determinação"], "Revoada de Mísseis": ["2 Ações", "6 de Determinação"]},

@@ -324,7 +324,15 @@ function powerFields(item, sheet, stats, prefix, spec) {
       check('Usar as regras do kit para acesso, preço e Grau grátis da Origem',prefix+'.approvedAccess',item.approvedAccess)+
       (linkedPowers(item).length?'<div class="power-field">'+input('Condição de acesso aos Poderes concedidos',prefix+'.grantCondition',item.grantCondition,
         'maxlength="350" placeholder="Enquanto estiver transformado"')+
-        '<p class="fine muted">Substitui a condição do livro. No acompanhamento, marque quando ela for cumprida.</p></div>':'')+'</div></details>';
+        '<p class="fine muted">Quando preenchida, a Torre usa esta condição de acesso para este Poder.</p></div>'+
+        '<div class="form-grid two">'+numeric('Ações para ativar',prefix+'.grantActions',item.grantActions,0,3)+
+        '<div class="power-field">'+numeric('Ações para trocar de configuração',prefix+'.configurationActions',item.configurationActions??'',0,3)+
+        '<p class="fine muted">Preencha para acompanhar uma configuração por vez.</p></div></div>'+
+        check('Permitir apenas uma troca de configuração por Turno',prefix+'.configureOnce',item.configureOnce):'')+
+      (key==='artes-marciais'?check('Suspender benefícios ofensivos de Artes Marciais enquanto Caído',prefix+'.proneOffense',item.proneOffense):'')+
+      (key==='exoesqueleto'&&item.choices.some(c=>c.key==='exoesqueleto:protocolos-de-autorreparo')?
+        check('Permitir os Protocolos de Autorreparo apenas em solo',prefix+'.repairOnGround',item.repairOnGround):'')+
+      '</div></details>';
   }
   content+='<div class="power-price" data-price-detail="'+esc(item.id)+'">'+powerPriceLines(price)+'</div>';
   if (unique) {
@@ -513,10 +521,27 @@ function playView(sheet, base, crisisLocked, undo) {
   const accessControls=base.selected.powers.flatMap(item=>{
     const condition=grantCondition(sheet,item);
     if(!condition) return [];
-    return ['<p><strong>'+esc(item.name||powerById[item.key]?.name||'Poder')+'</strong> · '+esc(condition.label)+' '+
-      button(condition.enabled?'Deixar de cumprir a condição':'Marcar condição cumprida','scene-grant',null,'btn compact',
-        'data-id="'+esc(item.id)+'" aria-pressed="'+condition.enabled+'"')+'</p>'];
+    const inaccessible=!stats.powerGrade(item.key)||!powerEnabled(sheet,item);
+    const canSpend=n=>!n||!!actionsForTurn(sheet)&&(sheet.scene.mode==='livre'||sheet.scene.actions>=n);
+    const actionText=n=>n+(n===1?' Ação':' Ações');
+    const toggle=condition.enabled?'Encerrar acesso':condition.actions?'Ativar · '+actionText(condition.actions):'Marcar condição cumprida';
+    const switchCost=condition.configurationActions;
+    const limit=condition.configurationUsed?'Configuração já trocada neste Turno.':switchCost!=null&&!canSpend(switchCost)?'Ações insuficientes para trocar.':'';
+    return ['<div class="scene-grant"><p><strong>'+esc(item.name||powerById[item.key]?.name||'Poder')+
+      '</strong> · '+esc(condition.label)+'</p><div class="button-row">'+
+      button(toggle,'scene-grant',null,'btn compact','data-id="'+esc(item.id)+'" aria-pressed="'+condition.enabled+'"'+
+        (inaccessible||!condition.enabled&&!canSpend(condition.actions)?' disabled':''))+'</div>'+
+      (condition.custom&&switchCost!=null&&!inaccessible?
+        '<form class="power-config" data-grant-switch="'+esc(item.id)+'"><label class="field">Configuração do Poder'+
+        '<input name="configuration" maxlength="100" required value="'+esc(condition.configuration)+'"'+(limit?' disabled':'')+'></label>'+
+        (limit?'<p class="fine muted">'+esc(limit)+'</p>':
+          '<button type="submit" class="btn compact">'+esc(switchCost?'Trocar · '+actionText(switchCost):'Trocar configuração')+'</button>')+
+        '</form>':'')+'</div>'];
   }).join('');
+  const canTrackFlight=sheet.scene.airborne||stats.powerGrade('voo')||
+    sheet.homebrew&&stats.powerRows.some(item=>item.key==='exoesqueleto'&&item.repairOnGround);
+  const flightControl=canTrackFlight?'<div class="button-row">'+button(sheet.scene.airborne?'Marcar em solo':'Marcar em voo',
+    'scene-flight',null,'btn compact','aria-pressed="'+sheet.scene.airborne+'"')+'</div>':'';
   const effectActions=section('Efeitos em cena','Registre mudanças que ainda dependem das escolhas do Editor.',
     '<div class="button-row">'+button('Registrar efeito','combat-dialog','plus','btn','data-id="effect"')+'</div>'+
     sheet.scene.effects.map(effect=>'<p><strong>'+esc(effect.name)+'</strong> · '+esc([
@@ -526,7 +551,7 @@ function playView(sheet, base, crisisLocked, undo) {
       effect.power&&!stats.powerGrade(effect.power)?'Suspenso com o Poder':'',effect.note].filter(Boolean).join(' · '))+' '+
       button('Editar efeito','scene-edit-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+' '+
       button('Encerrar efeito','scene-end-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+'</p>').join('')+
-    accessControls+(base.selected.powers.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+
+    accessControls+flightControl+(stats.martialRestricted?'<p class="fine muted">Benefícios ofensivos de Artes Marciais suspensos enquanto estiver Caído.</p>':'')+(base.selected.powers.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+
       [...new Set(base.selected.powers.map(row=>row.key))].filter(key=>powerById[key]).map(key=>button(
         (sheet.scene.blockedPowers.includes(key)?'Restaurar ':'Suspender ')+powerById[key].name,'scene-block-power',null,'btn compact','data-id="'+key+'"')).join('')+
       '</div></details>':''),'zap');
@@ -732,7 +757,7 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
   const piercing=rolls.find(a=>a.id==='natural')?.ignore;
   if(piercing) applied.push(detail('Rasgar Armadura','Presas e garras ignoram '+piercing+' de RD do alvo.'));
   const techniques=new Set();
-  const covered=new Set(['Armas Naturais','Disparo Amplificado','Pugilista','Artista Marcial','Rasgar Armadura',...defensive.map(a=>a.name)]);
+  const covered=new Set(['Armas Naturais','Disparo Amplificado','Pugilista','Artista Marcial','Fortificação Corporal','Rasgar Armadura',...defensive.map(a=>a.name)]);
   if(stats.powerGrade('superforca')) covered.add('Golpe Poderoso');
   if(stats.precise) covered.add('Golpe Preciso');
   for(const item of stats.powerRows){
@@ -794,6 +819,7 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,
         attributeOptions(item).includes(item.damageAttribute)&&attributeLabel(item)+' por '+item.damageAttribute,
         condition?.custom&&'Homebrew · '+condition.label,
+        condition?.configuration&&condition.configurationActions!=null&&'Configuração · '+condition.configuration,
         price,decisionText(item,sheet,{skipAndroid:true}),notes].filter(Boolean).join('\n'))+
         (restrictions.length?detail('Limitações',restrictions.join('\n')):'')+
         learned(sheet,item,stats).map(([name,text])=>abilityDetail(name,text)).join('')+'</div>';
@@ -824,14 +850,13 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
     (applied.length?block('Bônus já aplicados','<div class="applied-list">'+applied.join('')+'</div>'):'') +
     block('Condições e cena', '<div class="print-facts">' + row('Determinação atual', stats.currentDeterm+' / '+stats.maxDeterm) + row('Pontos de Roteiro', String(sheet.scene.points)) +
     row('Ações',sheet.scene.actions+' / '+actionsForTurn(sheet)) + row('Reação',canReact(sheet)?'Disponível':'Indisponível') + row('Recuperar-se',sheet.scene.recovered?'Já usado nesta Cena':'□ Uma vez por Cena') + row('Condições', conditions.map((item) => (sheet.scene.conditions.includes(item) ? '☑\u00a0' : '□\u00a0') + item).join('  ')) +
-    row('Status', [...activeStatuses, sheet.scene.status].filter(Boolean).join(' · ')) +
+    row('Status', [...activeStatuses, sheet.scene.airborne&&'Em voo', sheet.scene.status].filter(Boolean).join(' · ')) +
     (sheet.extraConditions ? row('Caixas adicionais', sheet.scene.extraMarked + ' / ' + sheet.extraConditions) : '') +
     (sheet.expansion ? row('Reputação do grupo', sign(sheet.scene.reputation)) : '') + '</div>') +
     block('Ataques e defesas',cards(detail('Esquiva '+defenses.dodge+' · Bloqueio físico '+defenses.block,
       'Para se esquivar ou bloquear, use uma Reação. Os valores já incluem a Defesa.'+(canReact(sheet)?'':' Reação indisponível agora.')) +
       (defenses.projectile?detail('Kevlar · RD '+(stats.rd+defenses.projectile),'Só contra projéteis físicos. Escolha essa opção em Receber Dano.'):'') +
       defensesText) + cards(attacks) + cards(
-      (stats.precise ? detail('Golpe Preciso · 1 Ação e 1 DET','Some '+stats.die+' ao teste de ataque desarmado ou com armas naturais.'):'') +
       (stats.powerGrade('superforca')?detail('Golpe Poderoso · 1 Ação e 1 DET','Some um dado de Dano ao acertar um ataque corpo a corpo.'):'')) + cards(
       (techniques.size?detail('Técnicas descritas em Poderes',[...techniques].join(' · ')) : '') +
       (combatExtras.length?detail('Outros recursos de combate',combatExtras.join(' · ')) : ''))) +

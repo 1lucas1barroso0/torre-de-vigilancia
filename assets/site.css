@@ -806,6 +806,9 @@ p + p{margin-top:.48rem}
 .power-price:empty{display:none}
 .power-review-list{margin-top:.65rem}
 .power-review-list .power-price{margin-top:.4rem}
+.scene-grant{display:grid;gap:.65rem;min-width:0}
+.scene-grant form{max-width:32rem;justify-items:start}
+.scene-grant form .field{width:100%}
 
 .file-tools{margin-top:1rem;border-top:1px solid var(--line);padding-top:.85rem}
 .file-tools summary,[data-stage=play] .section-body>details>summary{cursor:pointer;color:var(--soft);font-weight:650}

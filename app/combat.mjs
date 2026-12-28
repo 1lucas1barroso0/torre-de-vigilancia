@@ -1,7 +1,7 @@
 import { consumeEdges, damageEdgeInstruction, edgeAdjustment, edgeSource, edgeSummary, sceneEdgeSources, settleEdges } from './roll-edges.mjs';
 import { activeSceneEffects, applyEffectValues, tickEffects } from './scene-effects.mjs';
 import { defendAgainst, resolveCheck } from './check-resolution.mjs';
-import {withGrants,powerEnabled,actionQuote} from './power-play.mjs';
+import {withGrants,powerEnabled,actionQuote,grantCondition,repairBlockReason} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
 import { attributes, knowledgeById, powerById, tierNumber, slug } from './entropy-data.mjs';
 import { energyGrant, energyRank } from './rule-options.mjs';
@@ -66,6 +66,13 @@ export function combatValues(sheet, stats = calculate(sheet)) {
     stats={...stats,maxDeterm:stats.maxDeterm+bonus,currentDeterm:sheet.scene.current??stats.maxDeterm+bonus};
   }
   const powerGrade = (key) => stats.powerRows.find((power) => power.key === key)?.grade ?? 0;
+  const grounded=sheet.homebrew&&sheet.scene.statuses.includes('Caído')&&stats.powerRows.some(item=>
+    item.key==='artes-marciais'&&item.proneOffense);
+  const effects=grounded?stats.effects.flatMap(line=>{
+    if(line.startsWith('Artista Marcial •')) return ['Artista Marcial • Espírito +'+stats.martialArtist+' fora de ataques'];
+    if(line.startsWith('Pugilista •')) return stats.suitStrength?[]:['Pugilista • Potência +'+stats.pugilist+' fora de ataques'];
+    return [line];
+  }):stats.effects;
   const mimic=powerGrade('mimetismo-animal');
   const adapted=name=>!!mimic&&sheet.scene.adaptations.includes(name);
   const energy=powerGrade('absorcao-de-energia');
@@ -75,8 +82,9 @@ export function combatValues(sheet, stats = calculate(sheet)) {
   const predator=mimic>=2 && adapted('Sentidos de Predador');
   const giant = sheet.scene.giant && stats.currentDeterm > 0 && !sheet.scene.conditions.includes('K.O.') ? powerGrade('forma-gigante') : 0;
   return applyEffectValues({
-    ...stats, inCombat:true, giant, powerGrade, rd: stats.rd + giant,
+    ...stats, effects,inCombat:true, giant, powerGrade, rd: stats.rd + giant,
     swarm,predator,energyForm,adapted,mimic,
+    martialRestricted:grounded,precise:stats.precise&&!grounded,jab:stats.jab&&!grounded,
     defense:stats.defense+(adapted('Couro Reforçado')?mimic:0),
     die:sheet.scene.sceneUses.includes('skill-mundo-de-papelao')?({'1d6':'1d8','1d8':'1d10','1d10':'1d12','1d12':'1d20'}[stats.die]??stats.die):stats.die,
     initiative:stats.initiative+(sheet.scene.sceneUses.includes('skill-entrada-triunfal')?tierNumber(sheet.tier)+1:0)+(charged==='Agilidade'?energy:0),
@@ -122,12 +130,36 @@ export function recordPlay(sheet, text) {
   sheet.scene.log = [text, ...sheet.scene.log].slice(0, 20);
 }
 
+export function updateGrantAccess(sheet,stats,id,configuration) {
+  const item=stats.selected.powers.find(row=>row.id===id);
+  const condition=item&&grantCondition(sheet,item);
+  if(!condition||sheet.scene.blockedPowers.includes(item.key)||!powerEnabled(sheet,item)) return false;
+  const name=item.name||powerById[item.key].name;
+  if(configuration!==undefined){
+    const next=configuration.trim().slice(0,100);
+    if(condition.configurationActions==null||!next||
+      next.toLocaleLowerCase('pt-BR')===condition.configuration.toLocaleLowerCase('pt-BR')||condition.configurationUsed||
+      !payAction(sheet,stats,condition.configurationActions)) return false;
+    sheet.scene.grantConfigurations[id]=next;
+    if(item.configureOnce&&sheet.scene.mode!=='livre') sheet.scene.grantSwitches.push(id);
+    recordPlay(sheet,name+' · configuração '+next+' · '+condition.configurationActions+(condition.configurationActions===1?' Ação':' Ações'));
+    return true;
+  }
+  if(!condition.enabled&&condition.actions&&!payAction(sheet,stats,condition.actions)) return false;
+  const states=condition.custom?sheet.scene.customGrantStates:sheet.scene.grantStates;
+  states[id]=!condition.enabled;
+  recordPlay(sheet,name+(condition.enabled?' · acesso encerrado':' · acesso ativado')+
+    (!condition.enabled&&condition.actions?' · '+condition.actions+(condition.actions===1?' Ação':' Ações'):''));
+  return true;
+}
+
 export function recordAction(sheet, stats, { label, actions, det, attack, reaction, power,choice,quantity,boost }) {
   const scene=sheet.scene;
   const quote=actionQuote(choice,quantity);
   const title=choice?.title;
   if(attack && (stats.swarm||stats.energyForm)) return false;
   if(choice){
+    if(title==='Protocolos de Autorreparo'&&repairBlockReason(sheet,stats)) return false;
     if(choice.blocked || (choice.adaptation && (scene.adaptations.includes(title)||scene.adaptations.length>=stats.mimic)) || (choice.use&&scene[choice.use].includes(choice.id))||
       !Number.isInteger(quote.charge)||quote.charge<0||quote.charge>scene.charge||
       (title==='Detonação Total'&&quote.charge<1)||(title==='Rajada Energética'&&quote.charge>1)||
@@ -147,6 +179,8 @@ export function recordAction(sheet, stats, { label, actions, det, attack, reacti
     if(choice.use) scene[choice.use].push(choice.id);
     if(choice.adaptation) scene.adaptations.push(title);
     if(quote.condition) markConditions(sheet,conditionCount(sheet)+1);
+    if(title==='Voo Tático') scene.airborne=true;
+    if(title==='Protocolos de Autorreparo') markConditions(sheet,conditionCount(sheet)-1);
     if(title==='Aumento Físico') scene.energyBoost=boost;
     if(title==='Forma de Energia') scene.energyRounds=stats.powerGrade('absorcao-de-energia');
     if(title==='Rajada Energética'&&quote.charge) label+=' · dado aumentado em um passo';
@@ -304,6 +338,11 @@ export function defenseValues(sheet,stats){
 }
 
 export function attackOptions(sheet, stats) {
+  if(stats.martialRestricted) stats={...stats,martialArtist:0,pugilist:0,attrs:{
+    ...stats.attrs,
+    Potência:stats.attrs.Potência-(stats.suitStrength?0:stats.pugilist),
+    Espírito:stats.attrs.Espírito-stats.martialArtist,
+  }};
   const sides = Number(stats.die.slice(2));
   const melee = { melee:true, count: 1, sides, bonus: stats.attrs.Potência, type: 'Físico' };
   const attack = stats.attack + stats.martialArtist + stats.naturalWeaponBonus;
