@@ -1114,3 +1114,35 @@ p + p{margin-top:.48rem}
  .archive-list .row-heading .button-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:.4rem}
  .archive-list .row-heading .btn{padding:.4rem;font-size:.85rem;white-space:normal;min-height:44px}
 }
+
+/* A impressão segue o conteúdo, sem empurrar seções inteiras para outra folha. */
+@media print{
+  .print-sheet .print-block,.print-sheet .power-summary{break-inside:auto}
+  .print-sheet .print-block>h3,
+  .print-sheet .printed-detail>.entry-title,
+  .print-sheet .printed-detail>b,
+  .print-sheet .print-fact>b{break-after:avoid-page}
+  .print-sheet .printed-detail p,.print-sheet .print-fact span{orphans:2;widows:2}
+  .print-sheet .attack-cards>.printed-detail{break-inside:avoid-page}
+}
+/* Células extensas ganham largura; os valores curtos mantêm a leitura rápida. */
+.print-sheet :is(.print-facts,.attack-cards)>[data-wide]{grid-column:1/-1}
+@media screen{
+  :is(.document-view,.visual-sheet) .print-sheet .printed-head h2{font-size:clamp(1.4rem,6cqi,3rem);line-height:1.08;overflow-wrap:anywhere}
+  :is(.document-view,.visual-sheet) .print-sheet .print-block h3{font-size:clamp(1.15rem,4cqi,1.47rem)}
+  :is(.document-view,.visual-sheet) .print-sheet .print-attributes span{font-size:clamp(1rem,4.5cqi,1.45rem)}
+  :is(.document-view,.visual-sheet) .print-sheet .printed-head img{max-width:100%;max-height:6rem;object-fit:contain}
+  @container (max-width:24rem){
+    :is(.document-view,.visual-sheet) .print-sheet .print-facts{grid-template-columns:minmax(0,1fr)}
+    :is(.document-view,.visual-sheet) .print-sheet .print-attributes{grid-template-columns:repeat(2,minmax(0,1fr))}
+    :is(.document-view,.visual-sheet) .print-sheet .printed-head{gap:.55rem}
+    :is(.document-view,.visual-sheet) .print-sheet .printed-head>div{flex-basis:100%}
+    :is(.document-view,.visual-sheet) .print-sheet .printed-head img:not(.sheet-brand){width:3.5rem;height:4.5rem}
+  }
+  @container (max-width:17rem){
+    :is(.document-view,.visual-sheet) .print-sheet :is(.print-attributes,.pax-strip){grid-template-columns:minmax(0,1fr)}
+  }
+}
+@media print{
+  .print-sheet .print-block>.print-fact,.print-sheet .printed-detail[data-wide]{break-inside:auto}
+}

@@ -772,9 +772,9 @@ export function sheetView(sheet, tab, crisisLocked = false, undo = false) {
 export function printableSheet(sheet, base = calculate(sheet), effectsOnly = false) {
   const stats=combatValues(sheet,base);
   const issues=effectsOnly?[]:sheetIssues(sheet,base);
-  const row = (key, value) => value ? '<div class="print-fact"><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
+  const row = (key, value) => value ? '<div class="print-fact"'+(String(key).length+String(value).length>120?' data-wide':'')+'><b>' + esc(key) + '</b><span>' + esc(value) + '</span></div>' : '';
   const block = (name, body) => body ? '<section class="print-block" data-topic="'+esc(name)+'"><h3>' + esc(name) + '</h3>' + body + '</section>' : '';
-  const detail = (title, text, source = '') => '<div class="printed-detail">' +
+  const detail = (title, text, source = '') => '<div class="printed-detail"'+(String(title).length+String(text).length>320?' data-wide':'')+'>' +
     (source ? '<div class="entry-title"><b>'+esc(title)+'</b><small>'+esc(source)+'</small></div>' : '<b>'+esc(title)+'</b>') +
     (text ? '<p>' + esc(text) + '</p>' : '') + '</div>';
   const abilityDetail = (title,text) => {
