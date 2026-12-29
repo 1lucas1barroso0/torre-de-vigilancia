@@ -1,6 +1,6 @@
 import { edgeKinds } from './roll-edges.mjs';
 import { activeSceneEffects, effectWindows } from './scene-effects.mjs';
-import {grantCondition,powerConfiguration,powerEnabled,powerState,usageContexts} from './power-play.mjs';
+import {grantCondition,powerConfiguration,powerEnabled,powerState,usageContexts,equippedDependencies,powerDependency} from './power-play.mjs';
 import {originPanel} from './origin-view.mjs';
 import {originEffects} from './origin-play.mjs';
 import { powerEffects } from './manual-catalog.mjs';
@@ -294,6 +294,7 @@ export function availableUsageRules(sheet,item,stats,abilityOptions=usageAbility
     !item.usagePanels.includes('configuration')&&{id:'configuration',name:'Troca de configuração'},
     item.key==='artes-marciais'&&!item.usagePanels.includes('offense')&&{id:'offense',name:'Suspensão de benefícios ofensivos'},
     abilityOptions.length&&item.usageLimits.length<12&&{id:'ability',name:'Restrição de habilidade'},
+    equippedDependencies(sheet,item).length&&!item.usagePanels.includes('dependency')&&{id:'dependency',name:'Depende de equipamento em uso'},
     !item.usagePanels.includes('written')&&{id:'written',name:'Regra escrita pela mesa'},
   ].filter(Boolean);
 }
@@ -319,6 +320,9 @@ function powerUsageFields(item,sheet,stats,prefix) {
         ability&&!choices.some(rule=>rule.id===ability)?[...choices,{id:ability,name:ability.split('|').at(-1)+' · indisponível'}]:choices,
         ability,'Escolha a habilidade')+
       select('Quando bloquear?',prefix+'.usageLimits.'+i+'.when',usageTiming,when,'Escolha a situação'))).join('')+
+    (active.includes('dependency')?panel('dependency','Equipamento em uso',
+      select('Qual equipamento libera os efeitos deste Poder?',prefix+'.requiredEquipped',equippedDependencies(sheet,item),item.requiredEquipped,'Escolha o equipamento')+
+      '<p class="fine muted">Sem o equipamento, todos os efeitos deste Poder ficam suspensos. O custo em PAX não muda.</p>'):'')+
     (active.includes('written')?panel('written','Regra escrita pela mesa',
       textarea('Como funciona?',prefix+'.usageNote',item.usageNote,'rows="3" maxlength="1500"')+
       '<p class="fine muted">Aparece junto ao Poder. A mesa interpreta o texto durante o jogo.</p>'):'')+
@@ -467,6 +471,8 @@ function rowEditor(type, item, sheet, stats) {
     if(plan.row) fields+=button('Vincular Portador · '+plan.cost+' PAX','add-row','plus','btn compact','data-list="traits" data-id="portador"');
     fields+=powerChoices(selectionPower(item),sheet,prefix);
     const condition=grantCondition(sheet,item);
+    const dependency=powerDependency(sheet,item);
+    if(dependency) fields+='<p class="rule-hint">'+esc('Homebrew · '+dependency.label+' · '+(dependency.enabled?'Disponível':'Suspenso'))+'</p>';
     if(condition?.custom) fields+='<p class="rule-hint" data-grant-condition="'+esc(item.id)+'">'+esc('Homebrew · '+condition.label)+'</p>';
   }
   if (type!=='powers'||!item.limited&&!powerQuote(sheet,item,stats.gifts).limitations.mirrored) {
@@ -573,6 +579,8 @@ function playView(sheet, base, crisisLocked, undo) {
           '<button type="submit" class="btn compact">'+esc(switchCost?'Trocar · '+actionText(switchCost):'Trocar configuração')+'</button>')+
         '</form>':'')+'</div>'];
   }).join('');
+  const linkedEquipment=sheet.homebrew?base.selected.powers.filter(item=>item.requiredEquipped).flatMap(item=>equippedDependencies(sheet,item).filter(target=>target.id===item.requiredEquipped)):[];
+  const equipmentControls=[...new Map(linkedEquipment.map(target=>[target.id,target])).values()].map(target=>check(target.name+' em uso',target.type+'.'+target.id+'.equipped',target.row.equipped)).join('');
   const canTrackFlight=sheet.scene.airborne||stats.powerGrade('voo')||
     sheet.homebrew&&stats.powerRows.some(item=>[item.offenseBlockedWhen,...item.usageLimits.filter(rule=>rule.ability).map(rule=>rule.when)]
       .some(when=>when==='airborne'||when==='ground'));
@@ -587,7 +595,7 @@ function playView(sheet, base, crisisLocked, undo) {
       effect.power&&!stats.powerGrade(effect.power)?'Suspenso com o Poder':'',effect.note].filter(Boolean).join(' · '))+' '+
       button('Editar efeito','scene-edit-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+' '+
       button('Encerrar efeito','scene-end-effect',null,'btn compact','data-id="'+esc(effect.id)+'"')+'</p>').join('')+
-    accessControls+flightControl+(stats.martialRestricted?'<p class="fine muted">Benefícios ofensivos de Artes Marciais suspensos · '+esc(stats.martialRestriction)+'</p>':'')+(base.selected.powers.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+
+    equipmentControls+accessControls+flightControl+(stats.martialRestricted?'<p class="fine muted">Benefícios ofensivos de Artes Marciais suspensos · '+esc(stats.martialRestriction)+'</p>':'')+(base.selected.powers.length?'<details data-disclosure="scene-powers"><summary>Suspender ou devolver um Poder</summary><div class="button-row">'+
       [...new Set(base.selected.powers.map(row=>row.key))].filter(key=>powerById[key]).map(key=>button(
         (sheet.scene.blockedPowers.includes(key)?'Restaurar ':'Suspender ')+powerById[key].name,'scene-block-power',null,'btn compact','data-id="'+key+'"')).join('')+
       '</div></details>':''),'zap');
@@ -856,6 +864,7 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,
         attributeOptions(item).includes(item.damageAttribute)&&attributeLabel(item)+' por '+item.damageAttribute,
         condition?.custom&&'Homebrew · '+condition.label,
+        powerDependency(sheet,item)&&'Homebrew · '+powerDependency(sheet,item).label+' · '+(powerDependency(sheet,item).enabled?'Disponível':'Suspenso'),
         configuration?.name&&'Configuração · '+configuration.name,
         price,decisionText(item,sheet,{skipAndroid:true}),notes].filter(Boolean).join('\n'))+
         (restrictions.length?detail('Limitações',restrictions.join('\n')):'')+

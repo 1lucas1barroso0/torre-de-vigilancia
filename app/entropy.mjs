@@ -1,4 +1,4 @@
-import { usageContexts } from './power-play.mjs';
+import { usageContexts, powerAccessEnabled, equippedDependencies } from './power-play.mjs';
 import { powerLimitations } from './power-limitations.mjs';
 import { normalizeEffects } from './scene-effects.mjs';
 import {originState} from './origin-play.mjs';
@@ -67,10 +67,11 @@ export function normalizeRow(raw) {
     grantActions: integer(value.grantActions, 0, 3),
     configurationActions: value.configurationActions==null||value.configurationActions===''?null:integer(value.configurationActions, 0, 3),
     configureOnce: value.configureOnce === true,
+    requiredEquipped:clean(value.requiredEquipped,95).trim(),
     usagePanels:[...new Set([
-      ...takeList(value.usagePanels,4).filter(panel=>['access','configuration','offense','written'].includes(panel)),
+      ...takeList(value.usagePanels,5).filter(panel=>['access','configuration','offense','written','dependency'].includes(panel)),
       ...(value.grantCondition?['access']:[]),...(value.configurationActions!=null&&value.configurationActions!==''?['configuration']:[]),
-      ...(value.proneOffense===true||value.offenseBlockedWhen?['offense']:[]),...(value.usageNote?['written']:[]),
+      ...(value.proneOffense===true||value.offenseBlockedWhen?['offense']:[]),...(value.usageNote?['written']:[]),...(value.requiredEquipped?['dependency']:[]),
     ])],
     offenseBlockedWhen:Object.hasOwn(usageContexts,value.offenseBlockedWhen)?value.offenseBlockedWhen:value.proneOffense===true?'prone':'',
     usageLimits:usageLimits.filter(({ability,when},index)=>!ability||!when||
@@ -165,8 +166,8 @@ export function normalizeSheet(raw) {
     }
   }
   const suspended=value.origin==='mitico' && tracked.environment?.owner==='mitico' && tracked.environment.lost===true;
-  const perfectBody=!suspended && takeList(value.powers).some(p=>p?.key==='artes-marciais') &&
-    takeList(value.powers).some(p=>['artes-marciais','treinamento-adicional'].includes(p?.key) &&
+  const perfectBody=!suspended && takeList(value.powers).some(p=>p?.key==='artes-marciais'&&powerAccessEnabled(value,p)) &&
+    takeList(value.powers).some(p=>['artes-marciais','treinamento-adicional'].includes(p?.key) && powerAccessEnabled(value,p) &&
       takeList(p.choices,15).some(c=>c?.key==='artes-marciais:corpo-perfeito'));
   const extraConditions=manualBoxes+Number(perfectBody);
   const marked = conditions.findLastIndex((item) => takeList(tracked.conditions, 6).includes(item));
@@ -519,6 +520,7 @@ export function calculate(sheet, activeRows) {
   const gifts = originBenefits(sheet);
   const allPowerRows=activeRows??resolvedPowers(sheet,gifts.powers);
   const powerRows=appliedPurchases(allPowerRows,'powers');
+  const activePowerRows=powerRows.filter(item=>powerAccessEnabled(sheet,item));
   const warnings = [];
   const errors = [];
   const review = [];
@@ -669,6 +671,8 @@ export function calculate(sheet, activeRows) {
       if (item.limited && isArtifact) error('A Limitação de Poder com desconto não se aplica a Artefatos.', 'powers', item.id);
       if (item.limited && !item.note?.trim()) warn('Descreva a Limitação de ' + title + ' nas notas do Poder.', 'powers', item.id);
     }
+    if(sheet.homebrew&&item.usagePanels?.includes('dependency')&&!equippedDependencies(sheet,item).some(target=>target.id===item.requiredEquipped)) warn('Escolha o equipamento em uso exigido por '+title+'.','powers',item.id);
+    if(!powerAccessEnabled(sheet,item)) continue;
     if (item.key === 'superforca') {
       activeAttrs.Potência += 2 * item.grade;
       effects.push('Superforça • Potência +'+2*item.grade);
@@ -695,12 +699,12 @@ export function calculate(sheet, activeRows) {
     }
     if (item.key === 'velocidade-sobre-humana') {initiative += 5;effects.push('Velocidade Sobre-Humana • Iniciativa +5');}
   }
-  const martial = powerRows.find(item => item.key === 'artes-marciais')?.grade ?? 0;
-  const trained = name => martial && powerRows.some(item =>
+  const martial = activePowerRows.find(item => item.key === 'artes-marciais')?.grade ?? 0;
+  const trained = name => martial && activePowerRows.some(item =>
     ['artes-marciais', 'treinamento-adicional'].includes(item.key) &&
     item.choices?.some(choice => choice.key === 'artes-marciais:' + name)) ? martial : 0;
-  const mastered=(key,id)=>powerRows.some(t=>[key,'treinamento-adicional'].includes(t.key)&&t.choices?.some(c=>c.key===key+':'+id))?
-    powerRows.find(t=>t.key===key)?.grade||0:0;
+  const mastered=(key,id)=>activePowerRows.some(t=>[key,'treinamento-adicional'].includes(t.key)&&t.choices?.some(c=>c.key===key+':'+id))?
+    activePowerRows.find(t=>t.key===key)?.grade||0:0;
   const blades=id=>mastered('armas-brancas',id);
   const shooter=id=>mastered('atirador',id);
   const fortification=trained('fortificacao-corporal');
@@ -780,7 +784,7 @@ export function calculate(sheet, activeRows) {
   const left = budget - spent;
   if (left < 0) error('O gasto passou em ' + Math.ceil(-left) + ' PAX do orçamento. Reduza uma compra ou confira onde aplicou o Grau gratuito em Poderes.', 'review');
   let suitStrength=false;
-  for(const item of powerRows.filter(p=>p.key==='exoesqueleto' && p.equipped)){
+  for(const item of activePowerRows.filter(p=>p.key==='exoesqueleto' && p.equipped)){
     const has=key=>item.choices?.some(c=>c.key==='exoesqueleto:'+key);
     if(has('sistemas-de-forca')){
       suitStrength=true;

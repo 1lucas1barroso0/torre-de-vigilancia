@@ -713,6 +713,7 @@ function applyPlay(change, correction = false) {
   const priorCrisis = workspace.crisisEdition;
   const stats = combatValues(next);
   if (change(next, stats) === false) return false;
+  if(next.homebrew&&next.powers.some(p=>p.requiredEquipped)&&next.scene.current!=null) next.scene.current=Math.min(next.scene.current,combatValues(next).maxDeterm);
   updateSheet((saved) => { saved.scene = next.scene; }, true, true, priorCrisis);
   return true;
 }
@@ -1027,6 +1028,7 @@ const actions = {
     }
     if(rule==='offense') item.offenseBlockedWhen='';
     if(rule==='written') item.usageNote='';
+    if(rule==='dependency') item.requiredEquipped='';
   },true,true),
   'scene-grant': ({id}) => applyPlay((sheet,stats)=>updateGrantAccess(sheet,stats,id)),
   'scene-flight': () => applyPlay(sheet=>{
@@ -1477,6 +1479,9 @@ function updateField(control, fullRender) {
     if(field==='grantCondition'&&target[field]!==raw) delete next.scene.customGrantStates[target.id];
     target[field] = raw;
     if (field === 'equipped' && raw) makeEquipped(next, path[0], target);
+    if(['equipped','requiredEquipped'].includes(field)&&next.homebrew&&next.powers.some(p=>p.requiredEquipped)&&next.scene.current!=null){
+      next.scene.current=Math.min(next.scene.current,combatValues(normalizeSheet(next)).maxDeterm);
+    }
     if (field==='approvedAccess' && !raw && next.freePower===target.key && !inOriginKit(next,powerById[target.key])) next.freePower='';
     if (field === 'origin' && !inOriginKit(next, powerById[next.freePower]) &&
         !(next.homebrew && next.powers.some(row=>row.key===next.freePower && row.approvedAccess))) next.freePower = '';

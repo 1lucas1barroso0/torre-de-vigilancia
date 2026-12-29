@@ -343,3 +343,35 @@ test('O mesmo bloqueio situacional funciona para habilidades de fontes diferente
   actions=guidedActions(restored,combatValues(restored));
   assert.equal(actions.find(choice=>choice.title==='Voo Tático').blocked,'');
 });
+
+test('Dependência de equipamento é individual, suspende efeitos e não altera PAX',()=>{
+  const hero=newSheet({tier:'C',origin:'humano',homebrew:true,powers:[
+    {id:'arts',key:'artes-marciais',grade:3,requiredEquipped:'suit',
+      choices:['artista-marcial','golpe-preciso','fortificacao-corporal','pugilista'].map(key=>({key:'artes-marciais:'+key}))},
+    {id:'suit',key:'exoesqueleto',grade:3,equipped:false},
+    {id:'strength',key:'superforca',grade:1},
+  ]});
+  const off=combatValues(hero),spent=calculate(hero).spent;
+  assert.equal(off.powerGrade('artes-marciais'),0);
+  assert.equal(off.pugilist,0);assert.equal(off.martialArtist,0);assert.equal(off.precise,false);
+  assert.equal(off.powerGrade('superforca'),1);
+  assert.equal(off.spent,spent);
+  assert.match(sheetView(hero,'powers'),/data-field="powers\.arts\.requiredEquipped"/);
+  assert.match(printableSheet(hero),/Requer Exoesqueleto em uso · Suspenso/);
+  hero.powers.find(p=>p.id==='suit').equipped=true;
+  const on=combatValues(hero);
+  assert.equal(on.spent,spent);assert.equal(on.powerGrade('artes-marciais'),3);
+  assert.equal(on.pugilist,3);assert.equal(on.martialArtist,3);assert.equal(on.precise,true);
+  assert.equal(on.attrs.Espírito-off.attrs.Espírito,3);
+  assert.equal(on.maxDeterm-off.maxDeterm,6);assert.equal(on.rd-off.rd,3);
+  assert.match(printableSheet(hero),/Requer Exoesqueleto em uso · Disponível/);
+  const [restored]=parseBackup(createBackup([hero]));
+  assert.equal(restored.powers.find(p=>p.id==='arts').requiredEquipped,'suit');
+  restored.powers.find(p=>p.id==='suit').equipped=false;
+  assert.equal(combatValues(restored).powerGrade('artes-marciais'),0);
+  const official={...restored,homebrew:false};
+  assert.equal(combatValues(official).powerGrade('artes-marciais'),3);
+  assert.doesNotMatch(sheetView(official,'powers'),/requiredEquipped/);
+  const other=newSheet({tier:'C',homebrew:true,powers:[{key:'artes-marciais',grade:3}]});
+  assert.equal(combatValues(other).powerGrade('artes-marciais'),3);
+});

@@ -1,7 +1,7 @@
 import { consumeEdges, damageEdgeInstruction, edgeAdjustment, edgeSource, edgeSummary, sceneEdgeSources, settleEdges } from './roll-edges.mjs';
 import { activeSceneEffects, applyEffectValues, tickEffects } from './scene-effects.mjs';
 import { defendAgainst, resolveCheck } from './check-resolution.mjs';
-import {withGrants,powerEnabled,actionQuote,grantCondition,powerConfiguration,usageContexts,abilityRestriction,repairBlockReason} from './power-play.mjs';
+import {withGrants,powerEnabled,powerAccessEnabled,actionQuote,grantCondition,powerConfiguration,usageContexts,abilityRestriction,repairBlockReason} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
 import { attributes, knowledgeById, powerById, tierNumber, slug } from './entropy-data.mjs';
 import { energyGrant, energyRank } from './rule-options.mjs';
@@ -54,7 +54,7 @@ const reportEdges = result => result.advantages.length || result.disadvantages.l
 export function combatValues(sheet, stats = calculate(sheet)) {
   if(stats.inCombat) return stats;
   const blocked=sheet.scene.blockedPowers;
-  const allowed=rows=>blocked.length ? rows.filter(row=>!blocked.includes(row.key)) : rows;
+  const allowed=rows=>{const active=rows.filter(row=>!blocked.includes(row.key)&&powerAccessEnabled(sheet,row));return active.length===rows.length?rows:active;};
   const rows=allowed(activePowers(sheet,withGrants(sheet,allowed(stats.selected.powers))));
   const env=sheet.scene.environment;
   if(rows!==stats.powerRows){

@@ -1,3 +1,4 @@
+import {equipmentById,powerById} from './entropy-data.mjs';
 import {effectivePower,linkedPowers} from './rule-options.mjs';
 
 export function grantCondition(sheet,item){
@@ -48,7 +49,26 @@ export function repairBlockReason(sheet,stats) {
   return '';
 }
 
+export function equippedDependencies(sheet,item){
+  const powers=(Array.isArray(sheet.powers)?sheet.powers:[]).filter(row=>row&&row.id!==item.id&&['exoesqueleto','equipamento-unico','armadura-egide','garra-de-horus'].includes(row.key));
+  const equipment=(Array.isArray(sheet.equipment)?sheet.equipment:[]).filter(row=>row&&row.id!==item.id&&equipmentById[row.key]?.group==='Armadura');
+  return [...powers.map(row=>({row,type:'powers',id:row.id,name:row.name||powerById[row.key]?.name||'Poder'})),
+    ...equipment.map(row=>({row,type:'equipment',id:row.id,name:row.name||equipmentById[row.key]?.name||'Equipamento'}))];
+}
+export function powerAccessEnabled(sheet,item,seen=new Set()){
+  if(!sheet.homebrew||!item.requiredEquipped) return true;
+  if(seen.has(item.id)) return false;
+  const target=equippedDependencies(sheet,item).find(entry=>entry.id===item.requiredEquipped);
+  return !!target?.row.equipped&&(target.type==='equipment'||(
+    !sheet.scene?.blockedPowers?.includes(target.row.key)&&powerAccessEnabled(sheet,target.row,new Set([...seen,item.id]))));
+}
+export function powerDependency(sheet,item){
+  if(!sheet.homebrew||!item.requiredEquipped) return null;
+  const target=equippedDependencies(sheet,item).find(entry=>entry.id===item.requiredEquipped);
+  return {label:'Requer '+(target?.name||'equipamento não encontrado')+' em uso',enabled:powerAccessEnabled(sheet,item)};
+}
 export function powerEnabled(sheet,item){
+  if(!powerAccessEnabled(sheet,item)) return false;
   if(['exoesqueleto','equipamento-unico','armadura-egide','garra-de-horus'].includes(item.key)) return item.equipped;
   const gate={'ampulheta-do-homem-hora':'hour','mochila-a-jato':'jet','o-escaravelho':'scarab',
     'anel-do-lanterna-verde':'green-flight','anel-da-lanterna-violeta':'violet-flight'}[item.key];

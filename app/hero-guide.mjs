@@ -1,5 +1,5 @@
 import { androidDetails } from './decisions.mjs';
-import { grantCondition, powerEnabled } from './power-play.mjs';
+import { grantCondition, powerEnabled, powerAccessEnabled } from './power-play.mjs';
 import { detCost, sumText } from './combat.mjs';
 import { powerById } from './entropy-data.mjs';
 import { knowledgeRules, traitRules, equipmentRules, powerEffects } from './manual-catalog.mjs';
@@ -129,6 +129,7 @@ const introductions = {
   'esferas-tecnologicas':'Mantenha até uma função por Grau, sem acumular iguais. Ao zerar DET, todas se desligam.',
 };
 export function learned(sheet, item, stats, {availableOnly=false}={}) {
+  if(availableOnly&&!powerAccessEnabled(sheet,item)) return [];
   if(item.key==='equipamento-unico' && item.embeddedPower) return [...learned(sheet,{...item,embeddedPower:''},stats),...learned(sheet,effectivePower(item),stats)];
   const slots = item.choices ?? [];
   const selected = item.key === 'treinamento-adicional' ? additionalTrainingOptions(sheet) : choicesForPower(item.key, item.grade);
