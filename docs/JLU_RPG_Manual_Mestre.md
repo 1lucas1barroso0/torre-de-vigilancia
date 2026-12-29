@@ -1,10 +1,11 @@
 # Justice League Unlimited RPG — Manual mestre
 
-**Edição de referência:** Livro Básico brasileiro, D20 Culture, 336 páginas. Revisão deste guia em **3 de dezembro de 2026**. As referências “p.” apontam para as páginas do PDF brasileiro. A numeração de Vanguard Bay é indicada à parte. As regras foram resumidas em linguagem própria, com exemplos inéditos.
+**Edição de referência:** Livro Básico brasileiro, D20 Culture, 336 páginas. Revisão deste guia em **29 de dezembro de 2026**. As referências “p.” apontam para as páginas do PDF brasileiro. A numeração de Vanguard Bay é indicada à parte. As regras foram resumidas em linguagem própria, com exemplos inéditos.
 
 - **Durante a sessão:** [Consulta rápida](#consulta-rápida) · [Ações](#ações-de-combate) · [Condições e Status](#condições-e-status) · [Crise](#pontos-de-roteiro-edição-e-crise).
 - **Para aprender ou criar um herói:** [Como jogar](#como-jogar) · [Criar e evoluir](#criar-e-evoluir-um-herói) · [Poderes](#poderes-e-equipamentos) · [Modo Legado](#modo-legado).
 - **Para narrar ou preparar material:** [O Editor](#o-editor) · [Missões e Catástrofes](#missões-e-catástrofes) · [Ameaças e Vilões](#ameaças-e-vilões) · [Criar material](#criar-material).
+- **Para usar a ficha digital:** [Criar, jogar e exportar na Torre](#usar-a-torre-em-mesa) · [Regras combinadas com o Editor](#homebrew-na-ficha).
 - **Para localizar uma opção:** [Catálogos](#catálogos) · [Vanguard Bay](#vanguard-bay) · [Mapa do livro](#mapa-do-livro) · [Fontes e questões de leitura](#fontes-e-questões-de-leitura).
 
 ### Percursos de leitura
@@ -19,12 +20,12 @@
 | --- | --- | --- |
 | Um herói quer fazer algo arriscado | Descrição da ação → o Editor define Atributo e Tensão → 1d20 + Atributo + modificadores. Se o poder resolve o problema com segurança, a ação simplesmente acontece. | 43, 209–212 |
 | Sucesso e Página Dupla | Igualar a Tensão basta. Superá-la por 10 ou obter 20 no dado e acertar dá Página Dupla. Num ataque, dobre a quantidade de dados de Dano. | 211, 219 |
-| Falha e Quase! | Abaixo da Tensão, falha. Gaste 1 DET por ponto faltante para converter uma falha comum em sucesso. Um Corte Editorial (falha por 10 ou mais ou 1 natural) só pode ser atenuado para falha comum por esse gasto. | 212 |
+| Falha e Quase! | Num Teste contra a Tensão, gaste 1 DET por ponto faltante para converter uma falha comum em sucesso. Se o Corte Editorial veio da margem de 10 ou mais, pague o bastante para ficar 9 abaixo e obter falha comum. Se veio de um 1 natural, combine a resolução com o Editor. | 211–212 |
 | Teste Oposto | Cada lado rola com o Atributo adequado à sua abordagem. O maior total vence. Refaça em empate. | 212 |
 | Começou o combate | Iniciativa = 10 + Agilidade + ajustes. Em ordem decrescente, restaure as 3 Ações no início de cada Turno. Guarde Ação para reagir. | 38–39, 213 |
 | Atacar | 1 Ação: d20. 2: Vantagem. 3: face fixa 20. Some Precisão + Bônus de Ataque do Tier + ajustes e compare com a Defesa. | 218–219 |
 | Ataques múltiplos | 1º sem redutor, 2º −5, 3º −10 e mais −5 por ataque seguinte. Reinicia no começo do seu Turno. Reações ofensivas e cada Ação gasta em Recuperar-se entram na conta. | 219, 221 |
-| Bloquear ou Esquivar | Uma Reação, com Ação disponível. Some Resistência ou Agilidade, respectivamente, à Defesa. Uma Reação por Rodada, salvo efeito específico. | 39, 220 |
+| Bloquear ou Esquivar | Com Ação disponível, use uma Reação. Para Bloquear um ataque físico, some Resistência à Defesa. Para Esquivar, some Agilidade. Confira o acerto pela Defesa que ficou valendo. Em geral, use uma Reação por Rodada. | 39, 220 |
 | Sofrer dano | Aplique a RD pertinente. Perca DET ou marque a próxima Condição para absorver todo o Dano daquele ataque. Zerar DET marca uma Condição e deixa Vulnerável. | 214–217 |
 | Recuperar-se em combate | Uma vez por Cena, gaste 1–3 Ações e recupere um Dado de Dano do Tier por Ação. Recuperar 2d6 em um só uso, se esse for seu dado, ocupa 2 Ações e deixa um ataque posterior em −10. | 221 |
 | Agir em um resgate | Com 1 Ação, teste normal. Com 2, Vantagem. Com 3, face fixa 20. A falha preenche 1 segmento. O Corte Editorial preenche 2. | 222–224 |
@@ -53,6 +54,12 @@ Some **d20 + Atributo pertinente + outros modificadores**. Em condições favor�
 A Tensão reflete a dificuldade para a escala da mesa. Em Tier S o livro recorre ao Atributo-base relevante. O Editor pode fixar uma Tensão geral para a Cena e ajustá-la quando a abordagem, um Conhecimento ou um Poder muda o problema. Um Teste Oposto usa dois resultados e dispensa as mecânicas que exigem uma Tensão. (p. 209–212)
 
 **Exemplo.** Com Precisão +3, no Tier C e sob Tensão 18, tirar 12 no dado dá 15 num teste delicado. O jogador pode gastar 3 DET em Quase! e alcançar 18. Num ataque ordinário do mesmo herói, o Tier acrescentaria +2 ao teste. Num ataque que vira Página Dupla com Dano de 1d6 + 3, role 2d6 + 3 antes da RD. (p. 211–212, 218–219)
+
+#### Teste contra a Tensão e Ataque na prática
+
+- **Investigação em Cena livre.** Um total de 14 contra Tensão 17 é uma falha por 3. O jogador pode gastar 3 DET em Quase! para chegar a 17. O Editor ainda pode pedir outro Teste se a abordagem abrir uma tarefa diferente. Se duas fontes independentes ajudarem na mesma tentativa, aplique cada uma uma vez ao Teste a que ela diz respeito.
+- **Ataque contra Defesa.** Se um ataque totalizar 25 e o Bloqueio válido levar a Defesa a 28, errou. Isso vale mesmo com um 20 natural no ataque. Um Ataque Total usa 20 fixo, soma os modificadores e também precisa alcançar a Defesa. Na Torre, Quase! aparece para falhas contra Tensão. A extensão para Ataques é uma decisão da mesa.
+- **Dano em Página Dupla.** Em `1d6 + 3`, a Página Dupla passa a `2d6 + 3`, antes da RD. Confira se alguma Habilidade determina uma quantidade própria de dados. Combine com o Editor o tratamento de Vantagem em Dano com vários dados.
 
 ### Alcance e movimento
 
@@ -247,7 +254,7 @@ O teto do Tier vale para **comprar** o Atributo. Poderes, Traços e benefícios 
 
 Escolha a Origem que explica as capacidades. Comece pelo **kit**, registre o Grau gratuito geral e os benefícios, escolhas e Limitações inerentes à Origem. Origem híbrida normalmente usa uma Origem mecânica acordada com o Editor. Guarde a segunda ascendência na história ou represente suas capacidades com compras permitidas. (p. 53–59)
 
-**Poderes fora do kit.** normalmente o custo por Grau dobra e o máximo é um Grau abaixo do teto do Tier. No Tier C, um poder de 5 PAX por Grau, fora do kit, custa 10 PAX por Grau e pode chegar a G2. Humano fica restrito ao kit. Velocista tem lista fechada para Superpoderes. Confira os demais acessos com a Origem. Metahumano tem kit amplo de Superpoderes, com exceção de Força de Aceleração, e somente um Poder pode atingir o teto do Tier na criação. Clone monta o kit com a matriz e acrescenta o Superpoder de Algo Mais. Novo Deus, a partir de A, pode comprar **um** Poder exclusivo fora do kit pelo custo padrão através de Ascensão Divina. A passagem de Ascensão Divina dispensa expressamente o dobro do custo. Mantenha a regra geral de Grau salvo outra autorização. (p. 49, 53–59)
+**Poderes fora do kit.** Normalmente o custo por Grau dobra e o máximo é um Grau abaixo do teto do Tier. No Tier C, um poder de 5 PAX por Grau, fora do kit, custa 10 PAX por Grau e pode chegar a G2. Humano fica restrito ao kit. Velocista tem lista fechada para Superpoderes. Confira os demais acessos com a Origem. Metahumano tem kit amplo de Superpoderes, com exceção de Força de Aceleração, e somente um Poder pode atingir o teto do Tier na criação. Clone monta o kit com a matriz e acrescenta o Superpoder de Algo Mais. Novo Deus, a partir de A, pode comprar **um** Poder exclusivo fora do kit pelo custo padrão através de Ascensão Divina. A passagem de Ascensão Divina dispensa expressamente o dobro do custo. Mantenha a regra geral de Grau salvo outra autorização. (p. 49, 53–59)
 
 **Novo Deus, exemplo de contabilidade.** Lance Autossustento G1 de Fisiologia Sublimada, Perene e Rádion. Se o Grau geral for usado em outro Poder do kit, registre esse crédito naquela compra. Com o Grau geral já usado em outra opção, subir Autossustento de G1 a G3 custa dois Graus de 2 PAX, portanto 4 PAX. Contra Rádion, a Origem impõe Vulnerável, retira a RD contra a fonte e dobra o Dano. (p. 53, 58, 84)
 
@@ -272,7 +279,7 @@ Todos começam em 0. **5 PAX compram +3** em um Atributo. Lance os valores de co
 
 ### 5. Poderes e equipamentos
 
-Escolha o **Poder**, compre seus **Graus** e registre as **Habilidades** que o personagem pode usar. O custo indicado é em PAX por Grau. Na sessão, cada Habilidade especifica Ações, DET, gatilho, duração, alcance e efeito. Por padrão o Grau dá acesso às Habilidades daquele Grau e anteriores. Técnicas marciais, sentidos, módulos e certos Artefatos têm escolha ou progressão própria. (p. 69–183)
+Escolha o **Poder**, compre seus **Graus** e registre as **Habilidades** que o personagem pode usar. O custo indicado é em PAX por Grau. Na sessão, cada Habilidade especifica Ações, DET, gatilho, duração, alcance e efeito. Por padrão o Grau dá acesso às Habilidades daquele Grau e anteriores. Técnicas marciais, sentidos, módulos e certos Artefatos têm escolha ou progressão própria. O Grau que libera uma Técnica pode ser diferente do Grau usado no cálculo. Por exemplo, Artista Marcial fica disponível no G1 de Artes Marciais e soma +3 ao Espírito e ao Ataque desarmado se o Poder estiver no G3. (p. 69–183, em especial p. 74–75)
 
 ### 6. Conhecimentos e Traços
 
@@ -297,6 +304,29 @@ Cada Conhecimento custa **4 PAX**, salvo concessão ou desconto explícito. O li
 As Limitações prevalecem sobre benefícios que as apagariam. **Vulnerabilidade a Magia** aplica Vulnerável quando o Herói é alvo de efeitos mágicos, conforme a p. 196. A **Limitação de Poder opcional** é registrada numa compra específica, exige um obstáculo relevante combinado com o Editor, reduz o custo em **1 PAX por Grau**, com piso de **2 PAX por Grau**, e exclui Artefatos. Se a interação entre descontos alterar a legalidade de uma ficha, anote a ordem combinada na revisão, pois a p. 197 apresenta a regra isoladamente. (p. 196–198)
 
 **Exemplo contábil parcial.** Tier C, Humano, com Agilidade +3, Precisão +3, Resistência +6 e Espírito +3. Os Atributos custam 25 PAX. A ficha fica com Iniciativa 13, Defesa 18, DET 24, ataque Padrão desarmado +5 e Dano-base 1d6 com Potência +0. Restam 35 PAX para fechar as compras e nenhum benefício gratuito foi contado como compra. Se comprar +2 DET por 4 PAX, a DET máxima sobe para 26. (p. 50–55, 213–215)
+
+## Usar a Torre em mesa
+
+Em [Fichas de Herói](/fichas), use **Editar** para montar a ficha, **Revisão** para conferir escolhas e custos, **Acompanhar** para jogar e **Ver PDF** para gerar uma cópia do estado atual. Na edição, a Torre discrimina base, Graus grátis, descontos aplicados, preço por Grau pago e custo total. A revisão indica o que falta para liberar o acompanhamento e o PDF.
+
+Em **Acompanhar**, marque o tipo de Cena e acompanhe suas Ações, a DET, as Condições e o que está ativo. Use **Novo turno** para renovar as Ações do Herói e **Nova Rodada** para renovar a Reação, conforme o andamento da mesa. Em Cena livre, registre os testes que a situação pedir. Aprimoramentos, Técnicas e Poderes concedidos aparecem junto à sua fonte. Um Poder suspenso pode continuar descrito na ficha como referência, com a condição que libera seu uso.
+
+As fichas ficam salvas no navegador. Use **Exportar JSON** na ficha ou o botão de exportação na **Revisão** para guardar uma cópia editável. Na lista de fichas, **Importar JSON** abre uma nova cópia no mesmo aparelho ou em outro. Depois de ajustar escolhas ou o estado em jogo, baixe um novo PDF para refletir essas alterações.
+
+### Homebrew na ficha
+
+Em **Tier**, marque **Habilitar Homebrew nesta ficha** depois de combinar as exceções com o Editor. Em **Poderes**, use **Outros ajustes da mesa** para registrar os valores de compra autorizados. Ali, **Regras de uso da mesa → Adicionar regra** abre os campos da opção escolhida. Cada ajuste fica no Poder em que foi cadastrado, pode ser removido separadamente e acompanha a ficha no JSON. Com Homebrew desligado, a Torre volta a usar as regras oficiais aplicáveis.
+
+| O que a mesa combinou | Como registrar |
+| --- | --- |
+| O Poder tem preço, desconto extra, Grau grátis, teto ou acesso diferentes | Preencha os campos de custo e acesso no próprio Poder. Informe o preço total manual apenas se esse for o valor aprovado para a compra inteira. |
+| O acesso depende de uma condição | Adicione **Condição de acesso**. Escolha se ela limita apenas os Poderes concedidos ou se também suspende as Habilidades e os efeitos do próprio Poder. Defina quantas Ações custa liberar o acesso, quando couber. |
+| O Poder alterna entre configurações | Adicione **Troca de configuração**. Defina o custo em Ações e, se combinado, o limite de uma troca por Turno. No acompanhamento, indique qual configuração está em uso. |
+| Uma Habilidade fica impedida em certa situação | Adicione **Restrição de habilidade**, escolha uma Habilidade disponível no seletor e indique a situação que a bloqueia, como estar em voo. Os demais efeitos seguem seus próprios requisitos. Para Artes Marciais, o ajuste de benefícios ofensivos permite manter os efeitos defensivos durante a suspensão. |
+| Os efeitos de um Poder dependem de equipamento ativo | Adicione **Depende de equipamento em uso** e escolha a peça na ficha. Os efeitos ficam suspensos enquanto a peça estiver fora de uso. A compra segue registrada. |
+| A regra depende da ficção ou de uma decisão do Editor | Use **Regra escrita pela mesa** para registrá-la junto ao Poder. Em jogo, confirme as condições narrativas antes de marcar o acesso ou a troca. |
+
+**Exemplo de compra autorizada.** Um Poder tem base de 12 PAX por Grau, dez limitações aceitas e um Grau grátis. O custo cai para 2 por Grau pago. No G3, são dois Graus pagos e o total é 4 PAX. Um desconto extra fica sem efeito se a conta já chegou ao piso. Quando a mesma restrição aparece como limitação opcional e na lista aprovada, ela reduz o preço uma vez. Se as descrições forem diferentes, confira se são restrições distintas antes de juntar os descontos. A autorização de limitações em um Artefato pertence à mesa. A opção da p. 197 exclui Artefatos.
 
 ## Poderes e equipamentos
 
@@ -833,7 +863,19 @@ As entradas indicam PAX, Grau e página. Quando o catálogo identifica a ativaç
 - **G4** · Full Metal Mecha (2 Ações, 6 DET) [p. 93] · Drone Naniteiro (2 Ações, 6 DET) [p. 93]
 - **G5** · Mecha-Golias (3 Ações, 8 DET) [p. 93] · Protocolo de Produção em Massa (3 Ações, 8 DET) [p. 93]
 
-O Androide de Combate é liberado no G3. A quantidade de aprimoramentos é igual ao Grau de Criação Tecnológica. Estrutura Robusta e Sistemas Aprimorados podem ser repetidos. Consulte as nove opções no [catálogo de Criação Tecnológica](/manual#ficha-powers-criacao-tecnologica). (p. 93)
+O Androide de Combate é liberado no G3. Escolha tantos aprimoramentos quanto o Grau de Criação Tecnológica. Por exemplo, escolha três no G3 e quatro no G4. Isso também vale quando outro Poder concede Criação Tecnológica. Aplique os efeitos ao Androide, conforme o alvo de cada opção. (p. 92–93)
+
+| Aprimoramento | Efeito |
+| --- | --- |
+| Protocolo de Combate Avançado | O Androide recebe um Treinamento Marcial no G1. |
+| Estrutura Robusta | Acrescenta uma Caixa de Condição ao Androide. Pode ser escolhido mais de uma vez. |
+| Sistemas Aprimorados | Escolha Potência, Precisão, Agilidade ou Resistência do Androide. O bônus é o Grau de Criação Tecnológica + 1. Pode ser escolhido mais de uma vez. |
+| Escudo de Energia | O Androide recebe Campo de Força no G1. |
+| Canhão Integrado | O Androide recebe Disparo Energético no G1 e usa Potência para o Dano. |
+| Módulo de Voo | O Androide recebe Voo no G1. |
+| Blindagem Reforçada | A RD do Androide é igual ao Grau de Criação Tecnológica. |
+| Sincronicidade | O criador pode usar sua Mente como Atributo para calcular o Dano do Androide. |
+| Conexão Remota | O Androide continua operacional enquanto estiver no mesmo Local que seu criador. |
 
 **Criocinese** · 5 PAX/Grau · p. 94
 
@@ -1378,7 +1420,7 @@ O Androide de Combate é liberado no G3. A quantidade de aprimoramentos é igual
 **Pedra Filosofal** · preço a combinar com o Editor · p. 181
 
 - **G1** · Núcleo da Criação [p. 181] · Transmutação Irrestrita [p. 181] · Catalisador Alquímico [p. 181] · Vício Retroalimentável [p. 181]
-- **Progressão até o G5.** Siga o teto do Tier e da Origem. Enquanto estiver em mãos, a Pedra concede Criação Tecnológica e Geocinese no mesmo Grau do Artefato. O Catalisador Alquímico continua limitado a efeitos de G1 de Feitiçaria ou Artes Ocultas. (pp. 50, 53, 71–72 e 181)
+- **Progressão até o G5.** Siga o teto do Tier e da Origem. Enquanto estiver em mãos, a Pedra concede Criação Tecnológica e Geocinese no mesmo Grau do Artefato. O Catalisador Alquímico continua limitado a efeitos de G1 de Feitiçaria ou Artes Ocultas. No G3 da Pedra, os dois Poderes concedidos ficam no G3, inclusive a Criação Tecnológica para selecionar os três aprimoramentos do Androide. O custo da Pedra fica a cargo do Editor. (pp. 50, 53, 71–72 e 181)
 
 **Totem Tantu** · 12 PAX/Grau · p. 181
 
