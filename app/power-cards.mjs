@@ -940,7 +940,7 @@ export const cards = {
     "Carne Alquímica": "Metamorfose Corporal, Toxinas e Regeneração no Grau do Orbe.",
     "Escudo Metamórfico": "Uma vez por Cena, Reação e 2 DET dão RD fixa 10 contra ataque físico ou energético.",
     "Núcleo da Criação": "Segurando a Pedra, Criação Tecnológica e Geocinese no Grau do artefato.",
-    "Transmutação Irrestrita": "Duas Ações e 4 DET alteram estrutura inanimada até escala Kaiju.",
+    "Transmutação Irrestrita": "Altere estrutura inanimada até escala Kaiju.",
     "Catalisador Alquímico": "Conjure efeitos de Grau 1 de Feitiçaria e Artes Ocultas pelo dobro da DET mesmo sem a tradição.",
     "Vício Retroalimentável": "Ao potencializar a Pedra com Ponto de Roteiro, o Editor ganha dois Pontos de Edição."
   },

@@ -17,7 +17,7 @@ import { canRepeatPurchase, removeLinkedPurchase, catalogPlan, normalizeRow, cho
 import { pick, randomIndex, weightedChoice } from './randomness.mjs';
 import { powerEffects } from './manual-catalog.mjs';
 import { powerFacts } from './manual-power-facts.mjs';
-import { selectionPower, choiceCount, referenceForPower, statuses } from './rule-options.mjs';
+import { selectionPower, choiceCount, referenceForPower, statuses, linkedPowers } from './rule-options.mjs';
 import {
   actionsForTurn, applyInterlude, conditionAt, damageDieSize, finishScene, markConditions,
   recoverChoices, recoverDetermination, setCurrentDetermination,
@@ -713,7 +713,10 @@ function applyPlay(change, correction = false) {
   const priorCrisis = workspace.crisisEdition;
   const stats = combatValues(next);
   if (change(next, stats) === false) return false;
-  if(next.homebrew&&next.powers.some(p=>p.requiredEquipped)&&next.scene.current!=null) next.scene.current=Math.min(next.scene.current,combatValues(next).maxDeterm);
+  if(next.homebrew&&next.powers.some(p=>p.requiredEquipped||p.grantScope==='all'&&p.grantCondition)&&next.scene.current!=null){
+    const max= combatValues(next).maxDeterm;
+    if(max<stats.maxDeterm) next.scene.current=Math.min(next.scene.current,max);
+  }
   updateSheet((saved) => { saved.scene = next.scene; }, true, true, priorCrisis);
   return true;
 }
@@ -862,6 +865,7 @@ document.addEventListener('submit', (event) => {
       else {
         item.usagePanels.push(rule);
         if(rule==='configuration') item.configurationActions=0;
+        if(rule==='access'&&!linkedPowers(item).length) item.grantScope='all';
       }
     });
     return;
@@ -1018,6 +1022,7 @@ const actions = {
     if(rule==='access'){
       item.grantCondition='';
       item.grantActions=0;
+      item.grantScope='grants';
       delete sheet.scene.customGrantStates[id];
     }
     if(rule==='configuration'){
@@ -1479,8 +1484,9 @@ function updateField(control, fullRender) {
     if(field==='grantCondition'&&target[field]!==raw) delete next.scene.customGrantStates[target.id];
     target[field] = raw;
     if (field === 'equipped' && raw) makeEquipped(next, path[0], target);
-    if(['equipped','requiredEquipped'].includes(field)&&next.homebrew&&next.powers.some(p=>p.requiredEquipped)&&next.scene.current!=null){
-      next.scene.current=Math.min(next.scene.current,combatValues(normalizeSheet(next)).maxDeterm);
+    if(['equipped','requiredEquipped','grantScope','grantCondition'].includes(field)&&next.homebrew&&next.powers.some(p=>p.requiredEquipped||p.grantScope==='all'&&p.grantCondition)&&next.scene.current!=null){
+      const max=combatValues(normalizeSheet(next)).maxDeterm;
+      if(max<combatValues(sheet).maxDeterm) next.scene.current=Math.min(next.scene.current,max);
     }
     if (field==='approvedAccess' && !raw && next.freePower===target.key && !inOriginKit(next,powerById[target.key])) next.freePower='';
     if (field === 'origin' && !inOriginKit(next, powerById[next.freePower]) &&

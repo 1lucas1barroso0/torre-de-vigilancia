@@ -375,3 +375,70 @@ test('Dependência de equipamento é individual, suspende efeitos e não altera 
   const other=newSheet({tier:'C',homebrew:true,powers:[{key:'artes-marciais',grade:3}]});
   assert.equal(combatValues(other).powerGrade('artes-marciais'),3);
 });
+
+test('Condição de acesso integral preserva o custo, libera a ativação e suspende habilidades próprias e concedidas',()=>{
+  const stone='pedra-filosofal';
+  const hero=newSheet({name:'Teste',tier:'C',origin:'humano',archetype:'emissario-da-paz',
+    skills:['Frente Unificada','Voz do Embaixador'],originKnowledge:'tecnologia',humanTrait:'casca-grossa',
+    limitChoice:'custom',limitName:'Limite de teste',limitType:'Fraqueza',limitNote:'Regra de teste.',
+    scene:{techGadget:'kit-medico'},homebrew:true,homebrewNote:'Condição aprovada.',freePower:stone,
+    powers:[{key:stone,id:'stone',grade:3,gradePax:12,grantCondition:'Enquanto estiver transformado',grantScope:'all',
+      grantActions:1,configurationActions:1,configureOnce:true,
+      approvedLimitations:Array.from({length:10},(_,i)=>'Limitação '+(i+1)).join('\n'),
+      answers:{android1:'Módulo de Voo',android2:'Blindagem Reforçada',android3:'Sincronicidade'}}]});
+  assert.deepEqual(sheetIssues(hero),[]);
+  const off=combatValues(hero),spent=calculate(hero).spent;
+  for(const key of [stone,'criacao-tecnologica','geocinese']) assert.equal(off.powerGrade(key),0);
+  const titles=()=>guidedActions(hero,combatValues(hero)).map(a=>a.title);
+  assert.ok(!titles().includes('Transmutação Irrestrita'));
+  assert.match(printableSheet(hero),/Pedra Filosofal · Grau 3 · suspenso/);
+  assert.match(printableSheet(hero),/Poder inteiro · Suspenso/);
+  assert.match(sheetView(hero,'powers'),/data-field="powers\.stone\.grantScope"/);
+  assert.match(sheetView(hero,'play'),/data-action="scene-grant"[^>]*data-id="stone"[^>]*aria-pressed="false">/);
+  assert.equal(updateGrantAccess(hero,off,'stone','Configuração'),false);
+  assert.equal(updateGrantAccess(hero,off,'stone'),true);
+  assert.equal(hero.scene.actions,2);
+  const on=combatValues(hero);
+  for(const key of [stone,'criacao-tecnologica','geocinese']) assert.equal(on.powerGrade(key),3);
+  assert.equal(on.spent,spent);
+  const transmutation=guidedActions(hero,on).find(a=>a.title==='Transmutação Irrestrita');
+  assert.equal(transmutation.actions,2);assert.equal(transmutation.det,4);
+  assert.equal(recordAction(hero,on,{choice:transmutation}),true);
+  assert.equal(hero.scene.current,on.currentDeterm-4);
+  newTurn(hero);
+  assert.equal(updateGrantAccess(hero,combatValues(hero),'stone','Configuração'),true);
+  assert.equal(hero.scene.actions,2);
+  assert.equal(updateGrantAccess(hero,combatValues(hero),'stone'),true);
+  assert.equal(hero.scene.actions,2);
+  assert.equal(recordAction(hero,on,{choice:transmutation}),false);
+  assert.ok(!titles().includes('Transmutação Irrestrita'));
+  const [restored]=parseBackup(createBackup([hero]));
+  assert.equal(restored.powers[0].grantScope,'all');
+  assert.equal(combatValues(restored).powerGrade(stone),0);
+  assert.equal(calculate(restored).spent,spent);
+  restored.homebrew=false;
+  assert.equal(combatValues(restored).powerGrade(stone),3);
+  assert.equal(combatValues(restored).powerGrade('geocinese'),3);
+  restored.homebrew=true;restored.powers[0].grantScope='grants';
+  assert.equal(combatValues(restored).powerGrade(stone),3);
+  assert.equal(combatValues(restored).powerGrade('geocinese'),0);
+});
+
+test('Acesso integral funciona também em Poder sem concessões e não interfere em outras fichas',()=>{
+  const hero=newSheet({tier:'C',homebrew:true,powers:[
+    {id:'strength',key:'superforca',grade:2,grantCondition:'Modo de força',grantScope:'all',grantActions:1},
+    {id:'resistance',key:'resistencia-aprimorada',grade:1},
+  ]});
+  let stats=combatValues(hero);
+  assert.equal(stats.powerGrade('superforca'),0);
+  assert.equal(stats.attrs.Potência,0);
+  assert.equal(stats.powerGrade('resistencia-aprimorada'),1);
+  assert.equal(updateGrantAccess(hero,stats,'strength'),true);
+  stats=combatValues(hero);
+  assert.equal(stats.attrs.Potência,4);
+  assert.equal(stats.powerGrade('superforca'),2);
+  assert.equal(updateGrantAccess(hero,stats,'strength'),true);
+  assert.equal(combatValues(hero).attrs.Potência,0);
+  const ordinary=newSheet({tier:'C',homebrew:true,powers:[{key:'superforca',grade:2}]});
+  assert.equal(combatValues(ordinary).attrs.Potência,4);
+});

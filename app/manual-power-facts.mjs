@@ -1,5 +1,6 @@
 // Campos factuais de ativação e custo, por página e habilidade do Livro Básico.
 export const powerFacts = {
+  181: {"Transmutação Irrestrita": ["2 Ações", "4 de Determinação"]},
   80: {"Absorção Cinética": ["Reação", "1 de Determinação"], "Afinidade Energética": ["Passiva"], "Aumento Físico": ["Ação Livre", "4 de Carga"], "Detonação Total": ["3 Ações", "8 de Determinação + Carga"], "Forma de Energia": ["1 Ação", "6 de Carga"], "Rajada Energética": ["1 Ação", "1 de Determinação + Carga"], "Recarga Energética": ["Ação Livre"], "Toque de Exaustão": ["1 Ação", "1 de Determinação"]},
   81: {"Bateria Viva": ["Reação", "8 de Determinação"], "Captura Remota": ["1 Ação", "6 de Determinação"], "Duplicação de Poder": ["2 Ações", "2 de Determinação"], "Extração Neural": ["1 Ação", "2 de Determinação"], "Mimetismo de Atributo": ["1 Ação", "1 de Determinação"], "Mimetismo de Elite": ["Passiva"], "Protocolo de Poder Absoluto": ["Passiva"], "Sincronia Dupla": ["Passiva"], "Supressão Ativa": ["Ação Livre", "4 de Determinação"]},
   82: {"Acrobacias no Ar": ["Passiva"], "Colchão de Ar": ["Reação", "1 de Determinação"], "Correntes Ascendentes": ["Passiva"], "Onda Sufocante": ["2 Ações", "4 de Determinação"], "Rajada de Pressão": ["1 Ação", "1 de Determinação"], "Selado a Vácuo": ["2 Ações", "2 de Determinação"], "Vendaval Defletor": ["Reação", "2 de Determinação"]},

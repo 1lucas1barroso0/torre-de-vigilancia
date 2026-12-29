@@ -65,6 +65,7 @@ export function normalizeRow(raw) {
     approvedAccess: value.approvedAccess === true,
     grantCondition: clean(value.grantCondition, 350).trim(),
     grantActions: integer(value.grantActions, 0, 3),
+    grantScope: value.grantScope==='all'?'all':'grants',
     configurationActions: value.configurationActions==null||value.configurationActions===''?null:integer(value.configurationActions, 0, 3),
     configureOnce: value.configureOnce === true,
     requiredEquipped:clean(value.requiredEquipped,95).trim(),
@@ -166,8 +167,9 @@ export function normalizeSheet(raw) {
     }
   }
   const suspended=value.origin==='mitico' && tracked.environment?.owner==='mitico' && tracked.environment.lost===true;
-  const perfectBody=!suspended && takeList(value.powers).some(p=>p?.key==='artes-marciais'&&powerAccessEnabled(value,p)) &&
-    takeList(value.powers).some(p=>['artes-marciais','treinamento-adicional'].includes(p?.key) && powerAccessEnabled(value,p) &&
+  const accessSheet={...value,scene:{...tracked,customGrantStates}};
+  const perfectBody=!suspended && takeList(value.powers).some(p=>p?.key==='artes-marciais'&&powerAccessEnabled(accessSheet,p)) &&
+    takeList(value.powers).some(p=>['artes-marciais','treinamento-adicional'].includes(p?.key) && powerAccessEnabled(accessSheet,p) &&
       takeList(p.choices,15).some(c=>c?.key==='artes-marciais:corpo-perfeito'));
   const extraConditions=manualBoxes+Number(perfectBody);
   const marked = conditions.findLastIndex((item) => takeList(tracked.conditions, 6).includes(item));

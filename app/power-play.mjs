@@ -2,10 +2,10 @@ import {equipmentById,powerById} from './entropy-data.mjs';
 import {effectivePower,linkedPowers} from './rule-options.mjs';
 
 export function grantCondition(sheet,item){
-  if(sheet.homebrew&&item.grantCondition&&linkedPowers(item).length)
+  if(sheet.homebrew&&item.grantCondition&&(item.grantScope==='all'||linkedPowers(item).length))
     return {
       label:item.grantCondition,enabled:sheet.scene.customGrantStates?.[item.id]===true,custom:true,
-      actions:item.grantActions||0,
+      actions:item.grantActions||0,scope:item.grantScope==='all'?'all':'grants',
     };
   if(item.key==='pedra-filosofal')
     return {label:'Pedra em mãos',enabled:sheet.scene.grantStates?.[item.id]!==false,custom:false};
@@ -55,8 +55,10 @@ export function equippedDependencies(sheet,item){
   return [...powers.map(row=>({row,type:'powers',id:row.id,name:row.name||powerById[row.key]?.name||'Poder'})),
     ...equipment.map(row=>({row,type:'equipment',id:row.id,name:row.name||equipmentById[row.key]?.name||'Equipamento'}))];
 }
-export function powerAccessEnabled(sheet,item,seen=new Set()){
-  if(!sheet.homebrew||!item.requiredEquipped) return true;
+export function powerAccessEnabled(sheet,item,seen=new Set(),ignoreOwnCondition=false){
+  if(!sheet.homebrew) return true;
+  if(!ignoreOwnCondition&&item.grantScope==='all'&&item.grantCondition&&sheet.scene?.customGrantStates?.[item.id]!==true) return false;
+  if(!item.requiredEquipped) return true;
   if(seen.has(item.id)) return false;
   const target=equippedDependencies(sheet,item).find(entry=>entry.id===item.requiredEquipped);
   return !!target?.row.equipped&&(target.type==='equipment'||(
@@ -65,7 +67,11 @@ export function powerAccessEnabled(sheet,item,seen=new Set()){
 export function powerDependency(sheet,item){
   if(!sheet.homebrew||!item.requiredEquipped) return null;
   const target=equippedDependencies(sheet,item).find(entry=>entry.id===item.requiredEquipped);
-  return {label:'Requer '+(target?.name||'equipamento não encontrado')+' em uso',enabled:powerAccessEnabled(sheet,item)};
+  return {label:'Requer '+(target?.name||'equipamento não encontrado')+' em uso',enabled:powerAccessEnabled(sheet,item,new Set(),true)};
+}
+export function powerCanActivate(sheet,item){
+  if(!powerAccessEnabled(sheet,item,new Set(),true)) return false;
+  return !['exoesqueleto','equipamento-unico','armadura-egide','garra-de-horus'].includes(item.key)||item.equipped;
 }
 export function powerEnabled(sheet,item){
   if(!powerAccessEnabled(sheet,item)) return false;

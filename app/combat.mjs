@@ -1,7 +1,7 @@
 import { consumeEdges, damageEdgeInstruction, edgeAdjustment, edgeSource, edgeSummary, sceneEdgeSources, settleEdges } from './roll-edges.mjs';
 import { activeSceneEffects, applyEffectValues, tickEffects } from './scene-effects.mjs';
 import { defendAgainst, resolveCheck } from './check-resolution.mjs';
-import {withGrants,powerEnabled,powerAccessEnabled,actionQuote,grantCondition,powerConfiguration,usageContexts,abilityRestriction,repairBlockReason} from './power-play.mjs';
+import {withGrants,powerEnabled,powerAccessEnabled,powerCanActivate,actionQuote,grantCondition,powerConfiguration,usageContexts,abilityRestriction,repairBlockReason} from './power-play.mjs';
 import {activePowers} from './origin-play.mjs';
 import { attributes, knowledgeById, powerById, tierNumber, slug } from './entropy-data.mjs';
 import { energyGrant, energyRank } from './rule-options.mjs';
@@ -131,14 +131,19 @@ export function recordPlay(sheet, text) {
   sheet.scene.log = [text, ...sheet.scene.log].slice(0, 20);
 }
 
+export function canChangePowerAccess(sheet,item){
+  if(!item||sheet.scene.blockedPowers.includes(item.key)||!activePowers(sheet,[item]).some(row=>row.id===item.id)) return false;
+  return grantCondition(sheet,item)?.scope==='all'?powerCanActivate(sheet,item):powerEnabled(sheet,item);
+}
+
 export function updateGrantAccess(sheet,stats,id,configuration) {
-  const item=stats.selected.powers.find(row=>row.id===id);
-  if(!item||sheet.scene.blockedPowers.includes(item.key)||!powerEnabled(sheet,item)) return false;
+  const item=calculate(sheet).selected.powers.find(row=>row.id===id);
+  if(!canChangePowerAccess(sheet,item)) return false;
   const name=item.name||powerById[item.key]?.name||'Poder';
   if(configuration!==undefined){
     const setup=powerConfiguration(sheet,item);
     const next=configuration.trim().slice(0,100);
-    if(!setup||!next||next.toLocaleLowerCase('pt-BR')===setup.name.toLocaleLowerCase('pt-BR')||setup.used||
+    if(!powerAccessEnabled(sheet,item)||!setup||!next||next.toLocaleLowerCase('pt-BR')===setup.name.toLocaleLowerCase('pt-BR')||setup.used||
       !payAction(sheet,stats,setup.actions)) return false;
     sheet.scene.grantConfigurations[id]=next;
     if(item.configureOnce&&sheet.scene.mode!=='livre') sheet.scene.grantSwitches.push(id);
@@ -150,6 +155,10 @@ export function updateGrantAccess(sheet,stats,id,configuration) {
   if(!condition.enabled&&condition.actions&&!payAction(sheet,stats,condition.actions)) return false;
   const states=condition.custom?sheet.scene.customGrantStates:sheet.scene.grantStates;
   states[id]=!condition.enabled;
+  if(condition.scope==='all'&&sheet.scene.current!=null){
+    const max=combatValues(sheet).maxDeterm;
+    if(max<stats.maxDeterm) sheet.scene.current=Math.min(sheet.scene.current,max);
+  }
   recordPlay(sheet,name+(condition.enabled?' · acesso encerrado':' · acesso ativado')+
     (!condition.enabled&&condition.actions?' · '+condition.actions+(condition.actions===1?' Ação':' Ações'):''));
   return true;
@@ -161,6 +170,7 @@ export function recordAction(sheet, stats, { label, actions, det, attack, reacti
   const title=choice?.title;
   if(attack && (stats.swarm||stats.energyForm)) return false;
   if(choice){
+    if(choice.owner&&!stats.powerRows.some(item=>item.id===choice.owner&&powerAccessEnabled(sheet,item))) return false;
     if(title==='Protocolos de Autorreparo'&&repairBlockReason(sheet,stats)) return false;
     if(abilityRestriction(sheet,stats.powerRows.find(item=>item.id===choice.owner),choice.ability)) return false;
     if(choice.blocked || (choice.adaptation && (scene.adaptations.includes(title)||scene.adaptations.length>=stats.mimic)) || (choice.use&&scene[choice.use].includes(choice.id))||

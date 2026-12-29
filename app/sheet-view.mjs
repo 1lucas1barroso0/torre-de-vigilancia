@@ -13,7 +13,7 @@ import {
 } from './entropy-data.mjs';
 import { guides, skillText, resourceText, identityText, learned, quick } from './hero-guide.mjs';
 import {combatAbilities} from './combat-abilities.mjs';
-import { attackText,diceText,defenseValues,attackOptions, combatValues, canReact } from './combat.mjs';
+import { attackText,diceText,defenseValues,attackOptions, combatValues, canReact, canChangePowerAccess } from './combat.mjs';
 import { canRepeatPurchase, catalogPlan, kitChoices, originBenefits, grantedOptions, royalOptions, labOptions, archetypeSlots, blockedByOrigin, calculate, inOriginKit, maxPowerGrade, powerQuote, quotePower, quoteResource, sheetIssues, sheetReview, sign } from './entropy.mjs';
 import {
   additionalTrainingOptions, maxChoiceRank, needsAttribute, choiceCount, choicesForPower, damageTypes, limitationExamples, martialPowers, missionTypes,
@@ -290,7 +290,7 @@ const usageTiming=Object.entries(usageContexts).map(([id,{label}])=>({id,name:la
 
 export function availableUsageRules(sheet,item,stats,abilityOptions=usageAbilityOptions(sheet,item,stats)) {
   return [
-    linkedPowers(item).length&&!item.usagePanels.includes('access')&&{id:'access',name:'Acesso a Poderes concedidos'},
+    !item.usagePanels.includes('access')&&{id:'access',name:'Condição de acesso'},
     !item.usagePanels.includes('configuration')&&{id:'configuration',name:'Troca de configuração'},
     item.key==='artes-marciais'&&!item.usagePanels.includes('offense')&&{id:'offense',name:'Suspensão de benefícios ofensivos'},
     abilityOptions.length&&item.usageLimits.length<12&&{id:'ability',name:'Restrição de habilidade'},
@@ -307,8 +307,11 @@ function powerUsageFields(item,sheet,stats,prefix) {
   const choices=usageAbilityOptions(sheet,item,stats);
   const kinds=availableUsageRules(sheet,item,stats,choices);
   return '<details class="power-usage" data-disclosure="usage-'+esc(item.id)+'"><summary>Regras de uso da mesa</summary><div class="power-config">'+
-    (active.includes('access')?panel('access','Acesso a Poderes concedidos',
-      input('Quando pode usar os Poderes concedidos?',prefix+'.grantCondition',item.grantCondition,'maxlength="350"')+
+    (active.includes('access')?panel('access','Condição de acesso',
+      input('Quando o acesso é permitido?',prefix+'.grantCondition',item.grantCondition,'maxlength="350"')+
+      select('O que a condição restringe?',prefix+'.grantScope',[
+        ...(linkedPowers(item).length||item.grantScope==='grants'?[{id:'grants',name:'Somente os Poderes concedidos'+(linkedPowers(item).length?'':' (nenhum)')}]:[]),
+        {id:'all',name:'Todas as habilidades e efeitos do Poder'}],item.grantScope)+
       numeric('Ações para liberar o acesso',prefix+'.grantActions',item.grantActions,0,3)):'')+
     (active.includes('configuration')?panel('configuration','Troca de configuração',
       numeric('Ações para trocar',prefix+'.configurationActions',item.configurationActions??0,0,3)+
@@ -473,7 +476,7 @@ function rowEditor(type, item, sheet, stats) {
     const condition=grantCondition(sheet,item);
     const dependency=powerDependency(sheet,item);
     if(dependency) fields+='<p class="rule-hint">'+esc('Homebrew · '+dependency.label+' · '+(dependency.enabled?'Disponível':'Suspenso'))+'</p>';
-    if(condition?.custom) fields+='<p class="rule-hint" data-grant-condition="'+esc(item.id)+'">'+esc('Homebrew · '+condition.label)+'</p>';
+    if(condition?.custom) fields+='<p class="rule-hint" data-grant-condition="'+esc(item.id)+'">'+esc('Homebrew · '+condition.label+(condition.scope==='all'?' · Poder inteiro · '+(condition.enabled?'Disponível':'Suspenso'):''))+'</p>';
   }
   if (type!=='powers'||!item.limited&&!powerQuote(sheet,item,stats.gifts).limitations.mirrored) {
     const notes=textarea('Detalhes',prefix+'.note',item.note,'rows="2"');
@@ -561,18 +564,19 @@ function playView(sheet, base, crisisLocked, undo) {
     const condition=grantCondition(sheet,item);
     const configuration=powerConfiguration(sheet,item);
     if(!condition&&!configuration) return [];
-    const inaccessible=!stats.powerRows.some(row=>row.id===item.id)||!powerEnabled(sheet,item);
+    const inaccessible=!canChangePowerAccess(sheet,item);
+    const configurationUnavailable=inaccessible||!stats.powerRows.some(row=>row.id===item.id)||!powerEnabled(sheet,item);
     const canSpend=n=>!n||!!actionsForTurn(sheet)&&(sheet.scene.mode==='livre'||sheet.scene.actions>=n);
     const actionText=n=>n+(n===1?' Ação':' Ações');
     const toggle=condition?.enabled?'Encerrar acesso':condition?.actions?'Ativar · '+actionText(condition.actions):'Marcar condição cumprida';
     const switchCost=configuration?.actions;
     const limit=configuration?.used?'Configuração já trocada neste Turno.':switchCost!=null&&!canSpend(switchCost)?'Ações insuficientes para trocar.':'';
     return ['<div class="scene-grant"><p><strong>'+esc(item.name||powerById[item.key]?.name||'Poder')+
-      '</strong>'+(condition?' · '+esc(condition.label):'')+'</p>'+
+      '</strong>'+(condition?' · '+esc(condition.label+(condition.scope==='all'?' · '+(condition.enabled?'Disponível':'Suspenso'):'')):'')+'</p>'+
       (condition?'<div class="button-row">'+
         button(toggle,'scene-grant',null,'btn compact','data-id="'+esc(item.id)+'" aria-pressed="'+condition.enabled+'"'+
           (inaccessible||!condition.enabled&&!canSpend(condition.actions)?' disabled':''))+'</div>':'')+
-      (configuration&&!inaccessible?
+      (configuration&&!configurationUnavailable?
         '<form class="power-config" data-grant-switch="'+esc(item.id)+'"><label class="field">Configuração do Poder'+
         '<input name="configuration" maxlength="100" required value="'+esc(configuration.name)+'"'+(limit?' disabled':'')+'></label>'+
         (limit?'<p class="fine muted">'+esc(limit)+'</p>':
@@ -863,7 +867,7 @@ export function printableSheet(sheet, base = calculate(sheet), effectsOnly = fal
       const notes=item.limited||quote.limitations.mirrored?'':item.note;
       return '<div class="power-summary">'+detail(title,[powerById[item.embeddedPower]?.name,item.equipmentKind,
         attributeOptions(item).includes(item.damageAttribute)&&attributeLabel(item)+' por '+item.damageAttribute,
-        condition?.custom&&'Homebrew · '+condition.label,
+        condition?.custom&&'Homebrew · '+condition.label+(condition.scope==='all'?' · Poder inteiro · '+(condition.enabled?'Disponível':'Suspenso'):''),
         powerDependency(sheet,item)&&'Homebrew · '+powerDependency(sheet,item).label+' · '+(powerDependency(sheet,item).enabled?'Disponível':'Suspenso'),
         configuration?.name&&'Configuração · '+configuration.name,
         price,decisionText(item,sheet,{skipAndroid:true}),notes].filter(Boolean).join('\n'))+
